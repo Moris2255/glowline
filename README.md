@@ -57,13 +57,13 @@ Glowline starts a small measuring proxy on `127.0.0.1:3460`. The coding tools ta
 
 Tools that are not installed get installed automatically when you pick them: Glowline runs the official installer in the terminal (and downloads Node.js first if needed), then starts the tool by itself.
 
-**⚙ Settings** – the gear at the very bottom right – opens one big window with everything in it. The sidebar on the left has **General**, **Agents & tools** and **Glowline Brain**, then the model pages: **My models**, **Download**, **Downloads**, **Cowork**, **Accounts** and **Stats**. **Agents & tools → Folder** shows the working folder; **Change** picks another one. **General → Start** lets you pick what opens when Glowline starts (last used, a tool, Cowork or Studio), how the window starts (full screen, maximized, window or minimized – F11 switches full screen), and what the close button does (quit, minimize, or keep running in the tray – right-click the tray icon → Quit). **Agents & tools → Tool menu** reorders or hides the entries – e.g. keep only Codex and Claude Code (or click **Edit list** at the bottom of the tool menu).
+The bar at the bottom right has just three buttons: the **coding agent** (Claude Code, Codex, OpenCode, …), your **favorite models**, and the **⚙ gear**. The gear opens one big **Settings** window with everything else. A small dot on the gear means an update is ready or downloads are running. The sidebar on the left has **General**, **Agents & tools** and **Glowline Brain**; under **Open**: **Cowork**, **Studio**, **Apps** and **ARTEX**; then the model pages: **My models**, **Download**, **Downloads**, **Cowork**, **Accounts** and **Stats**. **Agents & tools → Folder** shows the working folder; **Change** picks another one. **General → Start** lets you pick what opens when Glowline starts (last used, a tool, Cowork or Studio), how the window starts (full screen, maximized, window or minimized – F11 switches full screen), and what the close button does (quit, minimize, or keep running in the tray – right-click the tray icon → Quit). **Agents & tools → Tool menu** reorders or hides the entries – e.g. keep only Codex and Claude Code (or click **Edit list** at the bottom of the tool menu).
 
 Models can be loaded/unloaded from the model menu. Press **F11** for fullscreen.
 
 ## Cowork
 
-Open **Cowork** from the tool menu at the bottom right – no extra windows.
+Open **Cowork** from **⚙ Settings → Open → Cowork** – no extra windows.
 
 - **One chat for everything** – Cowork picks the right model for each message: a fast one for quick questions, your coder for code and error messages, a thinking model for maths, plans and tricky decisions, a vision model for questions about an attached image – and the Studio for images, videos, voice and upscales. Follow-up questions stay with the same model. Your chats are kept on this PC across restarts.
 - **Your models, your choice** – **Models → Cowork** shows which model does what; set any role to another model (local or cloud) or leave it on Auto. Name a model in your message (*“ask gemma: …”*) to use it just once, or pick one bottom right to use it for every message until you click **Back to Auto**. **Use recommended** picks (and downloads, if needed) the model that fits your PC for each role. Under **Studio** on the same page you set the default model for images, video, upscale and voice – Cowork uses it, and the Studio picks it first. Cloud video models (Higgsfield) are only used when you choose them there, since they cost money.
@@ -90,7 +90,7 @@ Long agent tasks fill up the context. Claude Code, Codex, OpenCode and Qwen Code
 
 - The agent keeps it up to date by itself: goal, what's done, decisions, key files, next steps. After `/clear`, after the context gets compacted, or when you switch the model, it reads the memory first and carries on – without dragging the whole old conversation along.
 - It belongs to **this task only**: switching the model or tool in the same folder keeps it; a new folder starts a new task with an empty memory; quitting Glowline erases it. Nothing goes into the Glowline Brain or anywhere else.
-- The **✦ Memory** button in the bar at the bottom (terminal view) is always there and shows the size and how full it is (e.g. *Memory · 12k / 256k*). Click it to see what the agent remembers and to **set the size right there: Off · Note · 256k · 512k · 1M · 1.5M**. **Forget** erases it.
+- **⚙ Settings → Agents & tools → Working memory** shows the size and how full it is (e.g. *Memory · 12k / 256k*), what the agent remembers, and lets you **set the size: Off · Note · 256k · 512k · 1M · 1.5M**. **Forget** erases it.
 - **Archive – a virtual context of 256k, 512k, 1M or 1.5M tokens.** Besides the short note, the agent gets a searchable archive for the task (`archive_save`, `archive_search`, `archive_read`). Whatever it reads or works out in detail – docs, long files, logs, analyses – goes there; later only the matching passages come back into the real context. The context window itself stays the same size, but the agent can work with far more than fits into it. When the archive is full, nothing more is added. The Memory window shows how full it is.
 - Claude Code also gets a short start instruction to read the memory first – it loads MCP tools only on demand and would otherwise skip it now and then.
 - The same choice is also under **⚙ Settings → Agents & tools → Working memory**. Switching between archive sizes applies right away; turning the archive or the whole memory on/off applies from the next agent session.
@@ -185,7 +185,7 @@ Glowline scales itself to your screen (bigger on large monitors). **Ctrl +** / *
 
 ## ARTEX – autonomous pentest
 
-If you use [ARTEX](https://github.com/BaaRai/ARTEX) (a local, autonomous LLM pentest tool), it opens as its own view inside Glowline. Tool menu → **ARTEX**.
+If you use [ARTEX](https://github.com/BaaRai/ARTEX) (a local, autonomous LLM pentest tool), it opens as its own view inside Glowline. **⚙ Settings → Open → ARTEX**.
 
 - Glowline looks for ARTEX in the usual places (`~/Projekte/ARTEX`, `~/ARTEX`, …). If it isn't there, **Select ARTEX folder…** lets you point at it once; a valid folder has a `pg` and an `app` folder inside.
 - **Start** launches PostgreSQL and ARTEX for you and shows ARTEX's own web interface (`localhost:8787`) right in the window once it's up. **Stop** shuts the ARTEX process down again, and **Browser ↗** opens the same interface in your normal browser.
@@ -194,7 +194,7 @@ If you use [ARTEX](https://github.com/BaaRai/ARTEX) (a local, autonomous LLM pen
 
 ## Apps – your own tools from a GitHub link
 
-Besides ARTEX, you can add your own local web tools. Tool menu → **Apps** → **+ Add app**.
+Besides ARTEX, you can add your own local web tools. **⚙ Settings → Open → Apps** → **+ Add app**.
 
 - **At your own risk:** before anything is downloaded, Glowline shows a warning that custom apps come from the internet, aren't checked and run on your PC. You have to tick *I understand – I add this at my own risk* before the clone button works.
 - **Paste a GitHub link** (e.g. `https://github.com/user/repo`). Glowline clones it into `%APPDATA%\Glowline\apps` and works out how it starts: the install command, the start command and the port. It knows the common cases (Node, Python, Go, Docker, static sites).

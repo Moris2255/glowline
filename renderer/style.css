@@ -85,7 +85,6 @@ body.vollbild .term { top: 10px; }
 .werte .eng-weg { display: none !important; }
 /* sehr eng: Knopf-Texte werden gekuerzt (Ordner, Update, Downloads zuerst, Werkzeug und Modell nur wenig) */
 .werte.eng > .chip { flex: 0 1 auto; min-width: 44px; }
-.werte.eng > #gedaechtnis-chip, .werte.eng > #update-chip, .werte.eng > #dl-chip { flex-shrink: 4; }
 .pfeil { color: var(--sehrleise); }
 .punkt { width: 7px; height: 7px; border-radius: 50%; background: var(--sehrleise); flex: none; }
 .punkt.an { background: var(--akzent); }
@@ -146,9 +145,6 @@ body.vollbild .term { top: 10px; }
 .m-stern:hover, .m-stern.an { color: var(--weiss); }
 .m-fortschritt { grid-column: 1 / -1; height: 3px; border-radius: 2px; background: var(--bg3); overflow: hidden; }
 .m-fortschritt i { display: block; height: 100%; width: 0; background: var(--weiss); transition: width .3s; }
-#m-alle { display: flex; justify-content: space-between; align-items: center; margin: 6px 10px 2px; padding: 9px 12px; border: 1px solid var(--linie); border-radius: 9px; color: var(--text); font-size: 12px; }
-#m-alle span { color: var(--leise); }
-#m-alle:hover { background: var(--bg3); border-color: #3a3836; }
 
 /* ---------- Grosses Modellfenster ---------- */
 #bib { position: fixed; inset: 0; z-index: 20; -webkit-app-region: no-drag; display: flex; align-items: center; justify-content: center; padding: 28px; background: #000b; }
@@ -571,9 +567,8 @@ body[data-ansicht="studio"] #f-vram { display: flex; }
 .s-profi-felder input { width: 100%; box-sizing: border-box; }
 
 /* Ordner-Knopf in der Leiste: nur im Terminal */
-#gedaechtnis-chip .ge-symbol { color: #fbbf24; margin-right: 2px; }
-body:not([data-ansicht="terminal"]) #gedaechtnis-chip { display: none; }
-#gedaechtnis { right: 16px; width: 460px; padding: 12px 14px; gap: 10px; }
+.ge-symbol { color: #fbbf24; }
+.ge-box.aus .ge-symbol { color: var(--sehrleise); }
 .ge-kopf { display: flex; flex-direction: column; gap: 2px; }
 .ge-kopf small { color: var(--sehrleise); font-size: 11px; }
 #gedaechtnis-text { margin: 0; font: 12px/1.5 var(--mono); color: var(--leise); white-space: pre-wrap; overflow: auto; max-height: 50vh; background: var(--bg); border: 1px solid var(--linie); border-radius: 10px; padding: 10px 12px; }
@@ -582,8 +577,6 @@ body:not([data-ansicht="terminal"]) #gedaechtnis-chip { display: none; }
 #gedaechtnis-archiv.versteckt { display: none; }
 #gedaechtnis-archiv .balken { width: 100%; height: 4px; border-radius: 2px; background: var(--bg3); overflow: hidden; }
 #gedaechtnis-archiv .balken i { display: block; height: 100%; width: 0; background: #fbbf24; border-radius: 2px; }
-#gedaechtnis-chip.aus { color: var(--leise); }
-#gedaechtnis-chip.aus .ge-symbol { color: var(--sehrleise); }
 .ge-groesse { display: flex; gap: 4px; flex-wrap: wrap; }
 .ge-groesse button { flex: 1; padding: 5px 0; font: 12px var(--mono); border: 1px solid var(--linie); border-radius: 7px; color: var(--leise); }
 .ge-groesse button:hover { color: var(--text); border-color: var(--leise); }
@@ -812,3 +805,25 @@ body.link-app #bib-express { display: none !important; }
 .anzahl-knoepfe button { width: 30px; padding: 4px 0; font-size: 12px; border: 1px solid var(--linie); border-radius: 7px; color: var(--leise); }
 .anzahl-knoepfe button:hover { color: var(--text); border-color: var(--leise); }
 .anzahl-knoepfe button.an { color: var(--bg); background: var(--weiss); border-color: var(--weiss); font-weight: 600; }
+
+/* Settings-Seitenleiste: Bereiche oeffnen, Update + Downloads unten */
+.bib-tabs .bib-oeffne { display: flex; align-items: baseline; gap: 6px; }
+.bib-tabs .bib-oeffne small { font-size: 11px; color: var(--sehrleise); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bib-tabs .bib-oeffne::after { content: "↗"; margin-left: auto; font-size: 11px; color: var(--sehrleise); }
+.bib-tabs .bib-oeffne.offen-jetzt { color: var(--text); }
+.bib-tabs .bib-oeffne.offen-jetzt::after { content: "●"; color: var(--akzent); font-size: 8px; }
+.bib-tabs .bib-oeffne.gesperrt { opacity: .55; }
+.bib-tabs .chip { margin: 0 0 6px; justify-content: center; text-align: center; border: 1px solid var(--linie); border-radius: 8px; padding: 7px 10px; font-size: 12px; color: var(--text); }
+.bib-tabs #update-chip { border-color: var(--akzent); color: var(--akzent); }
+.bib-tabs .chip.versteckt { display: none; }
+/* Punkt am Zahnrad: Update bereit oder Downloads laufen */
+#einst-chip { position: relative; }
+#einst-chip.punkt-an::after { content: ""; position: absolute; top: 4px; right: 4px; width: 7px; height: 7px; border-radius: 50%; background: var(--akzent); box-shadow: 0 0 0 2px var(--bg); }
+/* Arbeitsgedaechtnis als Kasten in den Settings */
+.ge-box { border: 1px solid var(--linie); border-radius: 8px; padding: 10px 14px 12px; margin-bottom: 6px; display: flex; flex-direction: column; gap: 8px; }
+.ge-box.versteckt { display: none; }
+.ge-box .ge-kopf { display: flex; flex-direction: column; gap: 3px; padding: 0; border: 0; }
+.ge-box .ge-kopf b { font-size: 13.5px; color: var(--text); font-weight: 600; }
+.ge-box .ge-kopf small { font-size: 12px; color: var(--sehrleise); }
+.ge-box.aus #gedaechtnis-text, .ge-box.aus .ge-fuss { opacity: .45; }
+.ge-box #gedaechtnis-text { max-height: 260px; overflow-y: auto; margin: 0; }

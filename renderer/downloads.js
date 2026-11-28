@@ -106,6 +106,7 @@ function dlAktualisieren() {
     const p = aktiv.length ? aktiv.reduce((s, x) => s + (x.prozent || 0), 0) / aktiv.length : 0;
     $('#dl-chip-text').textContent = `${l.length} download${l.length > 1 ? 's' : ''}` + (aktiv.length ? ` · ${Math.floor(p)}%` : '');
   }
+  zahnradPunkt();
   if (bibOffen() && bibTab === 'downloads') zeichneDlSeite();
 }
 setInterval(dlAktualisieren, 700);
