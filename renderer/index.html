@@ -126,13 +126,13 @@
       <button class="chip versteckt" id="update-chip" title="A new Glowline version is ready"><span id="update-text">Update</span></button>
       <button class="chip versteckt" id="dl-chip" title="Show all downloads"><i class="ein-dreh"></i><span id="dl-chip-text"></span></button>
       <button class="chip" id="gedaechtnis-chip" title="Working memory for this task – click to see it and set its size"><span class="ge-symbol">✦</span><span id="gedaechtnis-name">Memory</span></button>
-      <button class="chip" id="einst-chip" title="Settings" aria-label="Settings"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button>
       <button class="chip" id="tool-chip" title="Switch tool">
         <span id="tool-name">Claude Code</span><span class="pfeil">▾</span>
       </button>
       <button class="chip" id="modell-chip" title="Manage models">
         <span class="punkt" id="modell-punkt"></span><span id="modell-name">no model</span><span class="pfeil">▾</span>
       </button>
+      <button class="chip" id="einst-chip" title="Settings – models, accounts, Cowork, start, brain, updates" aria-label="Settings"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button>
     </div>
   </footer>
 
@@ -166,10 +166,6 @@
   </div>
 
   <!-- Einstellungen (Zahnrad unten rechts) -->
-  <div id="einst" class="menue versteckt">
-    <div class="einst-kopf"><b>Settings</b><button id="einst-zu" title="Close (Esc)">✕</button></div>
-    <div id="einst-inhalt"></div>
-  </div>
 
   <!-- Vergleichsmodell fuer "Saved" -->
   <div id="preise" class="menue versteckt">
@@ -204,12 +200,31 @@
   <div id="bib" class="versteckt">
     <div class="bib-fenster">
       <div class="bib-kopf">
-        <b>Models</b>
-        <div class="bib-tabs"><button data-tab="meine" class="an">My models</button><button data-tab="laden">Download</button><button data-tab="konten">Accounts</button><button data-tab="cowork">Cowork</button><button data-tab="downloads">Downloads</button><button data-tab="stats">Stats</button></div>
+        <b>Settings</b><span id="bib-bereich"></span>
         <div class="platz"></div>
         <button id="bib-link" class="m-knopf" title="Use this PC from your laptop (Glowline Link)">Link</button>
         <button id="bib-express" class="m-knopf" title="Let Glowline pick and install models that fit your PC">Express setup</button>
         <button id="bib-zu" title="Close (Esc)">✕</button>
+      </div>
+      <div class="bib-koerper">
+      <nav class="bib-tabs">
+        <div class="bib-nav-titel">Glowline</div>
+        <button data-tab="allgemein">General</button>
+        <button data-tab="agenten">Agents &amp; tools</button>
+        <button data-tab="gehirn">Glowline Brain</button>
+        <div class="bib-nav-titel">Models</div>
+        <button data-tab="meine" class="an">My models</button>
+        <button data-tab="laden">Download</button>
+        <button data-tab="downloads">Downloads</button>
+        <button data-tab="cowork">Cowork</button>
+        <button data-tab="konten">Accounts</button>
+        <button data-tab="stats">Stats</button>
+        <div class="platz"></div>
+        <div id="bib-version"></div>
+      </nav>
+      <div class="bib-haupt">
+      <div id="einst" class="bib-seite versteckt">
+        <div id="einst-inhalt" class="bib-scroll einst-seite"></div>
       </div>
       <div id="bib-meine" class="bib-seite">
         <div class="bib-leiste"><input id="b-suche" placeholder="Filter your models…" spellcheck="false"><button id="b-neu" title="Refresh">⟳</button></div>
@@ -242,6 +257,8 @@
         <div id="stats-inhalt" class="bib-scroll stats-seite"></div>
       </div>
       <div id="bib-downloads"></div>
+      </div>
+      </div>
     </div>
   </div>
 

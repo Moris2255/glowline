@@ -284,10 +284,20 @@ function kurzPfad(p, max = 40) {
   while (t.length > 1 && aus.length + t[t.length - 1].length + 1 <= max) aus = t.pop() + '\\' + aus;
   return (t.length > 1 ? t[0] + '\\…\\' : t.length ? t[0] + '\\' : '') + aus;
 }
+// Einstellungs-Seiten im grossen Fenster (Seitenleiste: General, Agents & tools, Glowline Brain)
+const EINST_SEITEN = { allgemein: 'General', agenten: 'Agents & tools', gehirn: 'Glowline Brain' };
+const EINST_INFO = {
+  allgemein: 'How Glowline starts and closes, voice input and updates.',
+  agenten: 'Where Claude Code, Codex, OpenCode & co. work, how much they remember per task, and what the tool menu shows.',
+  gehirn: 'Glowline\'s own Obsidian vault. Cowork uses fitting notes for its answers, agents can read and write it.',
+};
 function zeichneEinstellungen() {
+  const teil = EINST_SEITEN[bibTab] ? bibTab : 'allgemein';
   const box = $('#einst-inhalt');
-  const oben = box.scrollTop;
+  const oben = box.dataset.teil === teil ? box.scrollTop : 0;
+  box.dataset.teil = teil;
   box.innerHTML = '';
+  box.appendChild(elem('p', 'cowork-info', EINST_INFO[teil]));
   const gruppe = (t) => box.appendChild(elem('div', 'm-gruppe', t));
   const auswahlZeile = (titel, schluessel, optionen, jetzt, info, nachher) => {
     const z = elem('label', 'anp-zeile anp-start');
@@ -303,6 +313,7 @@ function zeichneEinstellungen() {
     return z;
   };
 
+  if (teil === 'allgemein') {
   gruppe('Start');
   auswahlZeile('Open', 'startMit', START_WAHL, cfg.startMit || '', (n) => 'On start: ' + n);
   auswahlZeile('Window', 'startFenster', [['vollbild', 'Full screen'], ['gross', 'Maximized'], ['normal', 'Window'], ['minimiert', 'Minimized']],
@@ -311,6 +322,29 @@ function zeichneEinstellungen() {
   auswahlZeile('Close (X)', 'beimSchliessen', [['beenden', 'Quit'], ['minimieren', 'Minimize'], ['tray', 'Keep running in tray']], cfg.beimSchliessen || 'beenden',
     (n) => 'Close button: ' + n);
 
+  gruppe('Voice');
+  hoerenMenueZeile(box);
+
+  gruppe('Updates');
+  auswahlZeile('Updates', 'updates', [['auto', 'Automatic'], ['fragen', 'Just tell me'], ['aus', 'Off']], cfg.updates || 'auto',
+    (n) => 'Updates: ' + n + (n === 'Automatic' ? ' – downloads in the background, installs when you quit' : ''));
+  {
+    const upd = elem('div', 'anp-zeile anp-update');
+    const updText = elem('span', null, 'Version ' + (updStand ? updStand.version : '…'));
+    const updK = elem('button', 'anp-knopf', 'Check now');
+    updK.addEventListener('click', async () => {
+      updK.disabled = true; updK.textContent = 'Checking…';
+      const s = await window.api.updatePruefen();
+      updK.disabled = false; updK.textContent = 'Check now';
+      zeigeUpdate(s);
+      hinweis(s.fehler ? s.fehler : s.neu ? 'Glowline ' + s.neu + ' is available – click “Update” bottom right' : 'You have the newest version (' + s.version + ')');
+    });
+    upd.append(updText, updK);
+    box.appendChild(upd);
+  }
+  }
+
+  if (teil === 'agenten') {
   gruppe('Agents');
   {
     // Arbeitsordner der Agenten (frueher eigener Knopf in der Leiste)
@@ -336,7 +370,9 @@ function zeichneEinstellungen() {
     (n) => n === 'Off' ? 'Working memory off (new sessions)' : n === 'Note only' ? 'Agents keep a short note for the current task (new sessions)'
       : `Agents keep a note and a searchable archive (${n.split(' ')[2]} tokens) for the current task – a virtual extension of their context (new sessions)`,
     () => window.api.gedaechtnisLesen(aufgabe).then((g) => zeigeGedaechtnis(g.text, g.archiv))); // Knopf unten mitziehen
+  }
 
+  if (teil === 'gehirn') {
   gruppe('Glowline Brain');
   {
     const g = gehirnStand;
@@ -380,28 +416,9 @@ function zeichneEinstellungen() {
     }
     box.appendChild(info);
   }
-
-  gruppe('Voice');
-  hoerenMenueZeile(box);
-
-  gruppe('Updates');
-  auswahlZeile('Updates', 'updates', [['auto', 'Automatic'], ['fragen', 'Just tell me'], ['aus', 'Off']], cfg.updates || 'auto',
-    (n) => 'Updates: ' + n + (n === 'Automatic' ? ' – downloads in the background, installs when you quit' : ''));
-  {
-    const upd = elem('div', 'anp-zeile anp-update');
-    const updText = elem('span', null, 'Version ' + (updStand ? updStand.version : '…'));
-    const updK = elem('button', 'anp-knopf', 'Check now');
-    updK.addEventListener('click', async () => {
-      updK.disabled = true; updK.textContent = 'Checking…';
-      const s = await window.api.updatePruefen();
-      updK.disabled = false; updK.textContent = 'Check now';
-      zeigeUpdate(s);
-      hinweis(s.fehler ? s.fehler : s.neu ? 'Glowline ' + s.neu + ' is available – click “Update” bottom right' : 'You have the newest version (' + s.version + ')');
-    });
-    upd.append(updText, updK);
-    box.appendChild(upd);
   }
 
+  if (teil === 'agenten') {
   gruppe('Tool menu – show, hide and sort');
   const r = menueReihenfolge();
   const aus = new Set((cfg.menue && cfg.menue.aus) || []);
@@ -428,22 +445,19 @@ function zeichneEinstellungen() {
   zurueck.addEventListener('click', () => setzeMenue({ reihenfolge: Object.keys(MENUE_TEILE), aus: [] }));
   fuss.append(elem('span', null, 'Changes apply right away'), zurueck);
   box.appendChild(fuss);
+  }
   box.scrollTop = oben;
 }
-const einstOffen = () => !$('#einst').classList.contains('versteckt');
+const einstOffen = () => bibOffen() && !!EINST_SEITEN[bibTab];
+// bereich: allgemein | agenten | gehirn | liste (= Werkzeugliste unten auf "Agents & tools")
 async function oeffneEinstellungen(bereich) {
-  schliesseMenues();
-  zeichneEinstellungen();
-  $('#einst').classList.remove('versteckt');
-  $('#einst-chip').classList.add('offen');
+  await oeffneBib(bereich === 'liste' ? 'agenten' : EINST_SEITEN[bereich] ? bereich : 'allgemein');
   if (bereich === 'liste') $('#einst-inhalt').scrollTop = $('#einst-inhalt').scrollHeight;
-  try { gehirnStand = await window.api.gehirnVaults(); } catch {}
-  if (einstOffen()) zeichneEinstellungen();
 }
 window.oeffneEinstellungen = oeffneEinstellungen;
-$('#einst-chip').addEventListener('click', () => { if (einstOffen()) schliesseMenues(); else oeffneEinstellungen(); });
+// Zahnrad ganz rechts: oeffnet das grosse Fenster, nochmal klicken schliesst es
+$('#einst-chip').addEventListener('click', () => { if (bibOffen()) schliesseBib(); else oeffneEinstellungen(); });
 $('#tools-einst-knopf').addEventListener('click', () => oeffneEinstellungen('liste'));
-$('#einst-zu').addEventListener('click', schliesseMenues);
 // Obsidian-Installation: Fortschritt in den Einstellungen, fertig/Fehler als Hinweis
 window.api.onGehirn((o) => {
   const vorher = gehirnStand && gehirnStand.obsidian;
@@ -1024,26 +1038,32 @@ let bibTab = 'meine';
 async function oeffneBib(tab) {
   schliesseMenues();
   $('#bib').classList.remove('versteckt');
+  $('#einst-chip').classList.add('offen');
   zeigeTab(tab || bibTab);
+  if (EINST_SEITEN[bibTab]) window.api.gehirnVaults().then((g) => { gehirnStand = g; if (einstOffen()) zeichneEinstellungen(); }).catch(() => {});
   liste = await window.api.models();
   if (bibOffen()) zeichneBib();
 }
-function schliesseBib() { $('#bib').classList.add('versteckt'); fokus(); }
+function schliesseBib() { $('#bib').classList.add('versteckt'); $('#einst-chip').classList.remove('offen'); fokus(); }
 function zeigeTab(tab) {
   bibTab = tab;
   for (const b of document.querySelectorAll('.bib-tabs button')) b.classList.toggle('an', b.dataset.tab === tab);
+  const knopf = document.querySelector(`.bib-tabs button[data-tab="${tab}"]`);
+  $('#bib-bereich').textContent = knopf ? knopf.textContent : '';
+  $('#bib-version').textContent = updStand ? 'Glowline ' + updStand.version : '';
+  $('#einst').classList.toggle('versteckt', !EINST_SEITEN[tab]);
   $('#bib-meine').classList.toggle('versteckt', tab !== 'meine');
   $('#bib-laden').classList.toggle('versteckt', tab !== 'laden');
   $('#bib-konten').classList.toggle('versteckt', tab !== 'konten');
   $('#bib-cowork').classList.toggle('versteckt', tab !== 'cowork');
   $('#bib-dl').classList.toggle('versteckt', tab !== 'downloads');
   $('#bib-stats').classList.toggle('versteckt', tab !== 'stats');
-  $('#bib-downloads').classList.toggle('versteckt', tab === 'downloads');
+  $('#bib-downloads').classList.toggle('versteckt', tab === 'downloads' || !!EINST_SEITEN[tab]);
   zeichneBib();
   if (tab === 'meine' || tab === 'laden') (tab === 'meine' ? $('#b-suche') : $('#hf-suche')).focus();
 }
 function zeichneBib() {
-  if (bibTab === 'meine') zeichneMeine(); else if (bibTab === 'konten') zeichneKonten(); else if (bibTab === 'cowork') zeichneAutoRollen(); else if (bibTab === 'downloads') { $('#dl-liste').dataset.schluessel = ''; zeichneDlSeite(); } else if (bibTab === 'stats') zeichneStats(); else zeichneLaden();
+  if (EINST_SEITEN[bibTab]) zeichneEinstellungen(); else if (bibTab === 'meine') zeichneMeine(); else if (bibTab === 'konten') zeichneKonten(); else if (bibTab === 'cowork') zeichneAutoRollen(); else if (bibTab === 'downloads') { $('#dl-liste').dataset.schluessel = ''; zeichneDlSeite(); } else if (bibTab === 'stats') zeichneStats(); else zeichneLaden();
   zeichneDownloads();
 }
 for (const b of document.querySelectorAll('.bib-tabs button')) b.addEventListener('click', () => zeigeTab(b.dataset.tab));
@@ -1733,7 +1753,7 @@ $('#update-chip').addEventListener('click', async () => {
 
 // ---------- Leiste unten einpassen ----------
 // Reicht der Platz nicht (z. B. wenn der Download- oder Update-Knopf dazukommt), fallen erst die unwichtigsten Werte weg –
-// die Knoepfe rechts (Ordner, Werkzeug, Modell) bleiben immer ganz zu sehen
+// die Knoepfe rechts (Werkzeug, Modell, Zahnrad) bleiben immer ganz zu sehen
 const LEISTE_WEG = ['#f-strom', '.feld:has(#runde)', '#f-gespart', '.feld:has(#prefill)', '.feld:has(#ausgabe)', '#f-vram', '.feld:has(#erstes)', '.feld:has(#kontext)', '.tacho', '.feld.gross'];
 function leisteEinpassen() {
   const w = $('#leiste .werte');

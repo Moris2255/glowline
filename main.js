@@ -2023,7 +2023,7 @@ async function testLauf(ordner) {
       await js(`document.querySelector('#tool-chip').click()`);
       await warte(500);
       console.log('ANP NEUSTART', await sichtbar());
-      await js(`oeffneEinstellungen(); [...document.querySelectorAll('#einst .tools-fuss button')].find((b) => b.textContent === 'Reset list').click(); schliesseMenues(); document.querySelector('#tool-chip').click()`);
+      await js(`oeffneEinstellungen('agenten'); [...document.querySelectorAll('#einst .tools-fuss button')].find((b) => b.textContent === 'Reset list').click(); schliesseBib(); document.querySelector('#tool-chip').click()`);
       console.log('ANP RESET', await sichtbar());
       await js(`schliesseMenues()`);
     }
@@ -2113,7 +2113,7 @@ async function testLauf(ordner) {
           win.setSize(b, h0); await warte(500);
           await js(`$('#update-chip').classList.remove('versteckt'); $('#update-text').textContent = 'Restart to update (9.9.9)'; $('#dl-chip').classList.remove('versteckt'); $('#dl-chip-text').textContent = '2 downloads · 45%'; 1`);
           await warte(400);
-          erg.push(b + ':' + await js(`(() => { const w = $('#leiste .werte').getBoundingClientRect(), m = $('#modell-chip').getBoundingClientRect(); return (m.right <= w.right + 1 && m.width > 60 ? 'ok' : 'ab' + Math.round(m.right - w.right)) + '/' + document.querySelectorAll('#leiste .eng-weg').length; })()`));
+          erg.push(b + ':' + await js(`(() => { const w = $('#leiste .werte').getBoundingClientRect(), m = $('#modell-chip').getBoundingClientRect(), z = $('#einst-chip').getBoundingClientRect(); return (z.right <= w.right + 1 && m.width > 60 ? 'ok' : 'ab' + Math.round(m.right - w.right)) + '/' + document.querySelectorAll('#leiste .eng-weg').length; })()`));
           if (b === 1300) await bild('a-leiste-eng');
         }
         await js(`$('#update-chip').classList.add('versteckt'); $('#dl-chip').classList.add('versteckt'); 1`);
@@ -2911,18 +2911,25 @@ async function testLauf(ordner) {
     await js(`starteSitzung({ tool: 'opencode', model: 'ollama,lfm3:1.7b', cwd: ${JSON.stringify(ordner)} })`);
     await warte(4000);
     console.log('LEISTE', await js(`(() => { const r = (s) => document.querySelector(s).getBoundingClientRect(); const z = r('#einst-chip'), t = r('#tool-chip'), m = r('#modell-chip');
-      return (document.querySelector('#ordner-chip') ? 'ORDNER-KNOPF NOCH DA' : 'kein Ordner-Knopf') + ' | Reihenfolge ' + (z.right <= t.left && t.right <= m.left ? 'ok' : 'FALSCH') + ' | Abstaende ' + Math.round(t.left - z.right) + '/' + Math.round(m.left - t.right) + ' | rechts ' + Math.round(innerWidth - m.right); })()`));
+      return (document.querySelector('#ordner-chip') ? 'ORDNER-KNOPF NOCH DA' : 'kein Ordner-Knopf') + ' | Reihenfolge ' + (t.right <= m.left && m.right <= z.left ? 'Werkzeug Modell Zahnrad ok' : 'FALSCH') + ' | Abstaende ' + Math.round(m.left - t.right) + '/' + Math.round(z.left - m.right) + ' | rechts ' + Math.round(innerWidth - z.right); })()`));
     await bild('e1-leiste');
     await js(`document.querySelector('#einst-chip').click()`);
     await warte(1500);
     await bild('e2-einstellungen');
-    console.log('EINST', await js(`[...document.querySelectorAll('#einst .m-gruppe')].map((g) => g.textContent).join(' | ')`));
-    console.log('EINST ZEILEN', await js(`[...document.querySelectorAll('#einst .anp-zeile')].map((z) => z.innerText.split(String.fromCharCode(10)).join(' ').replace(/\s+/g, ' ').trim()).join(' || ')`));
+    console.log('FENSTER', await js(`(bibOffen() ? 'grosses Fenster offen' : 'ZU') + ' | Seite ' + bibTab + ' | Titel ' + document.querySelector('.bib-kopf').innerText.split(String.fromCharCode(10))[0] + ' ' + document.querySelector('#bib-bereich').textContent + ' | Leiste ' + [...document.querySelectorAll('.bib-tabs > *')].map((b) => (b.tagName === 'BUTTON' ? '' : '#') + b.textContent).filter((t) => t !== '#').join(', ')`));
+    const seite = async (tab) => { await js(`zeigeTab('${tab}')`); await warte(900); return js(`[...document.querySelectorAll('#einst .m-gruppe')].map((g) => g.textContent).join(' | ') + ' || ' + [...document.querySelectorAll('#einst .anp-zeile')].map((z) => z.innerText.split(String.fromCharCode(10)).join(' ').trim()).join(' || ')`); };
+    console.log('EINST allgemein', await seite('allgemein'));
+    console.log('EINST agenten', (await seite('agenten')).slice(0, 400));
+    await bild('e2b-agenten');
+    console.log('EINST gehirn', await seite('gehirn'));
+    await js(`zeigeTab('agenten')`);
+    await warte(600);
     const brain = path.join(ordner, 'Glowline Brain');
     console.log('GEHIRN ANGELEGT', fs.existsSync(path.join(brain, '.obsidian')) && fs.existsSync(path.join(brain, 'Start here.md')) && !fs.existsSync(path.join(os.homedir(), 'Glowline Brain', '.glowline-test')) ? 'ok' : 'FEHLT');
     // Ordner wechseln geht jetzt in den Einstellungen
     console.log('ORDNER ZEILE', await js(`document.querySelector('#einst .einst-wert code').textContent + ' | Knopf ' + [...document.querySelectorAll('#einst .anp-knopf')].map((b) => b.textContent).join(',')`));
     // Gehirn aus und wieder an: an startet die Obsidian-Installation, wenn Obsidian fehlt
+    await js(`zeigeTab('gehirn')`); await warte(600);
     await js(`(() => { const s = [...document.querySelectorAll('#einst .anp-start')].find((z) => /Brain/.test(z.textContent)).querySelector('select'); s.value = 'aus'; s.dispatchEvent(new Event('change')); })()`);
     await warte(800);
     console.log('GEHIRN AUS', cfg.obsidian, gehirn.aktiv() === null ? 'ok' : 'FEHLT');
@@ -2930,16 +2937,21 @@ async function testLauf(ordner) {
     await warte(4000);
     console.log('GEHIRN AN', cfg.obsidian, gehirn.aktiv() ? 'ok' : 'FEHLT', JSON.stringify(gehirn.obsidianStand()));
     await bild('e3-gehirn');
-    await js(`schliesseMenues(); document.querySelector('#tool-chip').click()`);
+    await js(`document.querySelector('#einst-chip').click()`);
+    await warte(400);
+    console.log('ZAHNRAD SCHLIESST', await js(`!bibOffen()`));
+    await js(`document.querySelector('#tool-chip').click()`);
     await warte(500);
     console.log('TOOLS FUSS', await js(`document.querySelector('#tools .tools-fuss').innerText.split(String.fromCharCode(10)).join(' | ')`));
     await js(`document.querySelector('#tools-einst-knopf').click()`);
     await warte(800);
-    console.log('LISTE AUS MENUE', await js(`!document.querySelector('#einst').classList.contains('versteckt') && document.querySelectorAll('#einst .einst-liste').length`));
+    console.log('LISTE AUS MENUE', await js(`bibTab + ' ' + (!document.querySelector('#einst').classList.contains('versteckt') && document.querySelectorAll('#einst .einst-liste').length) + ' Zeilen, unten gescrollt ' + (document.querySelector('#einst-inhalt').scrollTop > 0)`));
     await bild('e4-liste');
     // schmales Fenster: Leiste passt noch
     win.setContentSize(1100, 700); await warte(1200);
-    console.log('SCHMAL', await js(`(() => { const w = document.querySelector('#leiste .werte'); return 'zu breit ' + (w.scrollWidth > w.clientWidth + 1) + ' | modell rechts ' + Math.round(innerWidth - document.querySelector('#modell-chip').getBoundingClientRect().right); })()`));
+    await bild('e5-fenster-schmal');
+    await js(`schliesseBib()`); await warte(300);
+    console.log('SCHMAL', await js(`(() => { const w = document.querySelector('#leiste .werte'); return 'zu breit ' + (w.scrollWidth > w.clientWidth + 1) + ' | zahnrad rechts ' + Math.round(innerWidth - document.querySelector('#einst-chip').getBoundingClientRect().right); })()`));
     await bild('e5-schmal');
     app.quit();
     return;
