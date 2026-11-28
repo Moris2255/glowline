@@ -125,6 +125,9 @@
         <label id="l-gespart">Saved costs</label><b id="gespart">0.00 $</b>
       </div>
       <div class="platz"></div>
+      <button class="chip versteckt" id="update-chip" title="A new Glowline version is ready"><span id="update-text">Update</span></button>
+      <button class="chip versteckt" id="dl-chip" title="Show all downloads"><i class="ein-dreh"></i><span id="dl-chip-text"></span></button>
+      <button class="chip" id="gedaechtnis-chip" title="Working memory for this task – click to see it and set its size"><span class="ge-symbol">✦</span><span id="gedaechtnis-name">Memory</span></button>
       <button class="chip" id="tool-chip" title="Switch tool">
         <span id="tool-name">Claude Code</span><span class="pfeil">▾</span>
       </button>
@@ -136,8 +139,8 @@
   </footer>
 
   <!-- Arbeitsgedaechtnis der Aufgabe -->
-  <div id="gedaechtnis" class="ge-box versteckt">
-    <div class="ge-kopf"><b><span class="ge-symbol">✦</span> <span id="gedaechtnis-name">Memory</span></b><small>this task only – gone when you change the folder or quit Glowline. Note = always read, archive = searched when needed</small></div>
+  <div id="gedaechtnis" class="menue versteckt">
+    <div class="ge-kopf"><b>Working memory</b><small>this task only – gone when you change the folder or quit Glowline. Note = always read, archive = searched when needed</small></div>
     <div id="ge-groesse" class="ge-groesse"></div>
     <pre id="gedaechtnis-text"></pre>
     <div id="gedaechtnis-archiv" class="versteckt"><span id="gedaechtnis-archiv-text"></span><div class="balken"><i id="gedaechtnis-archiv-balken"></i></div></div>
@@ -146,7 +149,7 @@
 
   <!-- Werkzeug-Menue -->
   <div id="tools" class="menue versteckt">
-    <div class="m-gruppe" id="tools-kopf">Coding agent</div>
+    <div class="m-gruppe" id="tools-kopf">Open</div>
     <button data-tool="claude"><b>Claude Code</b><small>Anthropic API</small></button>
     <button data-tool="codex"><b>Codex</b><small>Responses API</small></button>
     <button data-tool="opencode"><b>OpenCode</b><small>OpenAI API</small></button>
@@ -157,6 +160,10 @@
     <button class="unter" data-g="agenten" data-tool="copilot"><b>GitHub Copilot</b><small>GitHub account</small></button>
     <button class="unter" data-g="agenten" data-tool="droid"><b>Droid</b><small>Factory account</small></button>
     <button class="unter" data-g="agenten" data-tool="cline"><b>Cline</b><small>Cline account</small></button>
+    <button data-modus="auto"><b>Cowork</b><small>one chat for everything – picks the right model itself</small></button>
+    <button data-studio=""><b>Studio</b><small>images, video, upscale and voice</small></button>
+    <button data-apps=""><b>Apps</b><small>recommended tools and your own from GitHub</small></button>
+    <div class="m-fuss tools-fuss"><span>Switching restarts the session</span><button id="tools-einst-knopf">Edit list</button></div>
   </div>
 
   <!-- Einstellungen (Zahnrad unten rechts) -->
@@ -186,6 +193,8 @@
   <div id="modelle" class="menue versteckt">
     <div class="m-gruppe">★ Favorites</div>
     <div id="m-liste"></div>
+    <button id="m-alle">All models &amp; downloads<span>⤢</span></button>
+    <div class="m-fuss" id="m-fuss">Click a model to switch</div>
   </div>
 
   <!-- Grosses Modellfenster -->
@@ -204,10 +213,6 @@
         <button data-tab="allgemein">General</button>
         <button data-tab="agenten">Agents &amp; tools</button>
         <button data-tab="gehirn">Glowline Brain</button>
-        <div class="bib-nav-titel">Open</div>
-        <button data-modus="auto" class="bib-oeffne">Cowork <small>chat</small></button>
-        <button data-studio="" class="bib-oeffne">Studio <small>images, video, voice</small></button>
-        <button data-apps="" class="bib-oeffne">Apps <small>recommended + your own</small></button>
         <div class="bib-nav-titel">Models</div>
         <button data-tab="meine" class="an">My models</button>
         <button data-tab="laden">Download</button>
@@ -216,8 +221,6 @@
         <button data-tab="konten">Accounts</button>
         <button data-tab="stats">Stats</button>
         <div class="platz"></div>
-        <button class="chip versteckt" id="dl-chip" title="Show all downloads"><i class="ein-dreh"></i><span id="dl-chip-text"></span></button>
-        <button class="chip versteckt" id="update-chip" title="A new Glowline version is ready"><span id="update-text">Update</span></button>
         <div id="bib-version"></div>
       </nav>
       <div class="bib-haupt">

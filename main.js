@@ -1495,7 +1495,7 @@ async function testLauf(ordner) {
       await bild('s-' + b);
       console.log('BEREICH', b, await js(`[...document.querySelectorAll('.s-modell')].map((m) => m.querySelector('b').textContent + ' [' + (m.querySelector('.s-m-status, .m-knopf') || {}).textContent + ']').join(' | ') + ' | Knopf: ' + (document.querySelector('#studio-los') ? document.querySelector('#studio-los').title || 'bereit' : document.querySelector('.s-einrichten b') && 'EINRICHTEN')`));
     }
-    console.log('MENUE', await js(`(document.querySelector('#tool-chip').click(), [...document.querySelectorAll('#tools > button')].map((x) => x.querySelector('b').textContent).join(' | ') + ' || Settings: ' + [...document.querySelectorAll('.bib-tabs .bib-oeffne')].map((x) => x.firstChild.textContent.trim()).join(' | '))`));
+    console.log('MENUE', await js(`(document.querySelector('#tool-chip').click(), [...document.querySelectorAll('#tools [data-studio] b')].map((x) => x.textContent).join(' | '))`));
     await warte(600);
     await bild('s-menue');
     await js(`schliesseMenues()`);
@@ -1547,7 +1547,7 @@ async function testLauf(ordner) {
       await js(`zeigeTerminal(); document.querySelector('#tool-chip').click()`);
       await warte(600);
       await bild('m-zu');
-      await js(`document.querySelectorAll('.bib-tabs [data-modus]').length`);
+      await js(`document.querySelectorAll('#tools [data-modus]').length`);
       await warte(400);
       await bild('m-workspace');
       console.log('MENUE2', await js(`[...document.querySelectorAll('#tools > button')].filter((b) => getComputedStyle(b).display !== 'none').map((b) => b.querySelector('b').textContent).join(' | ')`));
@@ -1683,24 +1683,25 @@ async function testLauf(ordner) {
       await js(`zeigeTerminal && zeigeTerminal(); aufgabe = '${id}'; 1`).catch(() => js(`aufgabe = '${id}'; 1`));
       await js(`document.body.dataset.ansicht = 'terminal'; 1`);
       await ruf('append_memory', { text: '- naechster Schritt: Logout' }); await warte(400);
-      await js(`oeffneEinstellungen('agenten')`); await warte(800);
-      const chip = await js(`[!document.querySelector('#gedaechtnis').classList.contains('versteckt'), document.querySelector('#gedaechtnis-name').textContent].join(' ')`);
+      const chip = await js(`[!document.querySelector('#gedaechtnis-chip').classList.contains('versteckt'), document.querySelector('#gedaechtnis-name').textContent].join(' ')`);
+      await js(`document.querySelector('#gedaechtnis-chip').click()`); await warte(600);
       await bild('gedaechtnis-fenster');
       const fenster = await js(`!document.querySelector('#gedaechtnis').classList.contains('versteckt') && /Logout/.test(document.querySelector('#gedaechtnis-text').textContent) && /Archive · \\d+ entries · \\d+k of 256k tokens/.test(document.querySelector('#gedaechtnis-archiv-text').textContent)`);
       await js(`document.querySelector('#gedaechtnis-weg').click()`); await warte(500);
       const weg = !gedaechtnis.lese(id) && (await js(`document.querySelector('#gedaechtnis-name').textContent`)) === 'Memory · 256k';
       console.log('GEDAECHTNIS LEISTE', /^true Memory · \d+k \/ 256k$/.test(chip) && fenster && weg ? 'ok' : 'FEHLT chip=' + chip + ' fenster=' + fenster + ' weg=' + weg);
       // Groesse direkt im Fenster waehlen: 1.5M, Notiz, aus – Knopf und Einstellung ziehen mit
+      await js(`document.querySelector('#gedaechtnis-chip').click()`); await warte(400);
       const stufen = await js(`[...document.querySelectorAll('#ge-groesse button')].map((b) => b.textContent).join(',')`);
       const klick = async (n) => { await js(`[...document.querySelectorAll('#ge-groesse button')].find((b) => b.textContent === '${n}').click()`); await warte(500); return [cfg.arbeitsgedaechtnis, await js(`document.querySelector('#gedaechtnis-name').textContent`)]; };
       const [g15, n15] = await klick('1.5M'); const max15 = gedaechtnis.archivStand(id).max;
       await bild('gedaechtnis-groesse');
       const [gN, nN] = await klick('Note'); const [gA, nA] = await klick('Off');
-      const aus = await js(`document.querySelector('#gedaechtnis').classList.contains('aus')`);
+      const aus = await js(`document.querySelector('#gedaechtnis-chip').classList.contains('aus')`);
       await klick('256k');
       console.log('GEDAECHTNIS GROESSE', stufen === 'Off,Note,256k,512k,1M,1.5M' && g15 === '1.5m' && n15 === 'Memory · 1.5M' && max15 === 1500000 && gN === 'notiz' && nN === 'Memory · note'
         && gA === 'aus' && nA === 'Memory off' && aus && cfg.arbeitsgedaechtnis === '256k' ? 'ok' : 'FEHLT ' + JSON.stringify({ stufen, g15, n15, max15, gN, nN, gA, nA, aus }));
-      await js(`schliesseMenues(); schliesseBib()`);
+      await js(`schliesseMenues()`);
       // Aufgabe: gleicher Ordner = gleiches Gedaechtnis, neuer Ordner = neu (altes geloescht)
       const o1 = path.join(process.env.GLOWLINE_TEST, 'ordner1'), o2 = path.join(process.env.GLOWLINE_TEST, 'ordner2');
       fs.mkdirSync(o1, { recursive: true }); fs.mkdirSync(o2, { recursive: true });
@@ -1769,7 +1770,7 @@ async function testLauf(ordner) {
     if (was.includes('dlknopf')) {
       // Download laeuft: Punkt am Zahnrad, Downloads-Knopf in der Settings-Seitenleiste fuehrt zur Downloads-Seite
       await js(`downloads.set('test', { repo: 'test/modell', quant: 'Q4_K_M', ziel: 'ollama', geladen: 50, gesamt: 100 }); dlAktualisieren(); 1`); await warte(300);
-      const punkt = await js(`document.querySelector('#einst-chip').classList.contains('punkt-an')`);
+      const punkt = await js(`!document.querySelector('#dl-chip').classList.contains('versteckt')`);
       await js(`oeffneBib('meine')`); await warte(800);
       await bild('dl-meine');
       await js(`document.querySelector('#dl-chip').click()`); await warte(800);
@@ -1825,6 +1826,18 @@ async function testLauf(ordner) {
       // Startseite: Empfehlung ARTEX + eigene App als Karte + "Add app"; Karte → Open waehlt die App
       const startseite = await js(`!!document.querySelector('#apps-leer.apps-start [data-empf="artex"]') && !!document.querySelector('#apps-leer [data-app="${eintrag.id}"]') && !!document.querySelector('#apps-leer .app-karte-neu')`);
       await bild('apps-start');
+      // Werkzeug-Menue: standardmaessig keine App (auch kein ARTEX); "Show in tool menu" holt sie rein, Klick oeffnet sie
+      const vorherMenue = await js(`(document.querySelector('#tool-chip').click(), new Promise((r) => setTimeout(() => { r(document.querySelectorAll('#tools [data-app-menue]').length); schliesseMenues(); }, 400)))`);
+      await js(`document.querySelector('#apps-leer [data-empf="artex"] .app-pin').click(); document.querySelector('#apps-leer [data-app="${eintrag.id}"] .app-pin').click()`);
+      const pinText = await js(`document.querySelector('#apps-leer [data-app="${eintrag.id}"] .app-pin').textContent`);
+      const imMenueJetzt = await js(`(document.querySelector('#tool-chip').click(), new Promise((r) => setTimeout(() => r([...document.querySelectorAll('#tools [data-app-menue]')].map((b) => b.querySelector('b').textContent).join(',')), 600)))`);
+      await bild('apps-menue');
+      await js(`document.querySelector('#tools [data-app-menue="${eintrag.id}"]').click()`); await warte(800);
+      const ausMenue = await js(`document.body.dataset.ansicht === 'apps' && appAktiv === '${eintrag.id}'`);
+      const gespeichert = JSON.stringify(cfg.menueApps);
+      await js(`setzeImMenue('artex', false); setzeImMenue('${eintrag.id}', false); zeigeApps()`); await warte(500);
+      const pinOk = vorherMenue === 0 && pinText.indexOf('In tool menu') > 0 && imMenueJetzt === 'ARTEX,Testapp2' && ausMenue && gespeichert === JSON.stringify(['artex', eintrag.id]);
+      console.log('APPS MENUE', pinOk ? 'ok' : 'FEHLT ' + JSON.stringify({ vorherMenue, pinText, imMenueJetzt, ausMenue, gespeichert }));
       await js(`document.querySelector('#apps-leer [data-app="${eintrag.id}"] button').click()`); await warte(300);
       const geoeffnet = await js(`appAktiv === '${eintrag.id}' && !document.querySelector('#apps-home').classList.contains('versteckt')`);
       await js(`document.querySelector('#apps-edit').click()`); await warte(300);
@@ -1944,7 +1957,7 @@ async function testLauf(ordner) {
       await warte(500);
       await bild('cw-menue');
       console.log('CW MENUE', await js(`[...document.querySelectorAll('#tools > button:not(.unter):not(.aus) b, #tools > .klapp b')].map((b) => b.textContent).join(' | ')`));
-      await js(`document.querySelector('.bib-tabs [data-modus]').click()`);
+      await js(`document.querySelector('#tools [data-modus]').click()`);
       await warte(800);
       console.log('CW CHAT', await js(`'modi=' + document.querySelector('#chat-modi').classList.contains('versteckt') + ' rollen=' + document.querySelector('#chat-rollen').classList.contains('versteckt') + ' zahnrad=' + getComputedStyle(document.querySelector('#einst-chip')).display + ' titel=' + document.querySelector('#titel-text').textContent`));
       await bild('cw-chat');
@@ -2028,15 +2041,15 @@ async function testLauf(ordner) {
       await js(`zeigeTerminal(); document.querySelector('#tool-chip').click()`);
       await warte(500);
       console.log('ANP START', await sichtbar());
-      await js(`schliesseMenues(); oeffneEinstellungen('liste')`);
+      await js(`document.querySelector('#tools-einst-knopf').click()`);
       await warte(600);
       await bild('t-anpassen');
       console.log('ANP LISTE', await js(`[...document.querySelectorAll('#einst .einst-liste span')].map((x) => x.textContent).join(' | ')`));
-      for (const name of ['OpenCode', 'Antigravity', 'More agents']) await js(`[...document.querySelectorAll('#einst .einst-liste')].find((z) => z.querySelector('span').textContent === ${JSON.stringify(name)}).querySelector('input').click()`);
+      for (const name of ['OpenCode', 'Antigravity', 'More agents', 'Cowork', 'Studio']) await js(`[...document.querySelectorAll('#einst .einst-liste')].find((z) => z.querySelector('span').textContent === ${JSON.stringify(name)}).querySelector('input').click()`);
       await js(`[...document.querySelectorAll('#einst .einst-liste')].find((z) => z.querySelector('span').textContent === 'Codex').querySelectorAll('button')[0].click()`);
       await warte(300);
       await bild('t-angepasst');
-      await js(`schliesseBib(); schliesseMenues(); document.querySelector('#tool-chip').click()`);
+      await js(`schliesseMenues(); document.querySelector('#tool-chip').click()`);
       await warte(300);
       console.log('ANP DANACH', await sichtbar());
       await bild('t-menue-neu');
@@ -2058,7 +2071,7 @@ async function testLauf(ordner) {
       await js(`zeigeWorkspace('auto')`);
       await warte(2500);
       console.log('AUTO LEISTE', await js(`[...document.querySelectorAll('#chat-rollen .rolle')].map((r) => r.querySelector('span').textContent + '=' + r.querySelector('select').selectedOptions[0].textContent).join(' | ')`));
-      console.log('AUTO MENUE', await js(`(document.querySelector('#tool-chip').click(), [...document.querySelectorAll('#tools > button b')].map((x) => x.textContent).join(' | ') + ' || Settings: ' + [...document.querySelectorAll('.bib-tabs .bib-oeffne')].map((x) => x.firstChild.textContent.trim()).join(' | '))`));
+      console.log('AUTO MENUE', await js(`(document.querySelector('#tool-chip').click(), [...document.querySelectorAll('#tools [data-modus] b, #tools [data-studio] b')].map((x) => x.textContent).join(' | '))`));
       await js(`schliesseMenues()`);
       await bild('a-leer');
       console.log('AUTO HALLO', await sag('Hi, wie geht es dir?'));
@@ -2964,10 +2977,8 @@ async function testLauf(ordner) {
     console.log('ZAHNRAD SCHLIESST', await js(`!bibOffen()`));
     await js(`document.querySelector('#tool-chip').click()`);
     await warte(500);
-    console.log('NUR AGENTEN IM MENUE', await js(`[...document.querySelectorAll('#tools > button')].map((b) => b.querySelector('b').textContent).join(' | ') + ' | Fuss ' + !!document.querySelector('#tools .tools-fuss')`));
-    console.log('MODELL MENUE', await js(`(schliesseMenues(), document.querySelector('#modell-chip').click(), [...document.querySelector('#modelle').children].map((x) => x.id || x.className).join(','))`));
-    console.log('LEISTE KNOEPFE', await js(`[...document.querySelectorAll('#leiste .werte > button')].filter((b) => getComputedStyle(b).display !== 'none').map((b) => b.id).join(',')`));
-    await js(`schliesseMenues(); oeffneEinstellungen('liste')`);
+    console.log('TOOLS FUSS', await js(`document.querySelector('#tools .tools-fuss').innerText.split(String.fromCharCode(10)).join(' | ')`));
+    await js(`document.querySelector('#tools-einst-knopf').click()`);
     await warte(800);
     console.log('LISTE AUS MENUE', await js(`bibTab + ' ' + (!document.querySelector('#einst').classList.contains('versteckt') && document.querySelectorAll('#einst .einst-liste').length) + ' Zeilen, unten gescrollt ' + (document.querySelector('#einst-inhalt').scrollTop > 0)`));
     await bild('e4-liste');

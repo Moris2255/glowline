@@ -1,7 +1,6 @@
 'use strict';
 // Glowline: ein Terminal + die Leiste. Werkzeug/Modell/Ordner wechseln startet die Sitzung neu.
 const $ = (s) => document.querySelector(s);
-const geBox = document.getElementById('gedaechtnis'); // Arbeitsgedaechtnis-Kasten, liegt auf ⚙ Settings → Agents & tools
 const zahl = (n, d = 0) => (n == null || !isFinite(n) ? '–' : n.toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d }));
 const kurz = (n) => (n == null ? '–' : n >= 1000 ? zahl(n / 1000, n >= 10000 ? 0 : 1) + 'k' : String(n));
 const WERKZEUG_NAME = {
@@ -244,15 +243,16 @@ document.addEventListener('mousedown', (e) => {
 const MENUE_TEILE = {
   claude: '#tools > [data-tool="claude"]', codex: '#tools > [data-tool="codex"]', opencode: '#tools > [data-tool="opencode"]',
   antigravity: '#tools > [data-tool="antigravity"]', mehr: '#tools > [data-klapp="agenten"], #tools > [data-g="agenten"]',
+  cowork: '#tools > [data-modus]', studio: '#tools > [data-studio]', apps: '#tools > [data-apps]',
 };
-const MENUE_NAME = { claude: 'Claude Code', codex: 'Codex', opencode: 'OpenCode', antigravity: 'Antigravity', mehr: 'More agents' };
+const MENUE_NAME = { claude: 'Claude Code', codex: 'Codex', opencode: 'OpenCode', antigravity: 'Antigravity', mehr: 'More agents', cowork: 'Cowork', studio: 'Studio', apps: 'Apps' };
 function menueReihenfolge() {
   const r = ((cfg.menue && cfg.menue.reihenfolge) || []).filter((id, i, a) => MENUE_TEILE[id] && a.indexOf(id) === i);
   for (const id of Object.keys(MENUE_TEILE)) if (!r.includes(id)) r.push(id);
   return r;
 }
 function ordneMenue() {
-  const tools = $('#tools'), anker = null;
+  const tools = $('#tools'), anker = $('#tools .tools-fuss');
   const aus = new Set((cfg.menue && cfg.menue.aus) || []);
   for (const id of menueReihenfolge()) {
     for (const e of [...document.querySelectorAll(MENUE_TEILE[id])]) { tools.insertBefore(e, anker); e.classList.toggle('aus', aus.has(id)); }
@@ -365,11 +365,11 @@ function zeichneEinstellungen() {
     z.append(t, k);
     box.appendChild(z);
   }
-  // Arbeitsgedaechtnis dieser Aufgabe: Groesse, Notiz, Archiv, Vergessen (frueher eigener Knopf in der Leiste)
-  gruppe('Working memory');
-  box.appendChild(geBox);
-  geBox.classList.remove('versteckt');
-  window.api.gedaechtnisLesen(aufgabe).then((g) => zeigeGedaechtnis(g.text, g.archiv)).catch(() => {});
+  auswahlZeile('Working memory', 'arbeitsgedaechtnis', [['256k', 'Note + 256k archive'], ['512k', 'Note + 512k archive'], ['1m', 'Note + 1M archive'], ['1.5m', 'Note + 1.5M archive'], ['notiz', 'Note only'], ['aus', 'Off']],
+    geStufe(),
+    (n) => n === 'Off' ? 'Working memory off (new sessions)' : n === 'Note only' ? 'Agents keep a short note for the current task (new sessions)'
+      : `Agents keep a note and a searchable archive (${n.split(' ')[2]} tokens) for the current task – a virtual extension of their context (new sessions)`,
+    () => window.api.gedaechtnisLesen(aufgabe).then((g) => zeigeGedaechtnis(g.text, g.archiv))); // Knopf unten mitziehen
   }
 
   if (teil === 'gehirn') {
@@ -419,7 +419,7 @@ function zeichneEinstellungen() {
   }
 
   if (teil === 'agenten') {
-  gruppe('Coding agent menu – show, hide and sort');
+  gruppe('Tool menu – show, hide and sort');
   const r = menueReihenfolge();
   const aus = new Set((cfg.menue && cfg.menue.aus) || []);
   r.forEach((id, i) => {
@@ -457,6 +457,7 @@ async function oeffneEinstellungen(bereich) {
 window.oeffneEinstellungen = oeffneEinstellungen;
 // Zahnrad ganz rechts: oeffnet das grosse Fenster, nochmal klicken schliesst es
 $('#einst-chip').addEventListener('click', () => { if (bibOffen()) schliesseBib(); else oeffneEinstellungen(); });
+$('#tools-einst-knopf').addEventListener('click', () => oeffneEinstellungen('liste'));
 // Obsidian-Installation: Fortschritt in den Einstellungen, fertig/Fehler als Hinweis
 window.api.onGehirn((o) => {
   const vorher = gehirnStand && gehirnStand.obsidian;
@@ -473,11 +474,15 @@ $('#tool-chip').addEventListener('click', () => {
   if (offen) return;
   ordneMenue();
   for (const b of document.querySelectorAll('#tools [data-tool]')) b.classList.toggle('an', ansicht === 'terminal' && !!sitzung && b.dataset.tool === sitzung.tool);
+  for (const b of document.querySelectorAll('#tools [data-modus]')) b.classList.toggle('an', ansicht === 'chat');
+  for (const b of document.querySelectorAll('#tools [data-studio]')) b.classList.toggle('an', ansicht === 'studio' && (!b.dataset.studio || b.dataset.studio === sz.bereich));
+  for (const b of document.querySelectorAll('#tools [data-apps]')) b.classList.toggle('an', ansicht === 'apps');
   // nur die Gruppe aufklappen, in der man gerade ist
   klappAuf = sitzung && MEHR_AGENTEN.includes(sitzung.tool) ? 'agenten' : null;
   zeigeKlapp();
   $('#tools').classList.remove('versteckt');
   $('#tool-chip').classList.add('offen');
+  zeigeMenueApps();
   window.api.tools().then((da) => {
     for (const b of document.querySelectorAll('#tools [data-tool]')) {
       const fehlt = da[b.dataset.tool] === false;
@@ -509,15 +514,47 @@ for (const b of document.querySelectorAll('#tools [data-tool]')) {
     if (!zurueck) starteSitzung({ tool: b.dataset.tool });
   });
 }
-// Cowork, Studio, Apps (ARTEX ist eine Empfehlung unter Apps): oeffnen ueber ⚙ Settings → Open (die Leiste unten hat nur Agent, Modell und Zahnrad)
-const oeffneBereich = (f) => { schliesseBib(); schliesseMenues(); f(); };
-for (const b of document.querySelectorAll('.bib-tabs [data-modus]')) b.addEventListener('click', () => oeffneBereich(() => zeigeWorkspace(b.dataset.modus)));
-for (const b of document.querySelectorAll('.bib-tabs [data-studio]')) b.addEventListener('click', () => oeffneBereich(() => zeigeStudio(b.dataset.studio)));
-for (const b of document.querySelectorAll('.bib-tabs [data-apps]')) b.addEventListener('click', () => oeffneBereich(zeigeApps));
-function markiereBereiche() {
-  for (const b of document.querySelectorAll('.bib-tabs [data-modus]')) b.classList.toggle('offen-jetzt', ansicht === 'chat');
-  for (const b of document.querySelectorAll('.bib-tabs [data-studio]')) b.classList.toggle('offen-jetzt', ansicht === 'studio');
-  for (const b of document.querySelectorAll('.bib-tabs [data-apps]')) b.classList.toggle('offen-jetzt', ansicht === 'apps' || ansicht === 'artex');
+for (const b of document.querySelectorAll('#tools [data-modus]')) {
+  b.addEventListener('click', () => { schliesseMenues(); zeigeWorkspace(b.dataset.modus); });
+}
+for (const b of document.querySelectorAll('#tools [data-studio]')) {
+  b.addEventListener('click', () => { schliesseMenues(); zeigeStudio(b.dataset.studio); });
+}
+// Apps im Werkzeug-Menue: nur die, bei denen man auf der Apps-Seite "Show in tool menu" angeschaltet hat (cfg.menueApps)
+// ARTEX hat die ID 'artex', eigene Apps ihre App-ID. Standard: keine.
+const menueApps = () => (cfg && Array.isArray(cfg.menueApps) ? cfg.menueApps : []);
+const imMenue = (id) => menueApps().includes(id);
+function setzeImMenue(id, an) {
+  const l = menueApps().filter((x) => x !== id);
+  if (an) l.push(id);
+  cfg.menueApps = l;
+  window.api.setConfig({ menueApps: l });
+}
+async function zeigeMenueApps() {
+  const tools = $('#tools');
+  for (const b of tools.querySelectorAll('[data-app-menue]')) b.remove();
+  const ids = menueApps();
+  if (!ids.length) return;
+  const eigene = await window.api.appsListe().catch(() => []);
+  const anker = tools.querySelector('.tools-fuss');
+  for (const id of ids) {
+    const a = id === 'artex' ? { name: 'ARTEX', info: 'autonomous pentest – local, your own targets' } : eigene.find((x) => x.id === id);
+    if (!a) continue;
+    const b = elem('button');
+    b.dataset.appMenue = id;
+    b.append(elem('b', null, a.name), elem('small', null, a.info || (a.quelle ? 'app · ' + kurzQuelle(a.quelle) : 'app')));
+    b.classList.toggle('an', id === 'artex' ? ansicht === 'artex' : ansicht === 'apps' && appAktiv === id);
+    b.addEventListener('click', async () => {
+      schliesseMenues();
+      if (id === 'artex') return zeigeArtex();
+      await zeigeApps();
+      appOeffnen(id);
+    });
+    tools.insertBefore(b, anker);
+  }
+}
+for (const b of document.querySelectorAll('#tools [data-apps]')) {
+  b.addEventListener('click', () => { schliesseMenues(); zeigeApps(); });
 }
 
 // ---------------- ARTEX (eingebettetes Pentest-Werkzeug) ----------------
@@ -664,7 +701,7 @@ function appsStartseite() {
       const k = elem('div', 'apps-teil'); k.append(elem('b', null, titel)); if (info) k.append(elem('small', null, info));
       const r = elem('div', 'apps-raster'); box.append(k, r); return r;
     };
-    const karte = (r, { name, text, quelle, knopf, los, attr, marke }) => {
+    const karte = (r, { name, text, quelle, knopf, los, attr, marke, pin }) => {
       const k = elem('div', 'app-karte');
       if (attr) k.dataset[attr[0]] = attr[1];
       const kopf = elem('div', 'app-karte-kopf'); kopf.append(elem('b', null, name));
@@ -672,7 +709,16 @@ function appsStartseite() {
       k.append(kopf);
       if (text) k.append(elem('p', null, text));
       if (quelle) k.append(elem('small', null, kurzQuelle(quelle)));
-      const b = elem('button', 'ax-knopf', knopf); b.addEventListener('click', los); k.append(b);
+      const reihe = elem('div', 'app-karte-reihe');
+      const b = elem('button', 'ax-knopf', knopf); b.addEventListener('click', los); reihe.append(b);
+      if (pin) {
+        const p = elem('button', 'app-pin');
+        const zeige = () => { const an = imMenue(pin); p.textContent = an ? '★ In tool menu' : '☆ Show in tool menu'; p.classList.toggle('an', an); };
+        p.title = 'Show this app in the tool menu at the bottom right';
+        p.addEventListener('click', () => { setzeImMenue(pin, !imMenue(pin)); zeige(); });
+        zeige(); reihe.append(p);
+      }
+      k.append(reihe);
       r.append(k);
       return k;
     };
@@ -680,7 +726,7 @@ function appsStartseite() {
     for (const e of APPS_EMPFOHLEN) {
       const eigen = e.art !== 'artex' && appsL.find((a) => a.quelle === e.quelle);
       const marke = elem('span', 'app-marke');
-      karte(empf, { name: e.name, text: e.text, quelle: e.quelle, attr: ['empf', e.id], marke,
+      karte(empf, { name: e.name, text: e.text, quelle: e.quelle, attr: ['empf', e.id], marke, pin: e.art === 'artex' ? 'artex' : eigen ? eigen.id : null,
         knopf: e.art === 'artex' || eigen ? 'Open' : 'Add',
         los: () => e.art === 'artex' ? zeigeArtex() : eigen ? appOeffnen(eigen.id) : appAddPanel(e.quelle) });
       if (e.art === 'artex') window.api.artexStatus().then((st) => { marke.textContent = st.laeuft ? 'running' : st.installiert ? 'installed' : 'not installed'; marke.classList.toggle('an', !!st.installiert); }).catch(() => {});
@@ -689,7 +735,7 @@ function appsStartseite() {
     const meine = teil('My apps', 'your own projects from a GitHub link – at your own risk');
     for (const a of appsL) {
       if (APPS_EMPFOHLEN.some((e) => e.quelle === a.quelle)) continue;
-      karte(meine, { name: a.name, quelle: a.quelle, knopf: 'Open', attr: ['app', a.id], los: () => appOeffnen(a.id) });
+      karte(meine, { name: a.name, quelle: a.quelle, knopf: 'Open', attr: ['app', a.id], los: () => appOeffnen(a.id), pin: a.id });
     }
     const neu = elem('button', 'app-karte app-karte-neu');
     neu.append(elem('b', null, '+ Add app'), elem('small', null, 'paste a GitHub link'));
@@ -878,6 +924,7 @@ async function appEntfernen() {
   const a = appsL.find((x) => x.id === appAktiv);
   if (!confirm('Remove ' + (a ? a.name : 'this app') + '? Its downloaded files are deleted too.')) return;
   await window.api.appsEntfernen(appAktiv).catch(() => {});
+  if (imMenue(appAktiv)) setzeImMenue(appAktiv, false);
   appAktiv = null;
   hinweis('App removed');
   await appsLaden();
@@ -896,27 +943,26 @@ $('#apps-weg').addEventListener('click', appEntfernen);
 const kTokens = (n) => n >= 1e6 ? (n / 1e6).toFixed(n % 1e6 ? 1 : 0) + 'M' : n < 1000 ? String(n) : Math.round(n / 1000) + 'k';
 const GE_STUFEN = [['aus', 'Off'], ['notiz', 'Note'], ['256k', '256k'], ['512k', '512k'], ['1m', '1M'], ['1.5m', '1.5M']];
 const geStufe = () => { const v = cfg && cfg.arbeitsgedaechtnis; return v === false || v === 'aus' ? 'aus' : GE_STUFEN.some((s) => s[0] === v) ? v : '256k'; };
-const ge = (sel) => geBox.querySelector(sel);
 function zeigeGedaechtnis(text, archiv) {
   baueGeStufen();
-  const st = geStufe();
+  const c = $('#gedaechtnis-chip'), st = geStufe();
   const name = GE_STUFEN.find((s) => s[0] === st)[1];
-  geBox.classList.toggle('aus', st === 'aus');
-  ge('#gedaechtnis-name').textContent = st === 'aus' ? 'Memory off' : st === 'notiz' ? 'Memory · note' + (text ? ' ✓' : '')
+  c.classList.toggle('aus', st === 'aus');
+  $('#gedaechtnis-name').textContent = st === 'aus' ? 'Memory off' : st === 'notiz' ? 'Memory · note' + (text ? ' ✓' : '')
     : 'Memory · ' + (archiv && archiv.belegt ? kTokens(archiv.belegt) + ' / ' : '') + name;
-  for (const b of ge('#ge-groesse').children) b.classList.toggle('an', b.dataset.stufe === st);
-  ge('#gedaechtnis-text').textContent = text || '(no note yet)';
+  for (const b of $('#ge-groesse').children) b.classList.toggle('an', b.dataset.stufe === st);
+  $('#gedaechtnis-text').textContent = text || '(no note yet)';
   // Archiv: wie voll der "virtuelle Kontext" ist
-  const a = ge('#gedaechtnis-archiv');
+  const a = $('#gedaechtnis-archiv');
   a.classList.toggle('versteckt', !(archiv && archiv.max));
   if (archiv && archiv.max) {
-    ge('#gedaechtnis-archiv-text').textContent = `Archive · ${archiv.eintraege} ${archiv.eintraege === 1 ? 'entry' : 'entries'} · ${kTokens(archiv.belegt)} of ${kTokens(archiv.max)} tokens`;
-    ge('#gedaechtnis-archiv-balken').style.width = Math.min(100, (archiv.belegt / archiv.max) * 100) + '%';
+    $('#gedaechtnis-archiv-text').textContent = `Archive · ${archiv.eintraege} ${archiv.eintraege === 1 ? 'entry' : 'entries'} · ${kTokens(archiv.belegt)} of ${kTokens(archiv.max)} tokens`;
+    $('#gedaechtnis-archiv-balken').style.width = Math.min(100, (archiv.belegt / archiv.max) * 100) + '%';
   }
 }
 // Groessen-Wahl oben im Gedaechtnis-Fenster (erst beim ersten Anzeigen gebaut – elem gibt es beim Laden hier noch nicht)
 function baueGeStufen() {
-  if (ge('#ge-groesse').children.length) return;
+  if ($('#ge-groesse').children.length) return;
   for (const [id, name] of GE_STUFEN) {
   const b = elem('button', null, name);
   b.dataset.stufe = id;
@@ -932,12 +978,22 @@ function baueGeStufen() {
       : id === 'notiz' ? 'Memory: short note only – from the next agent session'
       : archivArt(vorher) ? `Archive size: ${name} tokens – applies right away` : `Memory: note + ${name} archive – from the next agent session`);
   });
-  ge('#ge-groesse').appendChild(b);
+  $('#ge-groesse').appendChild(b);
   }
 }
 window.api.onGedaechtnis((s) => { if (s.id === aufgabe) zeigeGedaechtnis(s.text, s.archiv); });
-ge('#gedaechtnis-weg').addEventListener('click', () => {
+$('#gedaechtnis-chip').addEventListener('click', async () => {
+  const offen = !$('#gedaechtnis').classList.contains('versteckt');
+  schliesseMenues();
+  if (offen) return;
+  const g = await window.api.gedaechtnisLesen(aufgabe);
+  zeigeGedaechtnis(g.text, g.archiv);
+  $('#gedaechtnis').classList.remove('versteckt');
+  $('#gedaechtnis-chip').classList.add('offen');
+});
+$('#gedaechtnis-weg').addEventListener('click', () => {
   window.api.gedaechtnisLoeschen(aufgabe);
+  schliesseMenues();
   hinweis('Memory erased – the agent starts this task from scratch');
 });
 
@@ -960,10 +1016,14 @@ $('#modell-chip').addEventListener('click', async () => {
   if (offen) return;
   $('#modelle').classList.remove('versteckt');
   $('#modell-chip').classList.add('offen');
+  $('#m-fuss').textContent = sitzung && sitzung.tool === 'claude'
+    ? 'Click a model to switch it right inside Claude Code (/model)'
+    : 'Click a model to restart the session with it';
   zeichneFavoriten();
   liste = await window.api.models();
   zeichneFavoriten();
 });
+$('#m-alle').addEventListener('click', () => oeffneBib('meine'));
 
 const sortiere = (a) => [...a].sort((x, y) => (y.loaded - x.loaded) || anzeigeName(x.name).name.localeCompare(anzeigeName(y.name).name, 'en', { sensitivity: 'base' }));
 const fav = () => cfg.favoriten || [];
@@ -1025,7 +1085,7 @@ function zeichneFavoriten() {
     if (teile.length > 1) gruppe(box, name);
     for (const m of l) box.appendChild(modellZeile(m));
   }
-  if (!favs.length) leer(box, 'No favorites yet. Open ⚙ Settings → My models and click ☆ next to the models you use most.');
+  if (!favs.length) leer(box, 'No favorites yet. Open “All models” below and click ☆ next to the models you use most.');
 }
 
 function modellZeile(m) {
@@ -1087,8 +1147,7 @@ async function oeffneBib(tab) {
 function schliesseBib() { $('#bib').classList.add('versteckt'); $('#einst-chip').classList.remove('offen'); fokus(); }
 function zeigeTab(tab) {
   bibTab = tab;
-  for (const b of document.querySelectorAll('.bib-tabs [data-tab]')) b.classList.toggle('an', b.dataset.tab === tab);
-  markiereBereiche();
+  for (const b of document.querySelectorAll('.bib-tabs button')) b.classList.toggle('an', b.dataset.tab === tab);
   const knopf = document.querySelector(`.bib-tabs button[data-tab="${tab}"]`);
   $('#bib-bereich').textContent = knopf ? knopf.textContent : '';
   $('#bib-version').textContent = updStand ? 'Glowline ' + updStand.version : '';
@@ -1107,7 +1166,7 @@ function zeichneBib() {
   if (EINST_SEITEN[bibTab]) zeichneEinstellungen(); else if (bibTab === 'meine') zeichneMeine(); else if (bibTab === 'konten') zeichneKonten(); else if (bibTab === 'cowork') zeichneAutoRollen(); else if (bibTab === 'downloads') { $('#dl-liste').dataset.schluessel = ''; zeichneDlSeite(); } else if (bibTab === 'stats') zeichneStats(); else zeichneLaden();
   zeichneDownloads();
 }
-for (const b of document.querySelectorAll('.bib-tabs [data-tab]')) b.addEventListener('click', () => zeigeTab(b.dataset.tab));
+for (const b of document.querySelectorAll('.bib-tabs button')) b.addEventListener('click', () => zeigeTab(b.dataset.tab));
 $('#bib-zu').addEventListener('click', schliesseBib);
 $('#bib').addEventListener('mousedown', (e) => { if (e.target.id === 'bib') schliesseBib(); });
 $('#b-suche').addEventListener('input', zeichneMeine);
@@ -1760,20 +1819,11 @@ function zeigeUpdate(s) {
   if (!chip) return;
   const zeigen = !!s.neu && s.modus !== 'aus';
   chip.classList.toggle('versteckt', !zeigen);
-  zahnradPunkt();
   if (!zeigen) return;
   updatePopup(s);
   $('#update-text').textContent = s.laedt ? `Update ${s.neu} · ${s.gesamt ? Math.floor((s.geladen / s.gesamt) * 100) : 0}%` : s.bereit ? `Restart to update (${s.neu})` : `Update ${s.neu}`;
   chip.title = (s.fehler ? s.fehler + '\n\n' : '') + (s.bereit ? 'Downloaded and checked. Click to install now and restart – or it installs by itself when you quit Glowline.' : 'Click to download and install Glowline ' + s.neu) + ((s.punkte || []).length ? '\n\nWhat\'s new:\n' + s.punkte.map((p) => '• ' + p).join('\n') : '');
 }
-// Update bereit oder Downloads laufen: kleiner Punkt am Zahnrad (die Knoepfe dazu sind in der Seitenleiste der Settings)
-function zahnradPunkt() {
-  const upd = !$('#update-chip').classList.contains('versteckt'), dl = !$('#dl-chip').classList.contains('versteckt');
-  const z = $('#einst-chip');
-  z.classList.toggle('punkt-an', upd || dl);
-  z.title = upd ? 'Settings – a Glowline update is ready' : dl ? 'Settings – ' + $('#dl-chip-text').textContent : 'Settings – models, accounts, Cowork, Studio, apps, brain, updates';
-}
-window.zahnradPunkt = zahnradPunkt;
 // Pop-up "New update available": einmal pro Version (und nochmal, wenn es fertig geladen ist)
 function updatePopup(s) {
   const pop = $('#update-pop');
