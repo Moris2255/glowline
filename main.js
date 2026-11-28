@@ -2858,6 +2858,24 @@ async function testLauf(ordner) {
     app.quit();
     return;
   }
+  if (process.env.GLOWLINE_TEST_NUR === 'laden') {
+    // "Load" im Modellfenster stellt das Modell auch im laufenden Werkzeug ein (vorher lief OpenCode mit dem alten weiter)
+    const alt = 'ollama,lfm3:1.7b', neu = 'ollama,lfm2.5:230m';
+    await js(`starteSitzung({ tool: 'opencode', model: ${JSON.stringify(alt)}, cwd: ${JSON.stringify(ordner)} })`);
+    await warte(4000);
+    console.log('VORHER', await js(`sitzung.tool + ' ' + sitzung.model + ' ' + sitzung.id`));
+    await js(`oeffneBib('meine')`);
+    await warte(3000);
+    const klick = await js(`(() => { const z = [...document.querySelectorAll('.m-zeile')].find((z) => z.title.split(String.fromCharCode(10))[0] === ${JSON.stringify(neu)}); if (!z) return 'ZEILE FEHLT'; const k = z.querySelector('.m-knopf'); const t = k.textContent; k.click(); return t; })()`);
+    console.log('KNOPF', klick);
+    for (let i = 0; i < 60 && (await js(`sitzung.model`)) !== neu; i++) await warte(500);
+    await warte(3000);
+    console.log('NACHHER', await js(`sitzung.tool + ' ' + sitzung.model + ' ' + sitzung.id + ' bib offen: ' + bibOffen() + ' leiste: ' + document.querySelector('#modell-name').textContent`));
+    await bild('l-nachher');
+    await modellLaden(neu, false);
+    app.quit();
+    return;
+  }
   if (process.env.GLOWLINE_TEST_NUR === 'installation') {
     await js(`starteSitzung({ cwd: ${JSON.stringify(ordner)} })`);
     await warte(4000);

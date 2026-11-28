@@ -939,8 +939,11 @@ function modellZeile(m) {
     e.stopPropagation();
     knopf.disabled = true;
     knopf.textContent = m.loaded ? 'unloading…' : 'loading…';
-    await window.api.loadModel(m.id, !m.loaded);
+    const laden = !m.loaded;
+    await window.api.loadModel(m.id, laden);
     liste = await window.api.models();
+    // Laden heisst auch benutzen: sonst arbeitet das Werkzeug (z. B. OpenCode) mit dem alten Modell weiter
+    if (laden && m.id !== aktuellesModell()) return waehleModell(m.id);
     zeichneModelle();
   });
   z.addEventListener('click', () => waehleModell(m.id));
