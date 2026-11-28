@@ -366,12 +366,21 @@ function zeichneEinstellungen() {
       z.querySelector('small').title = voll;
       z.querySelector('small').classList.add('einst-pfad');
     }
-    zeile('Working memory', 'What an agent remembers for the current task – a note plus a searchable archive (a virtual extension of its context)',
+    {
+      const vergessen = geStand.text || (geStand.archiv && geStand.archiv.eintraege) ? knopf('Forget', 'Erase the memory of this task – the agent starts it from scratch', () => {
+        window.api.gedaechtnisLoeschen(aufgabe);
+        hinweis('Memory erased – the agent starts this task from scratch');
+      }) : null;
+      const z = zeile('Working memory', geZusammenfassung(), vergessen,
       auswahl('arbeitsgedaechtnis', [['256k', 'Note + 256k archive'], ['512k', 'Note + 512k archive'], ['1m', 'Note + 1M archive'], ['1.5m', 'Note + 1.5M archive'], ['notiz', 'Note only'], ['aus', 'Off']],
         geStufe(),
         (n) => n === 'Off' ? 'Working memory off (new sessions)' : n === 'Note only' ? 'Agents keep a short note for the current task (new sessions)'
           : `Agents keep a note and a searchable archive (${n.split(' ')[2]} tokens) for the current task (new sessions)`,
-        () => window.api.gedaechtnisLesen(aufgabe).then((g) => zeigeGedaechtnis(g.text, g.archiv)))); // Knopf unten mitziehen
+        () => window.api.gedaechtnisLesen(aufgabe).then((g) => zeigeGedaechtnis(g.text, g.archiv))));
+      z.classList.add('einst-gedaechtnis');
+      z.querySelector('small').title = 'What an agent remembers for the current task – a note (always read) plus a searchable archive (a virtual extension of its context). Only this task: gone when you change the folder or quit Glowline.'
+        + (geStand.text ? '\n\nNote:\n' + geStand.text : '');
+    }
 
     // Glowline Brain (Obsidian): Langzeit-Notizen fuer Cowork und Agenten
     {
@@ -435,6 +444,7 @@ function zeichneEinstellungen() {
 const einstOffen = () => bibOffen() && !!EINST_SEITEN[bibTab];
 // bereich: allgemein | agenten | gehirn (liegt auf "Agents & tools") | apps | liste (= Werkzeugliste unten auf "Agents & tools")
 async function oeffneEinstellungen(bereich) {
+  if (aufgabe) window.api.gedaechtnisLesen(aufgabe).then((g) => { geStand = { text: g.text || '', archiv: g.archiv || null }; }).catch(() => {});
   await oeffneBib(bereich === 'liste' || bereich === 'gehirn' ? 'agenten' : bereich === 'apps' ? 'apps' : EINST_SEITEN[bereich] ? bereich : 'allgemein');
   if (bereich === 'liste') $('#einst-inhalt').scrollTop = $('#einst-inhalt').scrollHeight;
 }
@@ -927,64 +937,26 @@ $('#apps-neu').addEventListener('click', () => { const v = $('#apps-view'); try 
 $('#apps-extern').addEventListener('click', () => { if (appAktiv) window.api.appsExtern(appAktiv); });
 $('#apps-edit').addEventListener('click', appBearbeiten);
 $('#apps-weg').addEventListener('click', appEntfernen);
-// Arbeitsgedaechtnis der Aufgabe: Knopf in der Leiste (im Terminal immer da) zeigt die Groesse + Belegung,
-// im Fenster stellt man die Groesse ein: aus | nur Notiz | Archiv 256k … 1.5M Tokens
+// Arbeitsgedaechtnis der Aufgabe: eingestellt und angezeigt nur in ⚙ Settings → Agents & tools → Working memory
+// (kein Knopf in der Leiste). Groessen: aus | nur Notiz | Notiz + Archiv 256k … 1.5M Tokens
 const kTokens = (n) => n >= 1e6 ? (n / 1e6).toFixed(n % 1e6 ? 1 : 0) + 'M' : n < 1000 ? String(n) : Math.round(n / 1000) + 'k';
 const GE_STUFEN = [['aus', 'Off'], ['notiz', 'Note'], ['256k', '256k'], ['512k', '512k'], ['1m', '1M'], ['1.5m', '1.5M']];
 const geStufe = () => { const v = cfg && cfg.arbeitsgedaechtnis; return v === false || v === 'aus' ? 'aus' : GE_STUFEN.some((s) => s[0] === v) ? v : '256k'; };
+let geStand = { text: '', archiv: null }; // was die aktuelle Aufgabe gerade im Gedaechtnis hat
 function zeigeGedaechtnis(text, archiv) {
-  baueGeStufen();
-  const c = $('#gedaechtnis-chip'), st = geStufe();
-  const name = GE_STUFEN.find((s) => s[0] === st)[1];
-  c.classList.toggle('aus', st === 'aus');
-  $('#gedaechtnis-name').textContent = st === 'aus' ? 'Memory off' : st === 'notiz' ? 'Memory · note' + (text ? ' ✓' : '')
-    : 'Memory · ' + (archiv && archiv.belegt ? kTokens(archiv.belegt) + ' / ' : '') + name;
-  for (const b of $('#ge-groesse').children) b.classList.toggle('an', b.dataset.stufe === st);
-  $('#gedaechtnis-text').textContent = text || '(no note yet)';
-  // Archiv: wie voll der "virtuelle Kontext" ist
-  const a = $('#gedaechtnis-archiv');
-  a.classList.toggle('versteckt', !(archiv && archiv.max));
-  if (archiv && archiv.max) {
-    $('#gedaechtnis-archiv-text').textContent = `Archive · ${archiv.eintraege} ${archiv.eintraege === 1 ? 'entry' : 'entries'} · ${kTokens(archiv.belegt)} of ${kTokens(archiv.max)} tokens`;
-    $('#gedaechtnis-archiv-balken').style.width = Math.min(100, (archiv.belegt / archiv.max) * 100) + '%';
-  }
+  geStand = { text: text || '', archiv: archiv || null };
+  if (einstOffen() && bibTab === 'agenten') zeichneEinstellungen();
 }
-// Groessen-Wahl oben im Gedaechtnis-Fenster (erst beim ersten Anzeigen gebaut – elem gibt es beim Laden hier noch nicht)
-function baueGeStufen() {
-  if ($('#ge-groesse').children.length) return;
-  for (const [id, name] of GE_STUFEN) {
-  const b = elem('button', null, name);
-  b.dataset.stufe = id;
-  b.addEventListener('click', async () => {
-    const vorher = geStufe();
-    if (vorher === id) return;
-    cfg.arbeitsgedaechtnis = id;
-    await window.api.setConfig({ arbeitsgedaechtnis: id });
-    const g = await window.api.gedaechtnisLesen(aufgabe);
-    zeigeGedaechtnis(g.text, g.archiv);
-    const archivArt = (x) => x !== 'aus' && x !== 'notiz';
-    hinweis(id === 'aus' ? 'Working memory off – from the next agent session'
-      : id === 'notiz' ? 'Memory: short note only – from the next agent session'
-      : archivArt(vorher) ? `Archive size: ${name} tokens – applies right away` : `Memory: note + ${name} archive – from the next agent session`);
-  });
-  $('#ge-groesse').appendChild(b);
-  }
+// Kurzbeschreibung fuer die Settings-Zeile
+function geZusammenfassung() {
+  const st = geStufe();
+  if (st === 'aus') return 'Off – agents start every session without a memory';
+  const { text, archiv } = geStand;
+  const teile = [text ? 'note saved' : 'no note yet'];
+  if (archiv && archiv.max) teile.push(`archive ${archiv.eintraege} ${archiv.eintraege === 1 ? 'entry' : 'entries'} · ${kTokens(archiv.belegt)} of ${kTokens(archiv.max)} tokens`);
+  return 'This task: ' + teile.join(' · ');
 }
 window.api.onGedaechtnis((s) => { if (s.id === aufgabe) zeigeGedaechtnis(s.text, s.archiv); });
-$('#gedaechtnis-chip').addEventListener('click', async () => {
-  const offen = !$('#gedaechtnis').classList.contains('versteckt');
-  schliesseMenues();
-  if (offen) return;
-  const g = await window.api.gedaechtnisLesen(aufgabe);
-  zeigeGedaechtnis(g.text, g.archiv);
-  $('#gedaechtnis').classList.remove('versteckt');
-  $('#gedaechtnis-chip').classList.add('offen');
-});
-$('#gedaechtnis-weg').addEventListener('click', () => {
-  window.api.gedaechtnisLoeschen(aufgabe);
-  schliesseMenues();
-  hinweis('Memory erased – the agent starts this task from scratch');
-});
 
 // Glowline-Gehirn an/aus (eingestellt unter ⚙ Settings): Cowork zeigt "Save to Obsidian" nur, wenn ein Vault aktiv ist
 async function zeigeObsidian() {

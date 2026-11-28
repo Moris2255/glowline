@@ -1680,28 +1680,29 @@ async function testLauf(ordner) {
       cfg.arbeitsgedaechtnis = '256k'; studio.status = st; cfg.obsidian = ob;
       console.log('GEDAECHTNIS AGENTEN', /--allowedTools=mcp__glowline-memory/.test(z(b)) && /--append-system-prompt-file/.test(z(b)) && /read_memory/.test(fs.readFileSync(path.join(app.getPath('userData'), 'claude-anhang.md'), 'utf8')) && cmcp.mcpServers['glowline-memory'].url.endsWith('/gedaechtnis/' + id)
         && /glowline_memory\.default_tools_approval_mode="approve"/.test(z(cx)) && qmcp.mcpServers['glowline-memory'].trust === true && !/--allowedTools|--mcp-config|--append-system-prompt/.test(z(ohne)) ? 'ok' : 'FEHLT ' + z(b) + ' | ' + z(ohne));
-      // Leiste: Knopf erscheint mit dem Gedaechtnis, Fenster zeigt den Text, "Forget" leert es
+      // Kein Memory-Knopf mehr in der Leiste: Stand + "Forget" + Groesse stehen in ⚙ Settings → Agents & tools → Working memory
       await js(`zeigeTerminal && zeigeTerminal(); aufgabe = '${id}'; 1`).catch(() => js(`aufgabe = '${id}'; 1`));
       await js(`document.body.dataset.ansicht = 'terminal'; 1`);
       await ruf('append_memory', { text: '- naechster Schritt: Logout' }); await warte(400);
-      const chip = await js(`[!document.querySelector('#gedaechtnis-chip').classList.contains('versteckt'), document.querySelector('#gedaechtnis-name').textContent].join(' ')`);
-      await js(`document.querySelector('#gedaechtnis-chip').click()`); await warte(600);
-      await bild('gedaechtnis-fenster');
-      const fenster = await js(`!document.querySelector('#gedaechtnis').classList.contains('versteckt') && /Logout/.test(document.querySelector('#gedaechtnis-text').textContent) && /Archive · \\d+ entries · \\d+k of 256k tokens/.test(document.querySelector('#gedaechtnis-archiv-text').textContent)`);
-      await js(`document.querySelector('#gedaechtnis-weg').click()`); await warte(500);
-      const weg = !gedaechtnis.lese(id) && (await js(`document.querySelector('#gedaechtnis-name').textContent`)) === 'Memory · 256k';
-      console.log('GEDAECHTNIS LEISTE', /^true Memory · \d+k \/ 256k$/.test(chip) && fenster && weg ? 'ok' : 'FEHLT chip=' + chip + ' fenster=' + fenster + ' weg=' + weg);
-      // Groesse direkt im Fenster waehlen: 1.5M, Notiz, aus – Knopf und Einstellung ziehen mit
-      await js(`document.querySelector('#gedaechtnis-chip').click()`); await warte(400);
-      const stufen = await js(`[...document.querySelectorAll('#ge-groesse button')].map((b) => b.textContent).join(',')`);
-      const klick = async (n) => { await js(`[...document.querySelectorAll('#ge-groesse button')].find((b) => b.textContent === '${n}').click()`); await warte(500); return [cfg.arbeitsgedaechtnis, await js(`document.querySelector('#gedaechtnis-name').textContent`)]; };
-      const [g15, n15] = await klick('1.5M'); const max15 = gedaechtnis.archivStand(id).max;
-      await bild('gedaechtnis-groesse');
-      const [gN, nN] = await klick('Note'); const [gA, nA] = await klick('Off');
-      const aus = await js(`document.querySelector('#gedaechtnis-chip').classList.contains('aus')`);
-      await klick('256k');
-      console.log('GEDAECHTNIS GROESSE', stufen === 'Off,Note,256k,512k,1M,1.5M' && g15 === '1.5m' && n15 === 'Memory · 1.5M' && max15 === 1500000 && gN === 'notiz' && nN === 'Memory · note'
-        && gA === 'aus' && nA === 'Memory off' && aus && cfg.arbeitsgedaechtnis === '256k' ? 'ok' : 'FEHLT ' + JSON.stringify({ stufen, g15, n15, max15, gN, nN, gA, nA, aus }));
+      const keinKnopf = await js(`!document.querySelector('#gedaechtnis-chip, #gedaechtnis')`);
+      await js(`oeffneEinstellungen('agenten')`); await warte(900);
+      const zeileText = () => js(`(document.querySelector('#einst .einst-gedaechtnis') || {}).innerText || ''`);
+      const z1 = await zeileText();
+      const notizTitel = await js(`/Logout/.test(document.querySelector('#einst .einst-gedaechtnis small').title)`);
+      await bild('gedaechtnis-settings');
+      await js(`[...document.querySelectorAll('#einst .einst-gedaechtnis .anp-knopf')].find((b) => b.textContent === 'Forget').click()`); await warte(700);
+      const weg = !gedaechtnis.lese(id);
+      const z2 = await zeileText();
+      console.log('GEDAECHTNIS LEISTE', keinKnopf && /note saved · archive \d+ entr(y|ies) · \d+k of 256k tokens/.test(z1) && notizTitel && weg && /no note yet/.test(z2) && !/Forget/.test(z2) ? 'ok' : 'FEHLT ' + JSON.stringify({ keinKnopf, z1, notizTitel, weg, z2 }));
+      // Groesse in den Settings waehlen: 1.5M, Notiz, aus
+      const waehle = async (v) => { await js(`(() => { const w = document.querySelector('#einst .einst-gedaechtnis select'); w.value = '${v}'; w.dispatchEvent(new Event('change')); })()`); await warte(600); return [cfg.arbeitsgedaechtnis, await zeileText()]; };
+      const stufen = await js(`[...document.querySelectorAll('#einst .einst-gedaechtnis option')].map((o) => o.value).join(',')`);
+      const [g15] = await waehle('1.5m'); const max15 = gedaechtnis.archivStand(id).max;
+      const [gN] = await waehle('notiz'); const [gA, tA] = await waehle('aus');
+      await waehle('256k');
+      await js(`schliesseBib()`);
+      console.log('GEDAECHTNIS GROESSE', stufen === '256k,512k,1m,1.5m,notiz,aus' && g15 === '1.5m' && max15 === 1500000 && gN === 'notiz'
+        && gA === 'aus' && /^Working memory\s+Off/.test(tA) && cfg.arbeitsgedaechtnis === '256k' ? 'ok' : 'FEHLT ' + JSON.stringify({ stufen, g15, max15, gN, gA, tA }));
       await js(`schliesseMenues()`);
       // Aufgabe: gleicher Ordner = gleiches Gedaechtnis, neuer Ordner = neu (altes geloescht)
       const o1 = path.join(process.env.GLOWLINE_TEST, 'ordner1'), o2 = path.join(process.env.GLOWLINE_TEST, 'ordner2');
@@ -1736,7 +1737,8 @@ async function testLauf(ordner) {
       await js(`zeigeArtex()`); await warte(600);
       const ansichtArtex = await js(`document.body.dataset.ansicht`);
       const sichtbar = await js(`!document.querySelector('#artex').classList.contains('versteckt')`);
-      const knopf = await js(`!document.querySelector('#ax-start').classList.contains('versteckt') || !document.querySelector('#ax-stop').classList.contains('versteckt')`);
+      // Start oder Stop – laeuft ARTEX schon ausserhalb (Autostart), gibt es nur "Reload"
+      const knopf = await js(`['#ax-start', '#ax-stop', '#ax-neu'].some((k) => !document.querySelector(k).classList.contains('versteckt'))`);
       // Alte Einstellung "Start mit ARTEX" funktioniert weiter
       await js(`zeigeWorkspace('auto')`); await warte(300);
       // ARTEX ist nicht fest dabei: nur als Empfehlung auf ⚙ Settings → Apps (Karte → Open), "← Apps" fuehrt dorthin zurueck
