@@ -243,9 +243,9 @@ document.addEventListener('mousedown', (e) => {
 const MENUE_TEILE = {
   claude: '#tools > [data-tool="claude"]', codex: '#tools > [data-tool="codex"]', opencode: '#tools > [data-tool="opencode"]',
   antigravity: '#tools > [data-tool="antigravity"]', mehr: '#tools > [data-klapp="agenten"], #tools > [data-g="agenten"]',
-  cowork: '#tools > [data-modus]', studio: '#tools > [data-studio]', apps: '#tools > [data-apps]',
+  cowork: '#tools > [data-modus]', studio: '#tools > [data-studio]',
 };
-const MENUE_NAME = { claude: 'Claude Code', codex: 'Codex', opencode: 'OpenCode', antigravity: 'Antigravity', mehr: 'More agents', cowork: 'Cowork', studio: 'Studio', apps: 'Apps' };
+const MENUE_NAME = { claude: 'Claude Code', codex: 'Codex', opencode: 'OpenCode', antigravity: 'Antigravity', mehr: 'More agents', cowork: 'Cowork', studio: 'Studio' };
 function menueReihenfolge() {
   const r = ((cfg.menue && cfg.menue.reihenfolge) || []).filter((id, i, a) => MENUE_TEILE[id] && a.indexOf(id) === i);
   for (const id of Object.keys(MENUE_TEILE)) if (!r.includes(id)) r.push(id);
@@ -285,11 +285,10 @@ function kurzPfad(p, max = 40) {
   return (t.length > 1 ? t[0] + '\\…\\' : t.length ? t[0] + '\\' : '') + aus;
 }
 // Einstellungs-Seiten im grossen Fenster (Seitenleiste: General, Agents & tools, Glowline Brain)
-const EINST_SEITEN = { allgemein: 'General', agenten: 'Agents & tools', gehirn: 'Glowline Brain' };
+const EINST_SEITEN = { allgemein: 'General', agenten: 'Agents & tools' };
 const EINST_INFO = {
   allgemein: 'How Glowline starts and closes, voice input and updates.',
-  agenten: 'Where Claude Code, Codex, OpenCode & co. work, how much they remember per task, and what the tool menu shows.',
-  gehirn: 'Glowline\'s own Obsidian vault. Cowork uses fitting notes for its answers, agents can read and write it.',
+  agenten: 'Where the agents work, what they remember, the Glowline Brain and what the tool menu shows.',
 };
 function zeichneEinstellungen() {
   const teil = EINST_SEITEN[bibTab] ? bibTab : 'allgemein';
@@ -298,9 +297,19 @@ function zeichneEinstellungen() {
   box.dataset.teil = teil;
   box.innerHTML = '';
   box.appendChild(elem('p', 'cowork-info', EINST_INFO[teil]));
-  const gruppe = (t) => box.appendChild(elem('div', 'm-gruppe', t));
-  const auswahlZeile = (titel, schluessel, optionen, jetzt, info, nachher) => {
-    const z = elem('label', 'anp-zeile anp-start');
+  // Jede Gruppe ist eine Karte, darin Zeilen: links Name + kurze Erklaerung, rechts der Regler
+  let karte = null;
+  const gruppe = (t) => { box.appendChild(elem('div', 'm-gruppe', t)); karte = box.appendChild(elem('div', 'einst-karte')); return karte; };
+  const zeile = (titel, unter, ...rechts) => {
+    const z = elem('div', 'einst-zeile');
+    const l = elem('div', 'einst-text');
+    l.append(elem('b', null, titel));
+    if (unter) { const u = elem('small', null, unter); u.title = unter; l.append(u); }
+    z.append(l, ...rechts.filter(Boolean));
+    karte.appendChild(z);
+    return z;
+  };
+  const auswahl = (schluessel, optionen, jetzt, info, nachher) => {
     const w = elem('select');
     for (const [id, name] of optionen) { const o = elem('option', null, name); o.value = id; w.appendChild(o); }
     w.value = jetzt;
@@ -308,150 +317,125 @@ function zeichneEinstellungen() {
       cfg[schluessel] = w.value; window.api.setConfig({ [schluessel]: w.value }); hinweis(info(optionen.find((x) => x[0] === w.value)[1]));
       if (nachher) nachher(w.value);
     });
-    z.append(elem('span', null, titel), w);
-    box.appendChild(z);
-    return z;
+    return w;
   };
+  const knopf = (text, titel, f) => { const k = elem('button', 'anp-knopf', text); if (titel) k.title = titel; k.addEventListener('click', f); return k; };
 
   if (teil === 'allgemein') {
-  gruppe('Start');
-  auswahlZeile('Open', 'startMit', START_WAHL, cfg.startMit || '', (n) => 'On start: ' + n);
-  auswahlZeile('Window', 'startFenster', [['vollbild', 'Full screen'], ['gross', 'Maximized'], ['normal', 'Window'], ['minimiert', 'Minimized']],
-    ['vollbild', 'gross', 'normal', 'minimiert'].includes(cfg.startFenster) ? cfg.startFenster : cfg.startVollbild === false ? 'gross' : 'vollbild',
-    (n) => 'Glowline starts: ' + n + ' (F11 switches full screen)');
-  auswahlZeile('Close (X)', 'beimSchliessen', [['beenden', 'Quit'], ['minimieren', 'Minimize'], ['tray', 'Keep running in tray']], cfg.beimSchliessen || 'beenden',
-    (n) => 'Close button: ' + n);
+    gruppe('Start');
+    zeile('Open at start', 'What Glowline shows when it starts', auswahl('startMit', START_WAHL, cfg.startMit || '', (n) => 'On start: ' + n));
+    zeile('Window', 'Window size at start · F11 switches full screen', auswahl('startFenster', [['vollbild', 'Full screen'], ['gross', 'Maximized'], ['normal', 'Window'], ['minimiert', 'Minimized']],
+      ['vollbild', 'gross', 'normal', 'minimiert'].includes(cfg.startFenster) ? cfg.startFenster : cfg.startVollbild === false ? 'gross' : 'vollbild',
+      (n) => 'Glowline starts: ' + n + ' (F11 switches full screen)'));
+    zeile('Close button (X)', 'What happens when you close the window', auswahl('beimSchliessen', [['beenden', 'Quit'], ['minimieren', 'Minimize'], ['tray', 'Keep running in tray']], cfg.beimSchliessen || 'beenden',
+      (n) => 'Close button: ' + n));
 
-  gruppe('Voice');
-  hoerenMenueZeile(box);
+    gruppe('Voice');
+    hoerenMenueZeile(zeile);
 
-  gruppe('Updates');
-  auswahlZeile('Updates', 'updates', [['auto', 'Automatic'], ['fragen', 'Just tell me'], ['aus', 'Off']], cfg.updates || 'auto',
-    (n) => 'Updates: ' + n + (n === 'Automatic' ? ' – downloads in the background, installs when you quit' : ''));
-  {
-    const upd = elem('div', 'anp-zeile anp-update');
-    const updText = elem('span', null, 'Version ' + (updStand ? updStand.version : '…'));
-    const updK = elem('button', 'anp-knopf', 'Check now');
-    updK.addEventListener('click', async () => {
+    gruppe('Updates');
+    zeile('Updates', 'Automatic: downloads in the background – Glowline always asks before it restarts',
+      auswahl('updates', [['auto', 'Automatic'], ['fragen', 'Just tell me'], ['aus', 'Off']], cfg.updates || 'auto',
+        (n) => 'Updates: ' + n + (n === 'Automatic' ? ' – downloads in the background, asks before installing' : '')));
+    const v = updStand ? updStand.version : '…';
+    const neuText = updStand && updStand.neu ? (updStand.bereit ? `${updStand.neu} is downloaded and ready` : `${updStand.neu} is available`) : 'You have the newest version';
+    const updK = knopf('Check now', 'Look for a new Glowline version on GitHub', async () => {
       updK.disabled = true; updK.textContent = 'Checking…';
-      const s = await window.api.updatePruefen();
+      const st = await window.api.updatePruefen();
       updK.disabled = false; updK.textContent = 'Check now';
-      zeigeUpdate(s);
-      hinweis(s.fehler ? s.fehler : s.neu ? 'Glowline ' + s.neu + ' is available – click “Update” bottom right' : 'You have the newest version (' + s.version + ')');
+      zeigeUpdate(st);
+      hinweis(st.fehler ? st.fehler : st.neu ? 'Glowline ' + st.neu + ' is available' : 'You have the newest version (' + st.version + ')');
+      if (einstOffen()) zeichneEinstellungen();
     });
-    upd.append(updText, updK);
-    box.appendChild(upd);
-  }
+    const installK = updStand && updStand.neu ? knopf(updStand.bereit ? 'Restart & update' : 'Update', null, () => $('#update-chip').click()) : null;
+    zeile('Glowline ' + v, neuText, installK, updK);
   }
 
   if (teil === 'agenten') {
-  gruppe('Agents');
-  {
-    // Arbeitsordner der Agenten (frueher eigener Knopf in der Leiste)
-    const voll = String((sitzung ? sitzung.cwd : cfg && cfg.lastDir) || '');
-    const z = elem('div', 'anp-zeile anp-update');
-    const t = elem('span', 'einst-wert');
-    t.append(elem('span', 'einst-name', 'Folder'), elem('code', null, voll ? kurzPfad(voll) : '–'));
-    t.title = voll;
-    const k = elem('button', 'anp-knopf', 'Change');
-    k.title = 'Choose the folder the agents work in (restarts the session)';
-    k.addEventListener('click', async () => {
-      const p = await window.api.pickDir(sitzung ? sitzung.cwd : cfg.lastDir);
-      if (!p) return;
-      schliesseMenues();
-      if (ansicht !== 'terminal') zeigeTerminal();
-      starteSitzung({ cwd: p });
-    });
-    z.append(t, k);
-    box.appendChild(z);
-  }
-  auswahlZeile('Working memory', 'arbeitsgedaechtnis', [['256k', 'Note + 256k archive'], ['512k', 'Note + 512k archive'], ['1m', 'Note + 1M archive'], ['1.5m', 'Note + 1.5M archive'], ['notiz', 'Note only'], ['aus', 'Off']],
-    geStufe(),
-    (n) => n === 'Off' ? 'Working memory off (new sessions)' : n === 'Note only' ? 'Agents keep a short note for the current task (new sessions)'
-      : `Agents keep a note and a searchable archive (${n.split(' ')[2]} tokens) for the current task – a virtual extension of their context (new sessions)`,
-    () => window.api.gedaechtnisLesen(aufgabe).then((g) => zeigeGedaechtnis(g.text, g.archiv))); // Knopf unten mitziehen
-  }
+    gruppe('Agents');
+    {
+      // Arbeitsordner der Agenten
+      const voll = String((sitzung ? sitzung.cwd : cfg && cfg.lastDir) || '');
+      const z = zeile('Working folder', voll ? kurzPfad(voll) : '–', knopf('Change', 'Choose the folder the agents work in (restarts the session)', async () => {
+        const p = await window.api.pickDir(sitzung ? sitzung.cwd : cfg.lastDir);
+        if (!p) return;
+        schliesseMenues();
+        if (ansicht !== 'terminal') zeigeTerminal();
+        starteSitzung({ cwd: p });
+      }));
+      z.querySelector('small').title = voll;
+      z.querySelector('small').classList.add('einst-pfad');
+    }
+    zeile('Working memory', 'What an agent remembers for the current task – a note plus a searchable archive (a virtual extension of its context)',
+      auswahl('arbeitsgedaechtnis', [['256k', 'Note + 256k archive'], ['512k', 'Note + 512k archive'], ['1m', 'Note + 1M archive'], ['1.5m', 'Note + 1.5M archive'], ['notiz', 'Note only'], ['aus', 'Off']],
+        geStufe(),
+        (n) => n === 'Off' ? 'Working memory off (new sessions)' : n === 'Note only' ? 'Agents keep a short note for the current task (new sessions)'
+          : `Agents keep a note and a searchable archive (${n.split(' ')[2]} tokens) for the current task (new sessions)`,
+        () => window.api.gedaechtnisLesen(aufgabe).then((g) => zeigeGedaechtnis(g.text, g.archiv)))); // Knopf unten mitziehen
 
-  if (teil === 'gehirn') {
-  gruppe('Glowline Brain');
-  {
-    const g = gehirnStand;
-    const an = !!(g && g.aktiv);
-    const z = elem('label', 'anp-zeile anp-start');
-    const w = elem('select');
-    for (const [id, name] of [['an', 'On'], ['aus', 'Off']]) { const o = elem('option', null, name); o.value = id; w.appendChild(o); }
-    w.value = g ? (an ? 'an' : 'aus') : cfg.obsidian === 'aus' ? 'aus' : 'an';
-    w.addEventListener('change', async () => {
-      gehirnStand = await window.api.gehirnSetzen(w.value === 'an');
-      cfg.obsidian = w.value === 'an' ? 'glowline' : 'aus';
-      gehirnPruefen();
-      zeigeObsidian();
-      hinweis(gehirnStand.aktiv ? 'Glowline Brain on – Cowork uses fitting notes, agents can read and write it (new sessions)' : 'Glowline Brain off');
-      zeichneEinstellungen();
-    });
-    z.append(elem('span', null, 'Brain (Obsidian)'), w);
-    box.appendChild(z);
-    const info = elem('div', 'anp-zeile anp-update einst-gehirn');
-    const text = elem('span', 'einst-info');
-    const o = g ? g.obsidian : null;
-    if (!an) text.textContent = 'Cowork and agents get no long-term notes.';
-    else {
-      const ort = kurzPfad(g.aktiv.pfad, 30);
-      const obs = !o ? '' : o.laeuft ? ` · installing Obsidian… ${o.prozent || 0}%` : o.installiert ? '' : o.fehler ? ' · Obsidian install failed' : ' · Obsidian not installed';
-      text.textContent = `${ort} · ${g.notizen} ${g.notizen === 1 ? 'note' : 'notes'}${obs}`;
-      if (o && o.fehler) text.title = o.fehler;
+    // Glowline Brain (Obsidian): Langzeit-Notizen fuer Cowork und Agenten
+    {
+      const g = gehirnStand;
+      const an = !!(g && g.aktiv);
+      const w = elem('select');
+      for (const [id, name] of [['an', 'On'], ['aus', 'Off']]) { const o = elem('option', null, name); o.value = id; w.appendChild(o); }
+      w.value = g ? (an ? 'an' : 'aus') : cfg.obsidian === 'aus' ? 'aus' : 'an';
+      w.addEventListener('change', async () => {
+        gehirnStand = await window.api.gehirnSetzen(w.value === 'an');
+        cfg.obsidian = w.value === 'an' ? 'glowline' : 'aus';
+        gehirnPruefen();
+        zeigeObsidian();
+        hinweis(gehirnStand.aktiv ? 'Glowline Brain on – Cowork uses fitting notes, agents can read and write it (new sessions)' : 'Glowline Brain off');
+        zeichneEinstellungen();
+      });
+      const o = g ? g.obsidian : null;
+      let unter = 'Long-term notes in Obsidian – Cowork uses fitting notes, agents can read and write them';
+      let titel = '';
+      if (an) {
+        const obs = !o ? '' : o.laeuft ? ` · installing Obsidian… ${o.prozent || 0}%` : o.installiert ? '' : o.fehler ? ' · Obsidian install failed' : ' · Obsidian not installed';
+        unter = `${kurzPfad(g.aktiv.pfad, 30)} · ${g.notizen} ${g.notizen === 1 ? 'note' : 'notes'}${obs}`;
+        if (o && o.fehler) titel = o.fehler;
+      }
+      const inst = an && o && !o.installiert && !o.laeuft ? knopf(o.fehler ? 'Retry' : 'Install Obsidian', 'Download Obsidian from its official GitHub release and install it for this user', (e) => { e.target.disabled = true; window.api.gehirnInstallieren(); }) : null;
+      const auf = an ? knopf('Open', 'Open the Glowline Brain in Obsidian', () => { schliesseMenues(); window.api.gehirnOeffnen(''); }) : null;
+      const z = zeile('Glowline Brain', unter, inst, auf, w);
+      z.classList.add('einst-gehirn');
+      if (titel) z.querySelector('small').title = titel;
     }
-    info.appendChild(text);
-    if (an && o && !o.installiert && !o.laeuft) {
-      const k = elem('button', 'anp-knopf', o.fehler ? 'Retry' : 'Install');
-      k.title = 'Download Obsidian from its official GitHub release and install it for this user';
-      k.addEventListener('click', async () => { k.disabled = true; window.api.gehirnInstallieren(); });
-      info.appendChild(k);
-    }
-    if (an) {
-      const k = elem('button', 'anp-knopf', 'Open');
-      k.title = 'Open the Glowline Brain in Obsidian';
-      k.addEventListener('click', () => { schliesseMenues(); window.api.gehirnOeffnen(''); });
-      info.appendChild(k);
-    }
-    box.appendChild(info);
-  }
-  }
 
-  if (teil === 'agenten') {
-  gruppe('Tool menu – show, hide and sort');
-  const r = menueReihenfolge();
-  const aus = new Set((cfg.menue && cfg.menue.aus) || []);
-  r.forEach((id, i) => {
-    const z = elem('label', 'anp-zeile einst-liste');
-    const c = elem('input');
-    c.type = 'checkbox';
-    c.checked = !aus.has(id);
-    c.addEventListener('change', () => setzeMenue({ aus: c.checked ? [...aus].filter((x) => x !== id) : [...aus, id] }));
-    const schieb = (d) => { const n = [...r]; [n[i], n[i + d]] = [n[i + d], n[i]]; setzeMenue({ reihenfolge: n }); };
-    const hoch = elem('button', null, '↑');
-    hoch.title = 'Move up';
-    hoch.disabled = i === 0;
-    hoch.addEventListener('click', (e) => { e.preventDefault(); schieb(-1); });
-    const runter = elem('button', null, '↓');
-    runter.title = 'Move down';
-    runter.disabled = i === r.length - 1;
-    runter.addEventListener('click', (e) => { e.preventDefault(); schieb(1); });
-    z.append(c, elem('span', null, MENUE_NAME[id]), hoch, runter);
-    box.appendChild(z);
-  });
-  const fuss = elem('div', 'm-fuss tools-fuss');
-  const zurueck = elem('button', null, 'Reset list');
-  zurueck.addEventListener('click', () => setzeMenue({ reihenfolge: Object.keys(MENUE_TEILE), aus: [] }));
-  fuss.append(elem('span', null, 'Changes apply right away'), zurueck);
-  box.appendChild(fuss);
+    gruppe('Tool menu – show, hide and sort');
+    const r = menueReihenfolge();
+    const aus = new Set((cfg.menue && cfg.menue.aus) || []);
+    r.forEach((id, i) => {
+      const z = elem('label', 'einst-zeile einst-liste');
+      const ch = elem('input');
+      ch.type = 'checkbox';
+      ch.checked = !aus.has(id);
+      ch.addEventListener('change', () => setzeMenue({ aus: ch.checked ? [...aus].filter((x) => x !== id) : [...aus, id] }));
+      const schieb = (d) => { const n = [...r]; [n[i], n[i + d]] = [n[i + d], n[i]]; setzeMenue({ reihenfolge: n }); };
+      const hoch = elem('button', null, '↑');
+      hoch.title = 'Move up';
+      hoch.disabled = i === 0;
+      hoch.addEventListener('click', (e) => { e.preventDefault(); schieb(-1); });
+      const runter = elem('button', null, '↓');
+      runter.title = 'Move down';
+      runter.disabled = i === r.length - 1;
+      runter.addEventListener('click', (e) => { e.preventDefault(); schieb(1); });
+      z.append(ch, elem('span', null, MENUE_NAME[id]), hoch, runter);
+      karte.appendChild(z);
+    });
+    const fuss = elem('div', 'm-fuss tools-fuss');
+    const zurueck = elem('button', null, 'Reset list');
+    zurueck.addEventListener('click', () => setzeMenue({ reihenfolge: Object.keys(MENUE_TEILE), aus: [] }));
+    fuss.append(elem('span', null, 'Changes apply right away · apps you pin on ⚙ Settings → Apps show up at the end'), zurueck);
+    box.appendChild(fuss);
   }
   box.scrollTop = oben;
 }
 const einstOffen = () => bibOffen() && !!EINST_SEITEN[bibTab];
-// bereich: allgemein | agenten | gehirn | liste (= Werkzeugliste unten auf "Agents & tools")
+// bereich: allgemein | agenten | gehirn (liegt auf "Agents & tools") | apps | liste (= Werkzeugliste unten auf "Agents & tools")
 async function oeffneEinstellungen(bereich) {
-  await oeffneBib(bereich === 'liste' ? 'agenten' : EINST_SEITEN[bereich] ? bereich : 'allgemein');
+  await oeffneBib(bereich === 'liste' || bereich === 'gehirn' ? 'agenten' : bereich === 'apps' ? 'apps' : EINST_SEITEN[bereich] ? bereich : 'allgemein');
   if (bereich === 'liste') $('#einst-inhalt').scrollTop = $('#einst-inhalt').scrollHeight;
 }
 window.oeffneEinstellungen = oeffneEinstellungen;
@@ -544,17 +528,13 @@ async function zeigeMenueApps() {
     b.dataset.appMenue = id;
     b.append(elem('b', null, a.name), elem('small', null, a.info || (a.quelle ? 'app · ' + kurzQuelle(a.quelle) : 'app')));
     b.classList.toggle('an', id === 'artex' ? ansicht === 'artex' : ansicht === 'apps' && appAktiv === id);
-    b.addEventListener('click', async () => {
+    b.addEventListener('click', () => {
       schliesseMenues();
       if (id === 'artex') return zeigeArtex();
-      await zeigeApps();
-      appOeffnen(id);
+      zeigeApps(id);
     });
     tools.insertBefore(b, anker);
   }
-}
-for (const b of document.querySelectorAll('#tools [data-apps]')) {
-  b.addEventListener('click', () => { schliesseMenues(); zeigeApps(); });
 }
 
 // ---------------- ARTEX (eingebettetes Pentest-Werkzeug) ----------------
@@ -642,11 +622,12 @@ $('#ax-start').addEventListener('click', artexStarten);
 $('#ax-stop').addEventListener('click', artexStoppen);
 $('#ax-neu').addEventListener('click', () => { const v = $('#ax-view'); try { v.reload(); } catch { v.src = v.src; } });
 $('#ax-extern').addEventListener('click', () => window.api.artexExtern());
-$('#ax-zurueck').addEventListener('click', () => zeigeApps());
+$('#ax-zurueck').addEventListener('click', () => oeffneEinstellungen('apps'));
 
 // ---------------- Apps (empfohlene + eigene lokale Web-Tools per GitHub-Link) ----------------
 // Eigene: klonen, erraten womit es startet + Port, bestaetigen, starten, einbetten.
-// Empfohlene Apps oben auf der Apps-Startseite – neue Empfehlung einfach hier eintragen.
+// Verwalten (Empfehlungen, eigene Apps, hinzufuegen, bearbeiten) passiert auf ⚙ Settings → Apps; die Ansicht #apps zeigt nur die gewaehlte App.
+// Empfohlene Apps oben auf der Seite – neue Empfehlung einfach hier eintragen.
 // art 'artex' = eigene ARTEX-Ansicht (Postgres + eigener Installer), sonst wird das Repo wie eine eigene App geklont.
 const APPS_EMPFOHLEN = [
   { id: 'artex', name: 'ARTEX', text: 'Autonomous LLM pentest tool – runs locally, only for your own targets', quelle: 'https://github.com/BaaRai/ARTEX', art: 'artex' },
@@ -654,8 +635,10 @@ const APPS_EMPFOHLEN = [
 let appsL = [];        // Liste der Apps
 let appAktiv = null;   // aktuell gewaehlte App-ID
 let appLaedt = false;  // startet oder klont gerade
-async function zeigeApps() {
-  appAktiv = null; // immer auf der Startseite (Empfehlungen + eigene Apps) landen
+async function zeigeApps(id) {
+  // ohne App: die Uebersicht in den Settings oeffnen
+  if (!id && !appAktiv) return oeffneEinstellungen('apps');
+  if (id) appAktiv = id;
   ansicht = 'apps';
   document.body.dataset.ansicht = ansicht;
   el.classList.add('versteckt');
@@ -678,8 +661,16 @@ async function appsLaden() {
   w.classList.toggle('versteckt', appsL.length < 1);
   if (!appsL.some((a) => a.id === appAktiv)) appAktiv = null;
   if (appAktiv) w.value = appAktiv;
+  try { $('#apps-view').src = AX_LEER; } catch {}
   await appsAktualisieren();
 }
+// Settings-Seite "Apps"
+const appsSeite = () => $('#bib-apps-inhalt');
+let appsSeiteNr = 0; // jede neue Darstellung der Seite macht eine noch ladende Uebersicht ungueltig
+function seiteLeer(bauen) { appsSeiteNr++; const box = appsSeite(); box.innerHTML = ''; bauen(box); }
+function seiteText(zeilen) { seiteLeer((box) => { const t = elem('div', 'ax-leer-text apps-seite-text'); for (const z of zeilen) t.append(elem('p', null, z)); box.appendChild(t); }); }
+// App aus den Settings heraus oeffnen
+function appAnzeigen(id) { schliesseBib(); zeigeApps(id); }
 // Eine eigene App oeffnen (aus der Startseite oder der Auswahl oben)
 async function appOeffnen(id) {
   appAktiv = id;
@@ -690,13 +681,13 @@ async function appOeffnen(id) {
 
 // Startseite: oben die Empfehlungen, darunter die eigenen Apps + "Add app"
 const kurzQuelle = (u) => String(u || '').replace(/^https:\/\/(www\.)?github\.com\//i, '');
-function appsStartseite() {
-  appAktiv = null;
-  $('#apps-wahl').classList.add('versteckt');
-  for (const id of ['apps-start', 'apps-stop', 'apps-neu', 'apps-edit', 'apps-weg', 'apps-extern', 'apps-home']) $('#' + id).classList.add('versteckt');
-  $('#apps-status').textContent = '';
-  appsLeer((box) => {
-    box.classList.add('apps-start');
+async function appsStartseite() {
+  const nr = ++appsSeiteNr;
+  const l = await window.api.appsListe().catch(() => []);
+  if (nr !== appsSeiteNr) return;
+  appsL = l;
+  seiteLeer((box) => {
+    box.append(elem('p', 'cowork-info', 'Local web tools that run on your PC and open right inside Glowline. Pin the ones you use to the tool menu.'));
     const teil = (titel, info) => {
       const k = elem('div', 'apps-teil'); k.append(elem('b', null, titel)); if (info) k.append(elem('small', null, info));
       const r = elem('div', 'apps-raster'); box.append(k, r); return r;
@@ -722,20 +713,20 @@ function appsStartseite() {
       r.append(k);
       return k;
     };
-    const empf = teil('Recommended', 'hand-picked tools that work well with Glowline');
+    const empf = teil('Recommended', 'popular projects that Glowline users and the Glowline team use a lot');
     for (const e of APPS_EMPFOHLEN) {
       const eigen = e.art !== 'artex' && appsL.find((a) => a.quelle === e.quelle);
       const marke = elem('span', 'app-marke');
       karte(empf, { name: e.name, text: e.text, quelle: e.quelle, attr: ['empf', e.id], marke, pin: e.art === 'artex' ? 'artex' : eigen ? eigen.id : null,
         knopf: e.art === 'artex' || eigen ? 'Open' : 'Add',
-        los: () => e.art === 'artex' ? zeigeArtex() : eigen ? appOeffnen(eigen.id) : appAddPanel(e.quelle) });
+        los: () => e.art === 'artex' ? (schliesseBib(), zeigeArtex()) : eigen ? appAnzeigen(eigen.id) : appAddPanel(e.quelle) });
       if (e.art === 'artex') window.api.artexStatus().then((st) => { marke.textContent = st.laeuft ? 'running' : st.installiert ? 'installed' : 'not installed'; marke.classList.toggle('an', !!st.installiert); }).catch(() => {});
       else if (eigen) { marke.textContent = 'added'; marke.classList.add('an'); }
     }
     const meine = teil('My apps', 'your own projects from a GitHub link – at your own risk');
     for (const a of appsL) {
       if (APPS_EMPFOHLEN.some((e) => e.quelle === a.quelle)) continue;
-      karte(meine, { name: a.name, quelle: a.quelle, knopf: 'Open', attr: ['app', a.id], los: () => appOeffnen(a.id), pin: a.id });
+      karte(meine, { name: a.name, quelle: a.quelle, knopf: 'Open', attr: ['app', a.id], los: () => appAnzeigen(a.id), pin: a.id });
     }
     const neu = elem('button', 'app-karte app-karte-neu');
     neu.append(elem('b', null, '+ Add app'), elem('small', null, 'paste a GitHub link'));
@@ -758,10 +749,11 @@ async function appsAktualisieren() {
   $('#apps-weg').classList.toggle('versteckt', !hat);
   $('#apps-edit').classList.toggle('versteckt', !hat);
   $('#apps-extern').classList.toggle('versteckt', !hat);
-  $('#apps-home').classList.toggle('versteckt', !hat);
   $('#apps-wahl').classList.toggle('versteckt', !hat || appsL.length < 2);
   if (!hat) {
-    if (!document.querySelector('#apps-leer .app-form')) appsStartseite();
+    $('#apps-start').classList.add('versteckt'); $('#apps-stop').classList.add('versteckt'); $('#apps-neu').classList.add('versteckt');
+    $('#apps-status').textContent = '';
+    appText(['No app open.', 'Pick one in ⚙ Settings → Apps.']);
     return;
   }
   const view = $('#apps-view'), st = await window.api.appsStatus(appAktiv).catch(() => null);
@@ -782,13 +774,7 @@ async function appsAktualisieren() {
 
 // + Add app: erst der Link, dann (nach dem Klonen) die erratenen Befehle zum Bestaetigen
 function appAddPanel(vorgabe) {
-  appAktiv = null;
-  $('#apps-wahl').classList.add('versteckt');
-  // kein App-Knopf, solange gerade hinzugefuegt wird (es ist keine App aktiv) – nur zurueck zur Startseite
-  for (const id of ['apps-start', 'apps-stop', 'apps-neu', 'apps-edit', 'apps-weg', 'apps-extern']) $('#' + id).classList.add('versteckt');
-  $('#apps-home').classList.remove('versteckt');
-  $('#apps-status').textContent = '';
-  appsLeer((box) => {
+  seiteLeer((box) => {
     const f = elem('div', 'app-form');
     f.append(elem('div', 'app-form-titel', 'Add an app from GitHub'));
     f.append(elem('p', 'app-form-info', 'Paste a GitHub link. Glowline clones it, works out how it starts and shows it to you before anything runs.'));
@@ -810,7 +796,7 @@ function appAddPanel(vorgabe) {
     kb.addEventListener('change', () => { los.disabled = !kb.checked; });
     const ab = elem('button', 'app-ab', 'Cancel');
     los.addEventListener('click', () => { if (kb.checked) appKlonen(ein.value.trim()); else hinweis('Please confirm the warning first'); });
-    ab.addEventListener('click', () => appsLaden());
+    ab.addEventListener('click', () => appsStartseite());
     ein.addEventListener('keydown', (e) => { if (e.key === 'Enter') los.click(); });
     reihe.append(los, ab); f.append(reihe);
     box.appendChild(f);
@@ -820,19 +806,19 @@ function appAddPanel(vorgabe) {
 
 async function appKlonen(url) {
   if (!/^https:\/\/github\.com\//i.test(url)) return hinweis('Please paste a GitHub link (https://github.com/user/repo)');
-  appText(['Cloning ' + url + ' …', 'This can take a moment.']);
+  seiteText(['Cloning ' + url + ' …', 'This can take a moment.']);
   const r = await window.api.appsHinzufuegen(url).catch(() => ({ ok: false }));
   if (!r.ok) return appAddFehler(url, r.grund);
   appBestaetigen({ quelle: url, ...r });
 }
 function appAddFehler(url, grund) {
-  appsLeer((box) => {
+  seiteLeer((box) => {
     const t = elem('div', 'ax-leer-text');
     t.append(elem('p', null, grund === 'kein-github' ? 'That is not a GitHub link.' : 'Could not clone that repository.'));
     t.append(elem('p', null, grund === 'kein-github' ? 'Use https://github.com/user/repo' : 'Check the link, your internet, and that Git is installed.'));
     box.appendChild(t);
     const k = elem('button', 'ax-knopf', 'Try again');
-    k.addEventListener('click', appAddPanel);
+    k.addEventListener('click', () => appAddPanel(url));
     box.appendChild(k);
   });
 }
@@ -842,7 +828,7 @@ function appAddFehler(url, grund) {
 // den der Agent gefunden hat), sonst das Einrichten einer frisch geklonten App.
 function appBestaetigen(v) {
   const bearbeiten = !!v.id;
-  appsLeer((box) => {
+  seiteLeer((box) => {
     const f = elem('div', 'app-form');
     f.append(elem('div', 'app-form-titel', (bearbeiten ? 'Edit ' : 'Set up ') + v.name));
     f.append(elem('p', 'app-form-info', bearbeiten ? 'Change the name, the commands or the port – for example the port an agent found for this app.' : 'Glowline cloned it and guessed how to run it. Check the commands – they run on your PC – then start it. You can edit anything.'));
@@ -867,25 +853,28 @@ function appBestaetigen(v) {
       const o = sammle();
       if (!o.start || !o.port) return hinweis('Needs a start command and a port');
       const eintrag = await window.api.appsSpeichern(o);
-      appAktiv = eintrag.id;
-      await appsLaden();
+      schliesseBib();
+      await zeigeApps(eintrag.id);
       if (!bearbeiten) appStarten();
     });
     if (agent) agent.addEventListener('click', async () => {
       const eintrag = await window.api.appsSpeichern(sammle());
       appAktiv = eintrag.id;
+      schliesseBib();
       appAgentEinrichten(v.ordner, eintrag.name);
     });
-    ab.addEventListener('click', () => appsLaden());
+    ab.addEventListener('click', () => (bearbeiten ? appAnzeigen(v.id) : appsStartseite()));
     reihe.append(run, ...(agent ? [agent] : []), ab); f.append(reihe);
     box.appendChild(f);
     iName.focus();
   });
 }
 // Eine schon gespeicherte App bearbeiten (Name, Befehle, Port)
-function appBearbeiten() {
+async function appBearbeiten() {
   const a = appsL.find((x) => x.id === appAktiv);
-  if (a) appBestaetigen({ id: a.id, name: a.name, quelle: a.quelle, ordner: a.ordner, install: a.install, start: a.start, port: a.port });
+  if (!a) return;
+  await oeffneEinstellungen('apps');
+  appBestaetigen({ id: a.id, name: a.name, quelle: a.quelle, ordner: a.ordner, install: a.install, start: a.start, port: a.port });
 }
 
 // Agent-Hilfe: Ordner im Terminal mit dem Standard-Agenten oeffnen und ihm die Aufgabe geben
@@ -928,10 +917,10 @@ async function appEntfernen() {
   appAktiv = null;
   hinweis('App removed');
   await appsLaden();
+  oeffneEinstellungen('apps');
 }
 $('#apps-wahl').addEventListener('change', () => appOeffnen($('#apps-wahl').value));
-$('#apps-add').addEventListener('click', () => appAddPanel());
-$('#apps-home').addEventListener('click', () => { appAktiv = null; try { $('#apps-view').src = AX_LEER; } catch {} appsStartseite(); });
+$('#apps-home').addEventListener('click', () => oeffneEinstellungen('apps'));
 $('#apps-start').addEventListener('click', appStarten);
 $('#apps-stop').addEventListener('click', appStoppen);
 $('#apps-neu').addEventListener('click', () => { const v = $('#apps-view'); try { v.reload(); } catch {} });
@@ -1158,12 +1147,14 @@ function zeigeTab(tab) {
   $('#bib-cowork').classList.toggle('versteckt', tab !== 'cowork');
   $('#bib-dl').classList.toggle('versteckt', tab !== 'downloads');
   $('#bib-stats').classList.toggle('versteckt', tab !== 'stats');
-  $('#bib-downloads').classList.toggle('versteckt', tab === 'downloads' || !!EINST_SEITEN[tab]);
+  $('#bib-apps').classList.toggle('versteckt', tab !== 'apps');
+  if (tab === 'apps') appsSeite().innerHTML = ''; // beim Oeffnen immer die Uebersicht
+  $('#bib-downloads').classList.toggle('versteckt', tab === 'downloads' || tab === 'apps' || !!EINST_SEITEN[tab]);
   zeichneBib();
   if (tab === 'meine' || tab === 'laden') (tab === 'meine' ? $('#b-suche') : $('#hf-suche')).focus();
 }
 function zeichneBib() {
-  if (EINST_SEITEN[bibTab]) zeichneEinstellungen(); else if (bibTab === 'meine') zeichneMeine(); else if (bibTab === 'konten') zeichneKonten(); else if (bibTab === 'cowork') zeichneAutoRollen(); else if (bibTab === 'downloads') { $('#dl-liste').dataset.schluessel = ''; zeichneDlSeite(); } else if (bibTab === 'stats') zeichneStats(); else zeichneLaden();
+  if (EINST_SEITEN[bibTab]) zeichneEinstellungen(); else if (bibTab === 'apps') { if (!appsSeite().querySelector('.app-form, .apps-seite-text')) appsStartseite(); } else if (bibTab === 'meine') zeichneMeine(); else if (bibTab === 'konten') zeichneKonten(); else if (bibTab === 'cowork') zeichneAutoRollen(); else if (bibTab === 'downloads') { $('#dl-liste').dataset.schluessel = ''; zeichneDlSeite(); } else if (bibTab === 'stats') zeichneStats(); else zeichneLaden();
   zeichneDownloads();
 }
 for (const b of document.querySelectorAll('.bib-tabs button')) b.addEventListener('click', () => zeigeTab(b.dataset.tab));
@@ -1766,8 +1757,12 @@ window.api.onVollbild((an) => { document.body.classList.toggle('vollbild', an); 
 
 window.api.onStatus((s) => {
   status = s;
+  // nur anzeigen, was laeuft; laeuft keiner, ein kurzer Hinweis
   $('#b-ollama').classList.toggle('an', s.ollama);
   $('#b-lmstudio').classList.toggle('an', s.lmstudio);
+  $('#b-ollama').classList.toggle('versteckt', !s.ollama);
+  $('#b-lmstudio').classList.toggle('versteckt', !s.lmstudio);
+  $('#b-keiner').classList.toggle('versteckt', !!(s.ollama || s.lmstudio));
   if (s.gpu) {
     $('#f-vram').title = s.gpu.name + ' – Grafikspeicher';
     $('#vram').textContent = `${zahl(s.gpu.used / 1024, 1)} / ${zahl(s.gpu.total / 1024, 1)} GB`;
@@ -1820,19 +1815,20 @@ function zeigeUpdate(s) {
   const zeigen = !!s.neu && s.modus !== 'aus';
   chip.classList.toggle('versteckt', !zeigen);
   if (!zeigen) return;
-  updatePopup(s);
+  if (s.bereit && updateGewollt) { updateGewollt = false; updatePopup(s, true); } else updatePopup(s);
   $('#update-text').textContent = s.laedt ? `Update ${s.neu} · ${s.gesamt ? Math.floor((s.geladen / s.gesamt) * 100) : 0}%` : s.bereit ? `Restart to update (${s.neu})` : `Update ${s.neu}`;
-  chip.title = (s.fehler ? s.fehler + '\n\n' : '') + (s.bereit ? 'Downloaded and checked. Click to install now and restart – or it installs by itself when you quit Glowline.' : 'Click to download and install Glowline ' + s.neu) + ((s.punkte || []).length ? '\n\nWhat\'s new:\n' + s.punkte.map((p) => '• ' + p).join('\n') : '');
+  chip.title = (s.fehler ? s.fehler + '\n\n' : '') + (s.bereit ? 'Downloaded and checked. Click to install – Glowline asks before it restarts. Or it installs by itself when you quit.' : 'Click to download Glowline ' + s.neu + ' – it asks you before it restarts') + ((s.punkte || []).length ? '\n\nWhat\'s new:\n' + s.punkte.map((p) => '• ' + p).join('\n') : '');
 }
 // Pop-up "New update available": einmal pro Version (und nochmal, wenn es fertig geladen ist)
-function updatePopup(s) {
+let updateGewollt = false; // Nutzer hat "Update" geklickt: wenn es fertig geladen ist, Fenster zum Bestaetigen zeigen
+function updatePopup(s, zwingen) {
   const pop = $('#update-pop');
   const merk = s.neu + (s.bereit ? '-bereit' : '');
-  if (s.laedt || cfg.updateGesehen === merk || (cfg.updateGesehen === s.neu && !s.bereit)) return;
+  if (s.laedt || (!zwingen && (cfg.updateGesehen === merk || (cfg.updateGesehen === s.neu && !s.bereit)))) return;
   $('#up-titel').textContent = s.bereit ? `Glowline ${s.neu} is ready to install` : `New update available: Glowline ${s.neu}`;
   const neu = (s.punkte || []).map((p) => '•  ' + p).join('\n');
-  $('#up-text').textContent = (neu ? 'What’s new:\n' + neu + '\n\n' : '') + (s.bereit ? 'Downloaded and checked. Click “Restart now” – or it installs by itself next time you quit Glowline.' : 'You have ' + s.version + '. Updating takes about a minute; your chats and settings stay.');
-  $('#up-los').textContent = s.bereit ? 'Restart now' : 'Update now';
+  $('#up-text').textContent = (neu ? 'What’s new:\n' + neu + '\n\n' : '') + (s.bereit ? 'Downloaded and checked. Glowline closes and restarts to install it – your chats and settings stay. Or click “Later”: it installs by itself next time you quit Glowline.' : 'You have ' + s.version + '. “Download” loads it in the background – Glowline asks you again before it restarts.');
+  $('#up-los').textContent = s.bereit ? 'Restart now' : 'Download';
   pop.dataset.merk = merk;
   pop.classList.remove('versteckt');
 }
@@ -1844,14 +1840,27 @@ function updatePopupZu() {
 }
 $('#up-zu').addEventListener('click', updatePopupZu);
 $('#up-spaeter').addEventListener('click', updatePopupZu);
-$('#up-los').addEventListener('click', () => { updatePopupZu(); $('#update-chip').click(); });
-window.api.onUpdate(zeigeUpdate);
-window.api.updateStand().then(zeigeUpdate).catch(() => {});
-$('#update-chip').addEventListener('click', async () => {
-  if (!updStand || updStand.laedt) return;
-  hinweis(updStand.bereit ? 'Installing the update – Glowline restarts in a moment' : 'Downloading the update – Glowline restarts when it is done');
+$('#up-los').addEventListener('click', () => {
+  const bereit = updStand && updStand.bereit;
+  updatePopupZu();
+  if (bereit) updateInstallieren(); else $('#update-chip').click();
+});
+// erst nach "Restart now": installieren und neu starten
+async function updateInstallieren() {
+  hinweis('Installing the update – Glowline restarts in a moment');
   const s = await window.api.updateJetzt();
   if (s && s.fehler) hinweis(s.fehler);
+}
+window.api.onUpdate(zeigeUpdate);
+window.api.updateStand().then(zeigeUpdate).catch(() => {});
+// Knopf "Update": laedt nur. Fertig geladen kommt ein Fenster – Glowline startet erst nach "Restart now" neu.
+$('#update-chip').addEventListener('click', async () => {
+  if (!updStand || updStand.laedt) return;
+  if (updStand.bereit) return updatePopup(updStand, true);
+  updateGewollt = true;
+  hinweis('Downloading the update – Glowline asks you before it restarts');
+  const s = await window.api.updateLaden();
+  if (s && s.fehler) { updateGewollt = false; hinweis(s.fehler); }
 });
 
 // ---------- Leiste unten einpassen ----------

@@ -60,8 +60,8 @@
     </section>
     <section id="apps" class="versteckt">
       <div class="chat-kopf">
-        <button id="apps-home" class="versteckt" title="All apps">← Apps</button>
-        <div class="ax-titel"><b>Apps</b><small>recommended tools and your own projects from GitHub</small></div>
+        <button id="apps-home" title="All apps (⚙ Settings → Apps)">← Apps</button>
+        <div class="ax-titel"><b>Apps</b><small>runs on your PC · manage apps in ⚙ Settings → Apps</small></div>
         <select id="apps-wahl" class="versteckt"></select>
         <div class="platz"></div>
         <span id="apps-status" class="ax-status"></span>
@@ -71,7 +71,6 @@
         <button id="apps-extern" class="versteckt" title="Open in your browser">Browser ↗</button>
         <button id="apps-edit" class="versteckt" title="Edit name, commands or port">Edit</button>
         <button id="apps-weg" class="versteckt" title="Remove this app">Remove</button>
-        <button id="apps-add">+ Add app</button>
       </div>
       <div id="apps-haupt">
         <webview id="apps-view" class="versteckt" partition="persist:apps"></webview>
@@ -87,7 +86,7 @@
       <span id="modell-info">No model active</span>
       <span class="platz"></span>
       <span id="letzte"></span>
-      <span class="backends"><span id="b-ollama">Ollama</span><span id="b-lmstudio">LM Studio</span></span>
+      <span class="backends"><span id="b-ollama">Ollama</span><span id="b-lmstudio">LM Studio</span><span id="b-keiner" class="versteckt">No model server running</span></span>
     </div>
     <div class="werte">
       <div class="feld gross" title="Output speed (tokens per second)">
@@ -162,7 +161,6 @@
     <button class="unter" data-g="agenten" data-tool="cline"><b>Cline</b><small>Cline account</small></button>
     <button data-modus="auto"><b>Cowork</b><small>one chat for everything – picks the right model itself</small></button>
     <button data-studio=""><b>Studio</b><small>images, video, upscale and voice</small></button>
-    <button data-apps=""><b>Apps</b><small>recommended tools and your own from GitHub</small></button>
     <div class="m-fuss tools-fuss"><span>Switching restarts the session</span><button id="tools-einst-knopf">Edit list</button></div>
   </div>
 
@@ -212,7 +210,7 @@
         <div class="bib-nav-titel">Glowline</div>
         <button data-tab="allgemein">General</button>
         <button data-tab="agenten">Agents &amp; tools</button>
-        <button data-tab="gehirn">Glowline Brain</button>
+        <button data-tab="apps">Apps</button>
         <div class="bib-nav-titel">Models</div>
         <button data-tab="meine" class="an">My models</button>
         <button data-tab="laden">Download</button>
@@ -226,6 +224,9 @@
       <div class="bib-haupt">
       <div id="einst" class="bib-seite versteckt">
         <div id="einst-inhalt" class="bib-scroll einst-seite"></div>
+      </div>
+      <div id="bib-apps" class="bib-seite versteckt">
+        <div id="bib-apps-inhalt" class="bib-scroll einst-seite"></div>
       </div>
       <div id="bib-meine" class="bib-seite">
         <div class="bib-leiste"><input id="b-suche" placeholder="Filter your models…" spellcheck="false"><button id="b-neu" title="Refresh">⟳</button></div>

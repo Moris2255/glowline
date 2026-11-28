@@ -217,15 +217,13 @@ function hoerenPopZeichnen() {
 }
 
 // Zeile im Tool-Menue (Start & list)
-function hoerenMenueZeile(box) {
+// zeile(titel, unter, ...knoepfe) kommt aus den Einstellungen (eine Zeile in der Karte "Voice")
+function hoerenMenueZeile(zeile) {
   const s = hz.st;
-  const z = elem('div', 'anp-zeile anp-update');
   const m = s && s.bereit ? s.modelle[s.modell] : null;
-  z.appendChild(elem('span', null, 'Voice input' + (m ? ' · ' + m.name + ' · finds the language itself' : ' · not set up')));
   const k = elem('button', 'anp-knopf', m ? 'Change' : 'Set up');
   k.addEventListener('click', () => { schliesseMenues(); hoerenPopAuf(); });
-  z.appendChild(k);
-  box.appendChild(z);
+  zeile('Voice input', m ? m.name + ' · finds the language itself · hold Space in the terminal to talk' : 'Not set up – talk instead of typing, runs on your PC', k);
 }
 
 // Eintrag im Downloads-Tab

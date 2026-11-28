@@ -116,6 +116,7 @@ contextBridge.exposeInMainWorld('api', {
   onFilm: (cb) => ipcRenderer.on('film', (_e, s) => cb(s)),
   updatePruefen: () => ipcRenderer.invoke('update:pruefen'),
   updateJetzt: () => ipcRenderer.invoke('update:jetzt'),
+  updateLaden: () => ipcRenderer.invoke('update:laden'),
   onUpdate: (cb) => ipcRenderer.on('update', (_e, s) => cb(s)),
   onEinrichtung: (cb) => ipcRenderer.on('einrichtung', (_e, s) => cb(s)),
   linkStand: () => ipcRenderer.invoke('link:stand'),

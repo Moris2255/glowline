@@ -1228,6 +1228,7 @@ ipcMain.handle('nacht:stopp', () => nacht.stoppen());
 ipcMain.handle('update:stand', () => update.stand());
 ipcMain.handle('update:pruefen', () => update.pruefen().catch((e) => ({ ...update.stand(), fehler: String((e && e.message) || e) })));
 ipcMain.handle('update:jetzt', () => update.jetzt());
+ipcMain.handle('update:laden', () => update.laden());
 ipcMain.on('installer:abbrechen', (_e, id) => { if (id === 'update') return update.abbrechen(); const s = installer.get(id); if (s && s.ac) s.ac.abort(); });
 ipcMain.on('installer:oeffnen', (_e, id) => { const s = installer.get(id); if (s && s.fertig) shell.openPath(s.datei); });
 ipcMain.on('installer:zeigen', (_e, id) => { const s = installer.get(id); if (s && s.datei) shell.showItemInFolder(fs.existsSync(s.datei) ? s.datei : path.dirname(s.datei)); });
@@ -1738,12 +1739,13 @@ async function testLauf(ordner) {
       const knopf = await js(`!document.querySelector('#ax-start').classList.contains('versteckt') || !document.querySelector('#ax-stop').classList.contains('versteckt')`);
       // Alte Einstellung "Start mit ARTEX" funktioniert weiter
       await js(`zeigeWorkspace('auto')`); await warte(300);
-      // ARTEX ist nicht mehr fest dabei: nur noch als Empfehlung auf der Apps-Startseite (Karte → Open), "← Apps" fuehrt zurueck
-      await js(`zeigeApps()`); await warte(600);
-      await js(`document.querySelector('#apps-leer [data-empf="artex"] button').click()`); await warte(600);
+      // ARTEX ist nicht fest dabei: nur als Empfehlung auf ⚙ Settings → Apps (Karte → Open), "← Apps" fuehrt dorthin zurueck
+      await js(`oeffneEinstellungen('apps')`); await warte(900);
+      await js(`document.querySelector('#bib-apps-inhalt [data-empf="artex"] button').click()`); await warte(600);
       const auf = await js(`document.body.dataset.ansicht`);
-      await js(`document.querySelector('#ax-zurueck').click()`); await warte(400);
-      const frei = await js(`document.body.dataset.ansicht === 'apps' && !document.querySelector('.bib-tabs [data-artex]') && !START_WAHL.some((x) => x[0] === 'artex')`);
+      await js(`document.querySelector('#ax-zurueck').click()`); await warte(900);
+      const frei = await js(`bibOffen() && bibTab === 'apps' && !!document.querySelector('#bib-apps-inhalt [data-empf="artex"]') && !document.querySelector('#tools [data-artex], #tools [data-apps]') && !START_WAHL.some((x) => x[0] === 'artex')`);
+      await js(`schliesseBib()`);
       const startMit = cfg.startMit;
       await js(`zeigeWorkspace('auto'); cfg.startMit = 'artex'; startAnsicht()`); await warte(600);
       const alsStart = await js(`document.body.dataset.ansicht`);
@@ -1780,6 +1782,17 @@ async function testLauf(ordner) {
       await js(`document.querySelector('#bib-downloads .dl .m-name').click()`); await warte(400);
       const zeile = await js(`bibTab`);
       await js(`downloads.delete('test'); dlAktualisieren(); schliesseBib(); 1`);
+      // Update: Klick auf "Update" wenn fertig geladen startet NICHT neu, sondern fragt erst (Fenster mit "Restart now")
+      const upd = { neu: '9.9.9', version: '6.0.0', modus: 'auto', laedt: false, geladen: 1, gesamt: 1, punkte: [] };
+      await js(`cfg.updateGesehen = '9.9.9-bereit'; zeigeUpdate(${JSON.stringify({ ...upd, bereit: true })}); document.querySelector('#update-pop').classList.add('versteckt'); document.querySelector('#update-chip').click(); 1`); await warte(300);
+      const frage1 = await js(`!document.querySelector('#update-pop').classList.contains('versteckt') && document.querySelector('#up-los').textContent`);
+      await js(`document.querySelector('#up-spaeter').click(); updateGewollt = true; zeigeUpdate(${JSON.stringify({ ...upd, bereit: false, laedt: true })}); 1`); await warte(200);
+      const waehrend = await js(`document.querySelector('#update-pop').classList.contains('versteckt')`);
+      await js(`zeigeUpdate(${JSON.stringify({ ...upd, bereit: true })}); 1`); await warte(200);
+      const frage2 = await js(`!document.querySelector('#update-pop').classList.contains('versteckt') && document.querySelector('#up-los').textContent`);
+      await bild('update-frage');
+      await js(`document.querySelector('#up-spaeter').click(); zeigeUpdate(${JSON.stringify({ ...upd, neu: null, bereit: false })}); 1`);
+      console.log('UPDATE FRAGT', frage1 === 'Restart now' && waehrend && frage2 === 'Restart now' ? 'ok' : 'FEHLT ' + JSON.stringify({ frage1, waehrend, frage2 }));
       console.log('DL KNOPF', punkt && /^downloads true/.test(tab) && zeile === 'downloads' ? 'ok' : 'FEHLT ' + JSON.stringify({ punkt, tab, zeile }));
     }
     if (was.includes('apps')) {
@@ -1820,45 +1833,53 @@ async function testLauf(ordner) {
       const eintrag2 = apps.speichere({ id: eintrag.id, name: 'Testapp2', ordner: appDir, install: '', start: 'node server.js', port: port2 });
       const editOk = eintrag2.id === eintrag.id && apps.liste().filter((a) => a.id === eintrag.id).length === 1 && apps.hol(eintrag.id).name === 'Testapp2' && apps.hol(eintrag.id).port === port2;
       // Oberflaeche: Ansicht wechseln, Liste enthaelt die App, Edit zeigt das vorbefuellte Formular, "+ Add app" das leere
-      await js(`zeigeApps()`); await warte(500);
-      const ansichtApps = await js(`document.body.dataset.ansicht`);
-      const inListe = await js(`[...document.querySelectorAll('#apps-wahl option')].some((o) => o.textContent === 'Testapp2')`);
-      // Startseite: Empfehlung ARTEX + eigene App als Karte + "Add app"; Karte → Open waehlt die App
-      const startseite = await js(`!!document.querySelector('#apps-leer.apps-start [data-empf="artex"]') && !!document.querySelector('#apps-leer [data-app="${eintrag.id}"]') && !!document.querySelector('#apps-leer .app-karte-neu')`);
+      // zeigeApps() ohne App oeffnet die Uebersicht in den Settings (kein eigener Apps-Bereich mehr)
+      await js(`zeigeTerminal(); zeigeApps()`); await warte(900);
+      const inSettings = await js(`bibOffen() && bibTab === 'apps' && document.body.dataset.ansicht !== 'apps'`);
+      // Uebersicht: Empfehlung ARTEX + eigene App als Karte + "Add app"
+      const startseite = inSettings && await js(`!!document.querySelector('#bib-apps-inhalt [data-empf="artex"]') && !!document.querySelector('#bib-apps-inhalt [data-app="${eintrag.id}"]') && !!document.querySelector('#bib-apps-inhalt .app-karte-neu')`);
       await bild('apps-start');
       // Werkzeug-Menue: standardmaessig keine App (auch kein ARTEX); "Show in tool menu" holt sie rein, Klick oeffnet sie
       const vorherMenue = await js(`(document.querySelector('#tool-chip').click(), new Promise((r) => setTimeout(() => { r(document.querySelectorAll('#tools [data-app-menue]').length); schliesseMenues(); }, 400)))`);
-      await js(`document.querySelector('#apps-leer [data-empf="artex"] .app-pin').click(); document.querySelector('#apps-leer [data-app="${eintrag.id}"] .app-pin').click()`);
-      const pinText = await js(`document.querySelector('#apps-leer [data-app="${eintrag.id}"] .app-pin').textContent`);
+      await js(`document.querySelector('#bib-apps-inhalt [data-empf="artex"] .app-pin').click(); document.querySelector('#bib-apps-inhalt [data-app="${eintrag.id}"] .app-pin').click()`);
+      const pinText = await js(`document.querySelector('#bib-apps-inhalt [data-app="${eintrag.id}"] .app-pin').textContent`);
+      await js(`schliesseBib()`);
       const imMenueJetzt = await js(`(document.querySelector('#tool-chip').click(), new Promise((r) => setTimeout(() => r([...document.querySelectorAll('#tools [data-app-menue]')].map((b) => b.querySelector('b').textContent).join(',')), 600)))`);
       await bild('apps-menue');
       await js(`document.querySelector('#tools [data-app-menue="${eintrag.id}"]').click()`); await warte(800);
       const ausMenue = await js(`document.body.dataset.ansicht === 'apps' && appAktiv === '${eintrag.id}'`);
       const gespeichert = JSON.stringify(cfg.menueApps);
-      await js(`setzeImMenue('artex', false); setzeImMenue('${eintrag.id}', false); zeigeApps()`); await warte(500);
+      await js(`setzeImMenue('artex', false); setzeImMenue('${eintrag.id}', false); oeffneEinstellungen('apps')`); await warte(900);
       const pinOk = vorherMenue === 0 && pinText.indexOf('In tool menu') > 0 && imMenueJetzt === 'ARTEX,Testapp2' && ausMenue && gespeichert === JSON.stringify(['artex', eintrag.id]);
       console.log('APPS MENUE', pinOk ? 'ok' : 'FEHLT ' + JSON.stringify({ vorherMenue, pinText, imMenueJetzt, ausMenue, gespeichert }));
-      await js(`document.querySelector('#apps-leer [data-app="${eintrag.id}"] button').click()`); await warte(300);
-      const geoeffnet = await js(`appAktiv === '${eintrag.id}' && !document.querySelector('#apps-home').classList.contains('versteckt')`);
-      await js(`document.querySelector('#apps-edit').click()`); await warte(300);
-      const editForm = await js(`!!document.querySelector('#apps-leer .app-form-titel') && document.querySelector('#apps-leer .app-form-titel').textContent.indexOf('Edit') === 0 && [...document.querySelectorAll('#apps-leer .app-feld input')].some((x) => x.value === '${port2}')`);
-      await js(`document.querySelector('#apps-add').click()`); await warte(300);
-      const formular = await js(`!!document.querySelector('#apps-leer .app-form .app-ein')`);
+      // Karte → Open: Settings zu, die App laeuft in ihrer Ansicht; Liste oben enthaelt sie
+      await js(`document.querySelector('#bib-apps-inhalt [data-app="${eintrag.id}"] button').click()`); await warte(900);
+      const geoeffnet = await js(`!bibOffen() && document.body.dataset.ansicht === 'apps' && appAktiv === '${eintrag.id}'`);
+      const ansichtApps = await js(`document.body.dataset.ansicht`);
+      const inListe = await js(`[...document.querySelectorAll('#apps-wahl option')].some((o) => o.textContent === 'Testapp2')`);
+      // Edit oeffnet das Formular in den Settings
+      await js(`document.querySelector('#apps-edit').click()`); await warte(1200);
+      const editForm = await js(`bibOffen() && bibTab === 'apps' && !!document.querySelector('#bib-apps-inhalt .app-form-titel') && document.querySelector('#bib-apps-inhalt .app-form-titel').textContent.indexOf('Edit') === 0 && [...document.querySelectorAll('#bib-apps-inhalt .app-feld input')].some((x) => x.value === '${port2}')`);
+      await bild('apps-edit');
+      // "+ Add app" auf der Uebersicht
+      await js(`zeigeTab('apps')`); await warte(800);
+      await js(`document.querySelector('#bib-apps-inhalt .app-karte-neu').click()`); await warte(300);
+      const formular = await js(`!!document.querySelector('#bib-apps-inhalt .app-form .app-ein')`);
       // Warnung "auf eigene Gefahr": Knopf erst nach Haken frei
-      const risiko = await js(`(() => { const k = document.querySelector('#apps-leer .app-haken input'), b = document.querySelector('#apps-leer .ax-knopf');
-        if (!k || !b || !document.querySelector('#apps-leer .app-risiko') || !b.disabled) return false;
+      const risiko = await js(`(() => { const k = document.querySelector('#bib-apps-inhalt .app-haken input'), b = document.querySelector('#bib-apps-inhalt .ax-knopf');
+        if (!k || !b || !document.querySelector('#bib-apps-inhalt .app-risiko') || !b.disabled) return false;
         k.click(); const frei = !b.disabled; k.click(); return frei && b.disabled; })()`);
       await bild('apps');
-      await js(`zeigeTerminal()`); await warte(300);
+      await js(`schliesseBib(); zeigeTerminal()`); await warte(300);
       const wegTerminal = await js(`document.querySelector('#apps').classList.contains('versteckt')`);
-      await js(`zeigeApps()`); await warte(300); await js(`zeigeWorkspace('auto')`); await warte(300);
+      await js(`zeigeApps('${eintrag.id}')`); await warte(300); await js(`zeigeWorkspace('auto')`); await warte(300);
       const wegCowork = await js(`document.querySelector('#apps').classList.contains('versteckt')`);
       await js(`zeigeTerminal()`); await warte(200);
       const weg = await apps.entfernen(eintrag.id);
       console.log('APPS', node.start === 'npm run dev' && node.port === 5173 && node.install === 'npm install' && py.start === 'python app.py' && py.install === 'pip install -r requirements.txt'
         && go.start === 'go run .' && stat.start.includes('serve') && gh && gh.repo === 'ARTEX' && !ghBad && bose && editOk && editForm && pmOk && schnellOk && wegTerminal && wegCowork && risiko && idsOk
-        && startR.ok && stLauf.laeuft && stLauf.unser && !stAus.laeuft && ansichtApps === 'apps' && inListe && startseite && geoeffnet && formular && weg.ok && !fs.existsSync(appDir)
-        ? 'ok' : 'FEHLT ' + JSON.stringify({ node, py: py.start, go: go.start, stat: stat.start, gh: !!gh, ghBad: !!ghBad, bose, editOk, editForm, pmOk, pnpm, yarn: yarn.start, next, schnellOk, kaputtR, kaputtMs, wegTerminal, wegCowork, risiko, idsOk, startR, stLauf, stAus: stAus.laeuft, ansichtApps, inListe, startseite, geoeffnet, formular, weg: weg.ok, ordnerWeg: !fs.existsSync(appDir) }));
+        && startR.ok && stLauf.laeuft && stLauf.unser && !stAus.laeuft && ansichtApps === 'apps' && inListe && inSettings && startseite && geoeffnet && formular && weg.ok && !fs.existsSync(appDir)
+        ? 'ok' : 'FEHLT ' + JSON.stringify({ node, py: py.start, go: go.start, stat: stat.start, gh: !!gh, ghBad: !!ghBad, bose, editOk, editForm, pmOk, pnpm, yarn: yarn.start, next, schnellOk, kaputtR, kaputtMs, wegTerminal, wegCowork, risiko, idsOk, startR, stLauf, stAus: stAus.laeuft, ansichtApps, inListe, inSettings, startseite, geoeffnet, formular, weg: weg.ok, ordnerWeg: !fs.existsSync(appDir) }));
     }
     if (was.includes('loeschen')) {
       // "Sure?" bleibt stehen, waehrend nebenbei ein Modell laedt (Video-Bereich, Karte nicht sichtbar)
@@ -2190,7 +2211,7 @@ async function testLauf(ordner) {
       }
       await bild('start-terminal');
       await js(`zeigeTerminal(); oeffneEinstellungen(); 1`); await warte(600); await bild('start-anpassen');
-      console.log('START MENUE', await js(`[...document.querySelectorAll('#einst .anp-start > span')].slice(0, 3).map((x) => x.textContent).join(' | ') + ' | fenster=' + document.querySelectorAll('#einst select')[1].value + ' | schliessen=' + document.querySelectorAll('#einst select')[2].value`));
+      console.log('START MENUE', await js(`[...document.querySelectorAll('#einst .einst-zeile .einst-text b')].slice(0, 3).map((x) => x.textContent).join(' | ') + ' | fenster=' + document.querySelectorAll('#einst select')[1].value + ' | schliessen=' + document.querySelectorAll('#einst select')[2].value`));
       await js(`schliesseMenues()`);
     }
     if (was.includes('stats')) {
@@ -2359,7 +2380,7 @@ async function testLauf(ordner) {
       console.log('SPRACHE ANDERSWO', await js(`zeigeTerminal(); 1`) && await warte(800) || await js(`document.body.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', code: 'Space', ctrlKey: true, shiftKey: true, bubbles: true })); hz.aufnahme ? 'nimmt (falsch)' : 'nichts (richtig)'`), await js(`document.querySelectorAll('.mic').length + ' Mikro-Knopf'`));
       // Menue-Zeile + Sprache
       await js(`zeigeTerminal(); oeffneEinstellungen(); 1`); await warte(600); await bild('h-menue');
-      console.log('SPRACHE MENUE', await js(`[...document.querySelectorAll('#einst .anp-zeile')].map((z) => z.innerText.split(String.fromCharCode(10)).join(' ')).filter((t) => /Voice|Speech/.test(t)).join(' | ')`));
+      console.log('SPRACHE MENUE', await js(`[...document.querySelectorAll('#einst .einst-zeile')].map((z) => z.innerText.split(String.fromCharCode(10)).join(' ')).filter((t) => /Voice|Speech/.test(t)).join(' | ')`));
       await js(`schliesseMenues()`);
       console.log('SPRACHE ZU KURZ', JSON.stringify(await js(`window.api.hoerenSchreiben(new Uint8Array(10))`)));
       // Ersteinrichtung laedt die Spracheingabe mit (hier nur sie, vom Test-Server)
@@ -2952,23 +2973,24 @@ async function testLauf(ordner) {
     await warte(1500);
     await bild('e2-einstellungen');
     console.log('FENSTER', await js(`(bibOffen() ? 'grosses Fenster offen' : 'ZU') + ' | Seite ' + bibTab + ' | Titel ' + document.querySelector('.bib-kopf').innerText.split(String.fromCharCode(10))[0] + ' ' + document.querySelector('#bib-bereich').textContent + ' | Leiste ' + [...document.querySelectorAll('.bib-tabs > *')].map((b) => (b.tagName === 'BUTTON' ? '' : '#') + b.textContent).filter((t) => t !== '#').join(', ')`));
-    const seite = async (tab) => { await js(`zeigeTab('${tab}')`); await warte(900); return js(`[...document.querySelectorAll('#einst .m-gruppe')].map((g) => g.textContent).join(' | ') + ' || ' + [...document.querySelectorAll('#einst .anp-zeile')].map((z) => z.innerText.split(String.fromCharCode(10)).join(' ').trim()).join(' || ')`); };
+    const seite = async (tab) => { await js(`zeigeTab('${tab}')`); await warte(900); return js(`[...document.querySelectorAll('#einst .m-gruppe')].map((g) => g.textContent).join(' | ') + ' || ' + [...document.querySelectorAll('#einst .einst-zeile')].map((z) => z.innerText.split(String.fromCharCode(10)).join(' ').trim()).join(' || ')`); };
     console.log('EINST allgemein', await seite('allgemein'));
     console.log('EINST agenten', (await seite('agenten')).slice(0, 400));
     await bild('e2b-agenten');
-    console.log('EINST gehirn', await seite('gehirn'));
+    console.log('EINST apps', await js(`(zeigeTab('apps'), new Promise((r) => setTimeout(() => r([...document.querySelectorAll('#bib-apps-inhalt .apps-teil b, #bib-apps-inhalt .app-karte b')].map((x) => x.textContent).join(' | ')), 900)))`));
+    await bild('e2c-apps');
     await js(`zeigeTab('agenten')`);
     await warte(600);
     const brain = path.join(ordner, 'Glowline Brain');
     console.log('GEHIRN ANGELEGT', fs.existsSync(path.join(brain, '.obsidian')) && fs.existsSync(path.join(brain, 'Start here.md')) && !fs.existsSync(path.join(os.homedir(), 'Glowline Brain', '.glowline-test')) ? 'ok' : 'FEHLT');
     // Ordner wechseln geht jetzt in den Einstellungen
-    console.log('ORDNER ZEILE', await js(`document.querySelector('#einst .einst-wert code').textContent + ' | Knopf ' + [...document.querySelectorAll('#einst .anp-knopf')].map((b) => b.textContent).join(',')`));
+    console.log('ORDNER ZEILE', await js(`document.querySelector('#einst .einst-pfad').textContent + ' | Knopf ' + [...document.querySelectorAll('#einst .anp-knopf')].map((b) => b.textContent).join(',')`));
     // Gehirn aus und wieder an: an startet die Obsidian-Installation, wenn Obsidian fehlt
-    await js(`zeigeTab('gehirn')`); await warte(600);
-    await js(`(() => { const s = [...document.querySelectorAll('#einst .anp-start')].find((z) => /Brain/.test(z.textContent)).querySelector('select'); s.value = 'aus'; s.dispatchEvent(new Event('change')); })()`);
+    await js(`zeigeTab('agenten')`); await warte(600);
+    await js(`(() => { const s = document.querySelector('#einst .einst-gehirn select'); s.value = 'aus'; s.dispatchEvent(new Event('change')); })()`);
     await warte(800);
     console.log('GEHIRN AUS', cfg.obsidian, gehirn.aktiv() === null ? 'ok' : 'FEHLT');
-    await js(`(() => { const s = [...document.querySelectorAll('#einst .anp-start')].find((z) => /Brain/.test(z.textContent)).querySelector('select'); s.value = 'an'; s.dispatchEvent(new Event('change')); })()`);
+    await js(`(() => { const s = document.querySelector('#einst .einst-gehirn select'); s.value = 'an'; s.dispatchEvent(new Event('change')); })()`);
     await warte(4000);
     console.log('GEHIRN AN', cfg.obsidian, gehirn.aktiv() ? 'ok' : 'FEHLT', JSON.stringify(gehirn.obsidianStand()));
     await bild('e3-gehirn');

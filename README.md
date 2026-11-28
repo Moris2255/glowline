@@ -24,7 +24,7 @@ Glowline saves each model with a fixed context size (e.g. `qwen3.5:9b-64k`) and 
 
 ## Updates
 
-Glowline updates itself from the [releases on GitHub](https://github.com/Moris2255/glowline/releases): it checks every few hours, downloads a new version in the background, checks it (SHA-256) and installs it when you quit – a pop-up tells you about it, and **Restart now** installs right away. Change it under **⚙ Settings → General → Updates** (gear bottom right): *Automatic*, *Just tell me* or *Off*. Works from 5.0 on (older versions: install 5.0 once by hand). Glowline Link updates itself the same way.
+Glowline updates itself from the [releases on GitHub](https://github.com/Moris2255/glowline/releases): it checks every few hours, downloads a new version in the background, checks it (SHA-256) and installs it when you quit. Glowline **never restarts without asking**: clicking **Update** only downloads it, then a window asks – **Restart now** installs right away, **Later** keeps working. Change it under **⚙ Settings → General → Updates** (gear bottom right): *Automatic*, *Just tell me* or *Off*. Works from 5.0 on (older versions: install 5.0 once by hand). Glowline Link updates itself the same way.
 
 ## Stats
 
@@ -57,7 +57,7 @@ Glowline starts a small measuring proxy on `127.0.0.1:3460`. The coding tools ta
 
 Tools that are not installed get installed automatically when you pick them: Glowline runs the official installer in the terminal (and downloads Node.js first if needed), then starts the tool by itself.
 
-**⚙ Settings** – the gear at the very bottom right – opens one big window with everything in it. The sidebar on the left has **General**, **Agents & tools** and **Glowline Brain**, then the model pages: **My models**, **Download**, **Downloads**, **Cowork**, **Accounts** and **Stats**. **Agents & tools → Folder** shows the working folder; **Change** picks another one. **General → Start** lets you pick what opens when Glowline starts (last used, a tool, Cowork or Studio), how the window starts (full screen, maximized, window or minimized – F11 switches full screen), and what the close button does (quit, minimize, or keep running in the tray – right-click the tray icon → Quit). **Agents & tools → Tool menu** reorders or hides the entries – e.g. keep only Codex and Claude Code (or click **Edit list** at the bottom of the tool menu).
+**⚙ Settings** – the gear at the very bottom right – opens one big window with everything in it. The sidebar on the left has **General**, **Agents & tools** and **Apps**, then the model pages: **My models**, **Download**, **Downloads**, **Cowork**, **Accounts** and **Stats**. Each page groups its settings in cards – name and a short explanation on the left, the switch on the right. **Agents & tools** has the working folder (**Change** picks another one), **Working memory**, the **Glowline Brain** and the tool menu list. **General → Start** lets you pick what opens when Glowline starts (last used, a tool, Cowork or Studio), how the window starts (full screen, maximized, window or minimized – F11 switches full screen), and what the close button does (quit, minimize, or keep running in the tray – right-click the tray icon → Quit). **Agents & tools → Tool menu** reorders or hides the entries – e.g. keep only Codex and Claude Code (or click **Edit list** at the bottom of the tool menu).
 
 Models can be loaded/unloaded from the model menu. Press **F11** for fullscreen.
 
@@ -82,7 +82,7 @@ Glowline makes its **own** [Obsidian](https://obsidian.md) vault, the **Glowline
 - **Agents can read and write it – without asking** – Claude Code, Codex, OpenCode and Qwen Code started from Glowline get the `glowline-obsidian` MCP server with `search_notes`, `read_note`, `list_notes`, `write_note`, `edit_note`, `append_to_note`, `move_note` (updates `[[links]]` in all other notes), `delete_note` and `note_links`. They're allowed without a permission prompt (Claude Code `--allowedTools`, Codex `default_tools_approval_mode = "approve"`, Qwen Code `trust`), so an agent can tidy or extend the brain overnight.
 - **Nothing gets lost** – before a note is changed, moved or deleted, Glowline copies the old version to `%APPDATA%\Glowline\gehirn-sicherung\Glowline Brain\<date>\` (kept 30 days). Deleted notes go to the vault's `.trash`, like in Obsidian. Agents can't touch anything outside the brain or in hidden folders (`.obsidian`, `.trash`, `.git`).
 - **Glowline Code** (`gl`) uses your notes the same way and lists them under the answer.
-- **⚙ Settings → Glowline Brain**: *On* or *Off*, where it lives and how many notes it has, **Open** (opens it in Obsidian) and **Install** if Obsidian is missing.
+- **⚙ Settings → Agents & tools → Glowline Brain**: *On* or *Off*, where it lives and how many notes it has, **Open** (opens it in Obsidian) and **Install** if Obsidian is missing.
 
 ## Working memory – per task
 
@@ -185,7 +185,7 @@ Glowline scales itself to your screen (bigger on large monitors). **Ctrl +** / *
 
 ## ARTEX – autonomous pentest
 
-If you use [ARTEX](https://github.com/BaaRai/ARTEX) (a local, autonomous LLM pentest tool), it opens as its own view inside Glowline. It is not in the tool menu by default: open **Apps** and click **Open** on the ARTEX card under **Recommended**. Turn on **Show in tool menu** on the card to get it back in the tool menu.
+If you use [ARTEX](https://github.com/BaaRai/ARTEX) (a local, autonomous LLM pentest tool), it opens as its own view inside Glowline. It is not in the tool menu by default: open **⚙ Settings → Apps** and click **Open** on the ARTEX card under **Recommended**. Turn on **Show in tool menu** on the card to get it back in the tool menu.
 
 - Glowline looks for ARTEX in the usual places (`~/Projekte/ARTEX`, `~/ARTEX`, …). If it isn't there, **Select ARTEX folder…** lets you point at it once; a valid folder has a `pg` and an `app` folder inside.
 - **Start** launches PostgreSQL and ARTEX for you and shows ARTEX's own web interface (`localhost:8787`) right in the window once it's up. **Stop** shuts the ARTEX process down again, and **Browser ↗** opens the same interface in your normal browser.
@@ -194,7 +194,7 @@ If you use [ARTEX](https://github.com/BaaRai/ARTEX) (a local, autonomous LLM pen
 
 ## Apps – your own tools from a GitHub link
 
-Besides ARTEX, you can add your own local web tools. Tool menu → **Apps** shows **Recommended** apps at the top and **My apps** below; add your own with **+ Add app**. Each card has **Show in tool menu** – switch it on and the app sits right in the tool menu at the bottom right.
+Besides ARTEX, you can add your own local web tools. **⚙ Settings → Apps** shows **Recommended** apps (popular projects that Glowline users and the Glowline team use a lot) at the top and **My apps** below; add your own with **+ Add app**. **Open** closes Settings and shows the app. Each card has **Show in tool menu** – switch it on and the app sits right in the tool menu at the bottom right. In the app view, **← Apps** goes back to the Settings page and **Edit** opens the app's settings there.
 
 - **At your own risk:** before anything is downloaded, Glowline shows a warning that custom apps come from the internet, aren't checked and run on your PC. You have to tick *I understand – I add this at my own risk* before the clone button works.
 - **Paste a GitHub link** (e.g. `https://github.com/user/repo`). Glowline clones it into `%APPDATA%\Glowline\apps` and works out how it starts: the install command, the start command and the port. It knows the common cases (Node, Python, Go, Docker, static sites).
