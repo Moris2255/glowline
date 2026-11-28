@@ -28,6 +28,7 @@ const apps = require('./apps');
 // eigene App "Glowline Link" (gleicher Code, eigener Installer): nutzt die Modelle eines PCs im Heimnetz
 const LINK_APP = !!require('./package.json').glowlineLink || !!(process.env.GLOWLINE_TEST && process.env.GLOWLINE_TEST_LINKAPP);
 const autoChat = require('./auto');
+const subagenten = require('./subagenten');
 const { Readable } = require('stream');
 
 const HOME = os.homedir();
@@ -180,8 +181,84 @@ function chatZiel(modellId) {
   return { b, w, model };
 }
 
+// Eine Chat-Antwort ueber den Proxy streamen (OpenAI- oder Anthropic-Format). beiTeil bekommt {text, denken} beim Mitschreiben.
+async function streameChat({ b, w, model }, system, msgs, { signal, ohneDenken = false, maxTokens = 8192, beiTeil } = {}) {
+  const anthropic = w && w.format === 'anthropic';
+  const url = `http://127.0.0.1:${cfg.port}/s/chat/${b}` + (anthropic ? '/v1/messages' : '/v1/chat/completions');
+  const body = anthropic
+    ? { model, max_tokens: maxTokens, stream: true, ...(system ? { system } : {}), messages: msgs }
+    : { model, stream: true, stream_options: { include_usage: true }, ...(ohneDenken ? { reasoning_effort: 'none' } : {}), messages: [...(system ? [{ role: 'system', content: system }] : []), ...msgs] };
+  const r = await fetch(url, {
+    method: 'POST', signal,
+    headers: { 'content-type': 'application/json', authorization: 'Bearer glowline', 'x-api-key': 'glowline', 'anthropic-version': '2023-06-01' },
+    body: JSON.stringify(body),
+  });
+  if (!r.ok) {
+    const t = await r.text();
+    let m = t;
+    try { const j = JSON.parse(t); m = (j.error && (j.error.message || j.error)) || j.message || t; } catch {}
+    throw new Error(String(m).slice(0, 400) || 'HTTP ' + r.status);
+  }
+  const dec = new TextDecoder();
+  let puffer = '', text = '', denken = '';
+  // manche Modelle schreiben ihr Denken als <think>...</think> in den Text
+  const trenne = () => {
+    const m = /^\s*<think>([\s\S]*?)(?:<\/think>\s*([\s\S]*))?$/.exec(text);
+    return m ? { text: m[2] || '', denken: denken + m[1] } : { text, denken };
+  };
+  for await (const stueck of r.body) {
+    puffer += dec.decode(stueck, { stream: true });
+    let i;
+    while ((i = puffer.indexOf('\n')) >= 0) {
+      const z = puffer.slice(0, i).trim();
+      puffer = puffer.slice(i + 1);
+      if (!z.startsWith('data:')) continue;
+      const roh = z.slice(5).trim();
+      if (roh === '[DONE]') continue;
+      let d;
+      try { d = JSON.parse(roh); } catch { continue; }
+      if (anthropic) {
+        if (d.type === 'content_block_delta' && d.delta) { text += d.delta.text || ''; denken += d.delta.thinking || ''; }
+        if (d.type === 'error') throw new Error((d.error && d.error.message) || 'error');
+      } else if (Array.isArray(d.choices) && d.choices[0]) {
+        const dl = d.choices[0].delta || {};
+        text += dl.content || '';
+        denken += dl.reasoning_content || dl.reasoning || '';
+      }
+    }
+    if (beiTeil) beiTeil(trenne());
+  }
+  return trenne();
+}
+
+// Subagents: der Leiter teilt auf, die Agents arbeiten, der Leiter fuegt zusammen
+async function subagentenLauf({ anzahl, msgs, system, frageText, fest, mitGehirn, ac, melde }) {
+  const rollen = await autoChat.rollen();
+  const sa = cfg.subagenten || {};
+  if (mitGehirn) {
+    let k = null;
+    try { k = gehirn.kontext(frageText); } catch {}
+    if (k) { system = [system, k.text].filter(Boolean).join('\n\n'); melde({ notizen: k.notizen }); }
+  }
+  let freiGemacht = false;
+  const r = await subagenten.lauf({
+    aufgabe: frageText, verlauf: msgs.slice(0, -1), anzahl: anzahl || sa.anzahl, system,
+    cfg: { anzahl: sa.anzahl, modell: sa.modell || '', leiter: sa.leiter || '', fest: fest || '' },
+    d: {
+      rollen, signal: ac.signal, melde,
+      istWolke: (id) => !!konten.WOLKEN[teileModell(String(id)).backend || 'ollama'],
+      streame: async (id, sys, m, beiTeil) => {
+        const z = chatZiel(id);
+        if (!z.w && !freiGemacht) { freiGemacht = true; await Promise.race([studio.frei(), new Promise((ok) => setTimeout(ok, 1500))]); }
+        return streameChat(z, sys, m, { signal: ac.signal, maxTokens: 16000, beiTeil });
+      },
+    },
+  });
+  melde({ text: r.text, denken: r.denken, agenten: r.agenten, phase: 'fertig', modell: r.leiter, fertig: true });
+}
+
 // aus: wohin die Antwort geht (Fenster oder Terminal); ordner: Standardordner fuer Dateien (Terminal: aktueller Ordner)
-async function chatSenden({ id, model: modellId, system, nachrichten, medien, anhang, erzwinge, letztesMedium, auto: istAuto, bildFrage, vorigeRolle, rolle: vorgabeRolle, letzteDatei, datei: dateiErzwingen, ordner: standardOrdner, gehirn: mitGehirn }, aus = (p) => sende('chat', p)) {
+async function chatSenden({ id, model: modellId, system, nachrichten, medien, anhang, erzwinge, letztesMedium, auto: istAuto, bildFrage, vorigeRolle, rolle: vorgabeRolle, letzteDatei, datei: dateiErzwingen, ordner: standardOrdner, gehirn: mitGehirn, agenten: agentenWunsch }, aus = (p) => sende('chat', p)) {
   const ac = new AbortController();
   chats.set(id, ac);
   const melde = (p) => aus({ id, ...p });
@@ -189,6 +266,9 @@ async function chatSenden({ id, model: modellId, system, nachrichten, medien, an
   try {
     const msgs = (Array.isArray(nachrichten) ? nachrichten : []).filter((m) => m && /^(user|assistant)$/.test(m.role)).map((m) => ({ role: m.role, content: String(m.content) }));
     const frageText = msgs.length ? msgs[msgs.length - 1].content : '';
+    // Subagents: per /agents oder in der Nachricht gewuenscht ("starte 2 Subagents und bau …")
+    const anzahl = agentenWunsch || (!anhang && !(erzwinge && erzwinge.art) && !dateiErzwingen && cfg.subagenten?.aus !== true ? subagenten.wunsch(frageText, (cfg.subagenten || {}).anzahl || 2) : 0);
+    if (anzahl) return await subagentenLauf({ anzahl: +anzahl || 0, msgs, system, frageText, fest: istAuto ? '' : modellId, mitGehirn, ac, melde });
     // Auto: Glowline sucht das Modell selbst aus (sortiert und schreibt Prompts mit dem schnellen Modell)
     const rollen = istAuto ? await autoChat.rollen() : null;
     if (rollen) modellId = rollen.schnell.id || modellId;
@@ -255,57 +335,18 @@ async function chatSenden({ id, model: modellId, system, nachrichten, medien, an
         ? [{ type: 'image', source: { type: 'base64', media_type: typ, data: daten } }, { type: 'text', text: letzte.content }]
         : [{ type: 'text', text: letzte.content }, { type: 'image_url', image_url: { url: `data:${typ};base64,${daten}` } }];
     }
-    const anthropic = w && w.format === 'anthropic';
-    const url = `http://127.0.0.1:${cfg.port}/s/chat/${b}` + (anthropic ? '/v1/messages' : '/v1/chat/completions');
-    const body = anthropic
-      ? { model, max_tokens: datei ? 32000 : 8192, stream: true, ...(system ? { system } : {}), messages: msgs }
-      : { model, stream: true, stream_options: { include_usage: true }, ...(ohneDenken ? { reasoning_effort: 'none' } : {}), messages: [...(system ? [{ role: 'system', content: system }] : []), ...msgs] };
-    const r = await fetch(url, {
-      method: 'POST', signal: ac.signal,
-      headers: { 'content-type': 'application/json', authorization: 'Bearer glowline', 'x-api-key': 'glowline', 'anthropic-version': '2023-06-01' },
-      body: JSON.stringify(body),
-    });
-    if (!r.ok) {
-      const t = await r.text();
-      let m = t;
-      try { const j = JSON.parse(t); m = (j.error && (j.error.message || j.error)) || j.message || t; } catch {}
-      throw new Error(String(m).slice(0, 400) || 'HTTP ' + r.status);
-    }
-    const dec = new TextDecoder();
-    let puffer = '', text = '', denken = '', zuletzt = 0;
-    // manche Modelle schreiben ihr Denken als <think>...</think> in den Text
-    const trenne = () => {
-      const m = /^\s*<think>([\s\S]*?)(?:<\/think>\s*([\s\S]*))?$/.exec(text);
-      return m ? { text: m[2] || '', denken: denken + m[1] } : { text, denken };
-    };
-    for await (const stueck of r.body) {
-      puffer += dec.decode(stueck, { stream: true });
-      let i;
-      while ((i = puffer.indexOf('\n')) >= 0) {
-        const z = puffer.slice(0, i).trim();
-        puffer = puffer.slice(i + 1);
-        if (!z.startsWith('data:')) continue;
-        const roh = z.slice(5).trim();
-        if (roh === '[DONE]') continue;
-        let d;
-        try { d = JSON.parse(roh); } catch { continue; }
-        if (anthropic) {
-          if (d.type === 'content_block_delta' && d.delta) { text += d.delta.text || ''; denken += d.delta.thinking || ''; }
-          if (d.type === 'error') throw new Error((d.error && d.error.message) || 'error');
-        } else if (Array.isArray(d.choices) && d.choices[0]) {
-          const dl = d.choices[0].delta || {};
-          text += dl.content || '';
-          denken += dl.reasoning_content || dl.reasoning || '';
-        }
-      }
-      if (Date.now() - zuletzt > 60) {
+    let zuletzt = 0;
+    const t = await streameChat({ b, w, model }, system, msgs, {
+      signal: ac.signal, ohneDenken, maxTokens: datei ? 32000 : 8192,
+      beiTeil: (t) => {
+        if (Date.now() - zuletzt <= 60) return;
         zuletzt = Date.now();
         // Datei: statt des Codes nur zeigen, wie weit sie ist
-        if (datei) { const t = trenne(); melde({ datei: { status: t.text.length ? `${erstellen.deutsch(frageText) ? 'Schreibt' : 'Writing'} · ${Math.max(1, Math.round(t.text.length / 1024))} KB` : erstellen.deutsch(frageText) ? 'Denkt nach…' : 'Thinking…' } }); } else melde(trenne());
-      }
-    }
+        if (datei) melde({ datei: { status: t.text.length ? `${erstellen.deutsch(frageText) ? 'Schreibt' : 'Writing'} · ${Math.max(1, Math.round(t.text.length / 1024))} KB` : erstellen.deutsch(frageText) ? 'Denkt nach…' : 'Thinking…' } });
+        else melde(t);
+      },
+    });
     if (datei) {
-      const t = trenne();
       const l = dateien.lese(t.text, frageText);
       if (!l.dateien.length) { melde({ ...t, fertig: true, datei: null }); return; } // keine Datei geschrieben: normale Antwort zeigen
       const eigene = new Set(cfg.erstellteDateien || []);
@@ -317,7 +358,7 @@ async function chatSenden({ id, model: modellId, system, nachrichten, medien, an
       melde({ text, denken: t.denken, fertig: true, datei: { status: null, ordner: datei.name, geaendert: !!datei.bearbeite, dateien: gespeichert } });
       return;
     }
-    melde({ ...trenne(), fertig: true });
+    melde({ ...t, fertig: true });
   } catch (e) {
     // Auto: sagen, welches Modell nicht wollte – und wo man ein anderes waehlt
     melde({ fertig: true, fehler: ac.signal.aborted ? 'stopped' : e.message + (autoRolle ? ` – the ${autoChat.NAME[autoRolle]} model failed. You can pick another one above the chat.` : '') });
@@ -2900,6 +2941,39 @@ async function testLauf(ordner) {
     win.setContentSize(1100, 700); await warte(1200);
     console.log('SCHMAL', await js(`(() => { const w = document.querySelector('#leiste .werte'); return 'zu breit ' + (w.scrollWidth > w.clientWidth + 1) + ' | modell rechts ' + Math.round(innerWidth - document.querySelector('#modell-chip').getBoundingClientRect().right); })()`));
     await bild('e5-schmal');
+    app.quit();
+    return;
+  }
+  if (process.env.GLOWLINE_TEST_NUR === 'agenten') {
+    // Subagents in Cowork: Erkennung, Einstellungen (Models → Cowork), ein echter Lauf mit einem kleinen lokalen Modell
+    const klein = process.env.GLOWLINE_TEST_MODELL || 'ollama,lfm3:1.7b';
+    for (const t of ['starte 2 Subagents und bau mir ein Snake-Spiel', 'launch three agents to plan my trip', 'Was ist der Unterschied zwischen zwei Agents?', 'Wie funktionieren Subagents?'])
+      console.log('WUNSCH', subagenten.wunsch(t), '|', t);
+    cfg.subagenten = { modell: klein, leiter: klein, anzahl: 2 };
+    await js(`cfg.subagenten = ${JSON.stringify(cfg.subagenten)}; oeffneBib('cowork')`);
+    await warte(3500);
+    await bild('g1-einstellungen');
+    console.log('ZEILEN', await js(`[...document.querySelectorAll('#auto-rollen [data-subagent]')].map((z) => z.querySelector('b').textContent + ' = ' + z.querySelector('select').selectedOptions[0].textContent).join(' | ') + ' | Anzahl ' + [...document.querySelectorAll('.anzahl-knoepfe button')].map((b) => b.textContent + (b.classList.contains('an') ? '*' : '')).join(' ')`));
+    await js(`document.querySelector('.anzahl-knoepfe button[data-anzahl="3"]').click()`);
+    await warte(1500);
+    console.log('ANZAHL 3', cfg.subagenten.anzahl, await js(`[...document.querySelectorAll('.anzahl-knoepfe button.an')].map((b) => b.textContent).join()`));
+    await js(`document.querySelector('.anzahl-knoepfe button[data-anzahl="2"]').click()`);
+    await warte(1000);
+    await js(`schliesseBib(); zeigeWorkspace('auto'); chat.fest = ''; document.querySelector('#chat-text').value = '/agents'; sendeChat()`);
+    await warte(500);
+    console.log('LEER', await js(`!chat.laeuft`));
+    await js(`document.querySelector('#chat-text').value = 'Starte 2 Subagents: einer schreibt ein kurzes Gedicht über Katzen, der andere eine Python-Funktion, die Katzen in einer Liste zählt.'; sendeChat()`);
+    let mitte = false;
+    for (let i = 0; i < 480 && (await js('!!chat.laeuft')); i++) {
+      if (!mitte && (await js(`chat.antwort && chat.antwort.phase === 'arbeit'`))) { mitte = true; await warte(1500); await bild('g2-arbeit'); }
+      await warte(500);
+    }
+    console.log('ERGEBNIS', await js(`(() => { const v = verlauf(); const a = v[v.length - 1]; return (a.fehler ? 'FEHLER ' + a.fehler : 'phase ' + a.phase + ' | agents ' + (a.agenten || []).map((x) => x.nr + ' ' + x.name + ' [' + x.rolle + ', ' + x.status + ', ' + (x.text || '').length + ' Zeichen]').join(' ; ') + ' | Antwort ' + (a.content || '').length + ' Zeichen: ' + (a.content || '').slice(0, 200).split(String.fromCharCode(10)).join(' / ')); })()`));
+    console.log('KARTEN', await js(`document.querySelectorAll('#chat-verlauf .agent').length + ' Karten | Kopf: ' + (document.querySelector('#chat-verlauf .agenten-kopf') || {}).textContent`));
+    await js(`document.querySelector('#chat-verlauf .agent').open = true`);
+    await warte(500);
+    await bild('g3-fertig');
+    await modellLaden(klein, false).catch(() => {});
     app.quit();
     return;
   }

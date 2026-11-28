@@ -773,3 +773,29 @@ body.link-app #bib-express { display: none !important; }
 .einst-gehirn:hover { background: none; }
 .einst-info { font-size: 11.5px; color: var(--sehrleise); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #einst .tools-fuss { padding: 8px 14px 4px; }
+
+/* Cowork: Subagents */
+.n-agenten { display: flex; flex-direction: column; gap: 6px; margin: 2px 0 10px; white-space: normal; width: min(720px, 86vw); }
+.agenten-kopf { font: 11px var(--mono); color: var(--sehrleise); }
+.agenten-kopf.laeuft::before { content: "● "; color: var(--akzent); animation: agent-puls 1.2s ease-in-out infinite; }
+@keyframes agent-puls { 50% { opacity: .3; } }
+.agent { border: 1px solid var(--linie); border-radius: 10px; background: var(--bg2); padding: 7px 12px; }
+.agent summary { display: flex; align-items: baseline; gap: 10px; cursor: pointer; font-size: 12.5px; list-style: none; }
+.agent summary::-webkit-details-marker { display: none; }
+.agent summary b { color: var(--text); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.agent .agent-modell { font: 11px var(--mono); color: var(--sehrleise); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.agent .agent-stand { margin-left: auto; font-size: 11px; color: var(--leise); white-space: nowrap; }
+.agent.laeuft .agent-stand { color: var(--akzent); }
+.agent.fertig .agent-stand::before { content: "✓ "; }
+.agent.fehler .agent-stand { color: var(--rot); }
+.agent-aufgabe { font-size: 12px; color: var(--leise); margin: 8px 0 6px; white-space: pre-wrap; }
+.agent-aufgabe b { color: var(--text); }
+.agent-text { font-size: 12.5px; max-height: 360px; overflow-y: auto; white-space: pre-wrap; }
+.agent-live { font: 11px/1.45 var(--mono); color: var(--sehrleise); margin-top: 6px; white-space: pre-wrap; max-height: 48px; overflow: hidden; }
+.agent[open] .agent-live { display: none; }
+.agenten-anzahl { display: flex; flex-direction: column; gap: 4px; }
+.agenten-anzahl small { font-size: 11px; color: var(--sehrleise); }
+.anzahl-knoepfe { display: flex; gap: 4px; }
+.anzahl-knoepfe button { width: 30px; padding: 4px 0; font-size: 12px; border: 1px solid var(--linie); border-radius: 7px; color: var(--leise); }
+.anzahl-knoepfe button:hover { color: var(--text); border-color: var(--leise); }
+.anzahl-knoepfe button.an { color: var(--bg); background: var(--weiss); border-color: var(--weiss); font-weight: 600; }

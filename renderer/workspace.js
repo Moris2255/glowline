@@ -250,7 +250,59 @@ async function zeichneAutoRollen(neu) {
     z.appendChild(rechts);
     box.appendChild(z);
   }
+  subagentenZeilen(box, auswahl, r.rollen);
   if (st) studioStandardZeilen(box, st);
+}
+
+// Subagents: welches Modell die Agents nehmen, wer aufteilt und zusammenfuegt, wie viele es normalerweise sind
+function subagentenZeilen(box, auswahl, rollen) {
+  const sa = cfg.subagenten || {};
+  const titel = elem('div', 'rollen-titel', 'Subagents');
+  titel.appendChild(elem('small', null, ' – say “launch 2 subagents and build …” or type /agents 2 …'));
+  box.appendChild(titel);
+  const setze = async (patch, text) => {
+    cfg.subagenten = { ...(cfg.subagenten || {}), ...patch };
+    await window.api.setConfig({ subagenten: cfg.subagenten });
+    hinweis(text);
+    zeichneAutoRollen();
+  };
+  const zeile = (name, info, wahl, autoText, schluessel, rechtsText) => {
+    const z = elem('div', 'rolle');
+    z.dataset.subagent = schluessel;
+    const kopf = elem('span', 'rolle-kopf');
+    kopf.append(elem('b', null, name), elem('small', null, info));
+    const s = elem('select');
+    const o = elem('option', null, autoText);
+    o.value = '';
+    s.appendChild(o);
+    for (const id of new Set([...(sa[schluessel] ? [sa[schluessel]] : []), ...wahl])) {
+      const e = elem('option', null, modellAnzeige(id));
+      e.value = id;
+      s.appendChild(e);
+    }
+    s.value = sa[schluessel] || '';
+    s.addEventListener('change', () => setze({ [schluessel]: s.value }, name + ': ' + (s.value ? modellAnzeige(s.value) : 'picked automatically')));
+    const rechts = elem('div', 'rolle-rechts');
+    rechts.appendChild(rechtsText);
+    z.append(kopf, s, rechts);
+    box.appendChild(z);
+  };
+  // Anzahl als kleine Knopfleiste 1–4
+  const leiste = elem('div', 'agenten-anzahl');
+  leiste.appendChild(elem('small', null, 'Agents by default'));
+  const knoepfe = elem('div', 'anzahl-knoepfe');
+  for (const k of [1, 2, 3, 4]) {
+    const b = elem('button', (sa.anzahl || 2) === k ? 'an' : null, String(k));
+    b.dataset.anzahl = k;
+    b.addEventListener('click', () => setze({ anzahl: k }, `Subagents: ${k} by default`));
+    knoepfe.appendChild(b);
+  }
+  leiste.appendChild(knoepfe);
+  zeile('Agents', 'The model every subagent works with', auswahl,
+    'Auto · per part (' + [rollen.coder, rollen.denker].map((x) => (x && x.id ? modellAnzeige(x.id) : '–')).filter((v, i, a) => a.indexOf(v) === i).join(' / ') + ')', 'modell', leiste);
+  const lokal = elem('small', 'rolle-empf-name', 'Local models take turns, cloud models run at the same time');
+  zeile('Lead', 'Splits the task and merges the results', auswahl,
+    'Auto · ' + (rollen.denker && rollen.denker.id ? modellAnzeige(rollen.denker.id) : 'Reasoning model'), 'leiter', lokal);
 }
 
 // Studio-Standardmodelle: was Cowork (und das Studio beim Oeffnen) fuer Bilder, Videos, Upscale und Stimme nimmt
@@ -363,6 +415,7 @@ function nachrichtElem(n) {
     return z;
   }
   if (n.rolle) z.appendChild(elem('div', 'n-rolle', ROLLE_NAME[n.rolle] + (n.modell ? ' · ' + modellAnzeige(n.modell) : '')));
+  if (n.agenten || n.phase) z.appendChild(agentenElem(n));
   if (n.denken && !n.content) z.append(elem('div', 'denken', 'Thinking… ' + n.denken.slice(-160)));
   else if (n.denken) {
     const d = elem('details', 'denken');
@@ -435,6 +488,33 @@ function nachrichtElem(n) {
   }
   return z;
 }
+
+// Subagents: eine Karte pro Agent (Name, Modell, Stand, Ergebnis zum Aufklappen)
+const AGENT_STATUS = { wartet: 'waiting', laeuft: 'working…', fertig: 'done', fehler: 'failed' };
+function agentenElem(n) {
+  const box = elem('div', 'n-agenten');
+  const l = n.agenten || [];
+  const phase = { plan: `Splitting the task${n.leiter ? ' · ' + modellAnzeige(n.leiter) : ''}…`, arbeit: `${l.filter((a) => a.status === 'fertig').length} of ${l.length} agents done`, zusammen: 'Merging the results…', fertig: `${l.length} subagents` }[n.phase];
+  if (phase) box.appendChild(elem('div', 'agenten-kopf' + (n.laeuft ? ' laeuft' : ''), phase));
+  for (const a of l) {
+    const k = elem('details', 'agent ' + a.status);
+    const s = elem('summary');
+    s.append(elem('b', null, `${a.nr} · ${a.name}`), elem('span', 'agent-modell', ROLLE_NAME[a.rolle] + ' · ' + modellAnzeige(a.modell)), elem('span', 'agent-stand', a.fehler || AGENT_STATUS[a.status] || ''));
+    k.appendChild(s);
+    const auf = elem('div', 'agent-aufgabe');
+    auf.append(elem('b', null, 'Task: '), a.aufgabe || '');
+    const t = elem('div', 'agent-text');
+    t.innerHTML = markdown(a.text || (a.status === 'laeuft' ? '…' : ''));
+    k.append(auf, t);
+    // waehrend der Arbeit: das Ende des Textes direkt zeigen
+    if (a.status === 'laeuft' && a.text) k.appendChild(elem('div', 'agent-live', a.text.slice(-220)));
+    k.open = !!agentOffen.get(n.frage + '|' + a.nr);
+    k.addEventListener('toggle', () => agentOffen.set(n.frage + '|' + a.nr, k.open));
+    box.appendChild(k);
+  }
+  return box;
+}
+const agentOffen = new Map();
 
 // Ergebnis eines Studio-Auftrags im Chat: Fortschritt, dann Bild / Video / Ton mit Knoepfen
 function chatMedienElem(n) {
@@ -607,6 +687,7 @@ const BEFEHLE = [
   { n: 'code', arg: 'question', info: 'answer with the coder model' },
   { n: 'fast', arg: 'question', info: 'answer with the fast model' },
   { n: 'thinking', arg: 'on | off', info: 'always use the reasoning model' },
+  { n: 'agents', arg: '[1-4] task', info: 'split a task between subagents that work on it at the same time', alias: ['subagents'] },
   { n: 'image', arg: 'description', info: 'create an image in the Studio' },
   { n: 'video', arg: 'description', info: 'create a video in the Studio' },
   { n: 'voice', arg: 'text', info: 'read a text aloud' },
@@ -665,6 +746,13 @@ function befehl(text) {
     case 'think': case 'code': case 'fast': {
       if (!rest) { hinweis(`Type your question after /${b.n}`); break; }
       senden({ text: rest, rolle: { think: 'denker', code: 'coder', fast: 'schnell' }[b.n], ohneStudio: true });
+      break;
+    }
+    case 'agents': {
+      const z = /^([1-4])\b\s*([\s\S]*)$/.exec(rest);
+      const aufgabe = z ? z[2].trim() : rest;
+      if (!aufgabe) { hinweis('Type the task after /agents, e.g. /agents 2 build a snake game'); break; }
+      senden({ text: aufgabe, agenten: z ? +z[1] : (cfg.subagenten || {}).anzahl || 2, ohneStudio: true });
       break;
     }
     case 'thinking': {
@@ -781,6 +869,7 @@ function sendeChat(vorgabe) {
     nachrichten: v.filter((n) => n !== antwort && !n.fehler && !n.lokal).map(fuerModell),
     medien: mitStudio, anhang, letztesMedium: vorher, erzwinge: vorgabe && vorgabe.erzwinge,
     letzteDatei: letzteDatei(), datei: !!(vorgabe && vorgabe.datei), gehirn: true,
+    agenten: (vorgabe && vorgabe.agenten) || 0,
     auto: istAuto, vorigeRolle: voriges && voriges.rolle, rolle: (vorgabe && vorgabe.rolle) || (chat.immerDenken ? 'denker' : undefined), bildFrage: istAuto ? bildImGespraech(v.slice(0, -2)) : null,
   });
   zeichneChat();
@@ -796,6 +885,9 @@ window.api.onChat((p) => {
   if (p.rolle) a.rolle = p.rolle;
   if (p.bild) a.bild = p.bild;
   if (p.notizen) a.notizen = p.notizen;
+  if (p.agenten) a.agenten = p.agenten;
+  if (p.phase) a.phase = p.phase;
+  if (p.leiter) a.leiter = p.leiter;
   if (p.modell) { a.modell = p.modell; chat.autoModell = p.modell; zeichneLeiste(); }
   if (p.fertig) {
     a.laeuft = false;

@@ -1,7 +1,7 @@
 {
   "name": "glowline",
   "productName": "Glowline",
-  "version": "6.0.31",
+  "version": "6.0.32",
   "description": "Glowline - local AI workspace: terminal, chat and studio for local models",
   "author": "Moris2255",
   "main": "main.js",
@@ -56,6 +56,7 @@
       "artex.js",
       "apps.js",
       "auto.js",
+      "subagenten.js",
       "stimme.py",
       "schnitt.py",
       "preload.js",
