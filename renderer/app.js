@@ -265,7 +265,7 @@ function setzeMenue(neu) {
   if (einstOffen()) zeichneEinstellungen();
 }
 // Was beim Start aufgeht (cfg.startMit) – '' = das zuletzt benutzte Werkzeug
-const START_WAHL = [['', 'Last used'], ['claude', 'Claude Code'], ['codex', 'Codex'], ['opencode', 'OpenCode'], ['antigravity', 'Antigravity'], ['cowork', 'Cowork'], ['studio', 'Studio'], ['artex', 'ARTEX']].filter((x) => x[0] !== 'artex' || ARTEX_FREI);
+const START_WAHL = [['', 'Last used'], ['claude', 'Claude Code'], ['codex', 'Codex'], ['opencode', 'OpenCode'], ['antigravity', 'Antigravity'], ['cowork', 'Cowork'], ['studio', 'Studio']];
 function startAnsicht() {
   const s = cfg.startMit || '';
   if (s === 'cowork') return zeigeWorkspace('auto');
@@ -509,23 +509,15 @@ for (const b of document.querySelectorAll('#tools [data-tool]')) {
     if (!zurueck) starteSitzung({ tool: b.dataset.tool });
   });
 }
-// Cowork, Studio, Apps, ARTEX: oeffnen ueber ⚙ Settings → Open (die Leiste unten hat nur Agent, Modell und Zahnrad)
+// Cowork, Studio, Apps (ARTEX ist eine Empfehlung unter Apps): oeffnen ueber ⚙ Settings → Open (die Leiste unten hat nur Agent, Modell und Zahnrad)
 const oeffneBereich = (f) => { schliesseBib(); schliesseMenues(); f(); };
 for (const b of document.querySelectorAll('.bib-tabs [data-modus]')) b.addEventListener('click', () => oeffneBereich(() => zeigeWorkspace(b.dataset.modus)));
 for (const b of document.querySelectorAll('.bib-tabs [data-studio]')) b.addEventListener('click', () => oeffneBereich(() => zeigeStudio(b.dataset.studio)));
-for (const b of document.querySelectorAll('.bib-tabs [data-artex]')) {
-  if (!ARTEX_FREI) { b.classList.add('gesperrt'); b.querySelector('small').textContent = 'soon – Shift+click'; }
-  b.addEventListener('click', (e) => {
-    if (!ARTEX_FREI && !e.shiftKey) return hinweis('ARTEX comes with the next update – Shift+click to try it now');
-    oeffneBereich(zeigeArtex);
-  });
-}
 for (const b of document.querySelectorAll('.bib-tabs [data-apps]')) b.addEventListener('click', () => oeffneBereich(zeigeApps));
 function markiereBereiche() {
   for (const b of document.querySelectorAll('.bib-tabs [data-modus]')) b.classList.toggle('offen-jetzt', ansicht === 'chat');
   for (const b of document.querySelectorAll('.bib-tabs [data-studio]')) b.classList.toggle('offen-jetzt', ansicht === 'studio');
-  for (const b of document.querySelectorAll('.bib-tabs [data-artex]')) b.classList.toggle('offen-jetzt', ansicht === 'artex');
-  for (const b of document.querySelectorAll('.bib-tabs [data-apps]')) b.classList.toggle('offen-jetzt', ansicht === 'apps');
+  for (const b of document.querySelectorAll('.bib-tabs [data-apps]')) b.classList.toggle('offen-jetzt', ansicht === 'apps' || ansicht === 'artex');
 }
 
 // ---------------- ARTEX (eingebettetes Pentest-Werkzeug) ----------------
@@ -613,13 +605,20 @@ $('#ax-start').addEventListener('click', artexStarten);
 $('#ax-stop').addEventListener('click', artexStoppen);
 $('#ax-neu').addEventListener('click', () => { const v = $('#ax-view'); try { v.reload(); } catch { v.src = v.src; } });
 $('#ax-extern').addEventListener('click', () => window.api.artexExtern());
+$('#ax-zurueck').addEventListener('click', () => zeigeApps());
 
-// ---------------- Apps (eigene lokale Web-Tools per GitHub-Link) ----------------
-// Wie ARTEX, aber vom Nutzer hinzugefuegt: klonen, erraten womit es startet + Port, bestaetigen, starten, einbetten.
+// ---------------- Apps (empfohlene + eigene lokale Web-Tools per GitHub-Link) ----------------
+// Eigene: klonen, erraten womit es startet + Port, bestaetigen, starten, einbetten.
+// Empfohlene Apps oben auf der Apps-Startseite – neue Empfehlung einfach hier eintragen.
+// art 'artex' = eigene ARTEX-Ansicht (Postgres + eigener Installer), sonst wird das Repo wie eine eigene App geklont.
+const APPS_EMPFOHLEN = [
+  { id: 'artex', name: 'ARTEX', text: 'Autonomous LLM pentest tool – runs locally, only for your own targets', quelle: 'https://github.com/BaaRai/ARTEX', art: 'artex' },
+];
 let appsL = [];        // Liste der Apps
 let appAktiv = null;   // aktuell gewaehlte App-ID
 let appLaedt = false;  // startet oder klont gerade
 async function zeigeApps() {
+  appAktiv = null; // immer auf der Startseite (Empfehlungen + eigene Apps) landen
   ansicht = 'apps';
   document.body.dataset.ansicht = ansicht;
   el.classList.add('versteckt');
@@ -640,15 +639,69 @@ async function appsLaden() {
   w.innerHTML = '';
   for (const a of appsL) { const o = elem('option', null, a.name); o.value = a.id; w.appendChild(o); }
   w.classList.toggle('versteckt', appsL.length < 1);
-  if (!appsL.some((a) => a.id === appAktiv)) appAktiv = appsL.length ? appsL[0].id : null;
+  if (!appsL.some((a) => a.id === appAktiv)) appAktiv = null;
   if (appAktiv) w.value = appAktiv;
   await appsAktualisieren();
+}
+// Eine eigene App oeffnen (aus der Startseite oder der Auswahl oben)
+async function appOeffnen(id) {
+  appAktiv = id;
+  $('#apps-wahl').value = id;
+  try { $('#apps-view').src = AX_LEER; } catch {}
+  await appsAktualisieren();
+}
+
+// Startseite: oben die Empfehlungen, darunter die eigenen Apps + "Add app"
+const kurzQuelle = (u) => String(u || '').replace(/^https:\/\/(www\.)?github\.com\//i, '');
+function appsStartseite() {
+  appAktiv = null;
+  $('#apps-wahl').classList.add('versteckt');
+  for (const id of ['apps-start', 'apps-stop', 'apps-neu', 'apps-edit', 'apps-weg', 'apps-extern', 'apps-home']) $('#' + id).classList.add('versteckt');
+  $('#apps-status').textContent = '';
+  appsLeer((box) => {
+    box.classList.add('apps-start');
+    const teil = (titel, info) => {
+      const k = elem('div', 'apps-teil'); k.append(elem('b', null, titel)); if (info) k.append(elem('small', null, info));
+      const r = elem('div', 'apps-raster'); box.append(k, r); return r;
+    };
+    const karte = (r, { name, text, quelle, knopf, los, attr, marke }) => {
+      const k = elem('div', 'app-karte');
+      if (attr) k.dataset[attr[0]] = attr[1];
+      const kopf = elem('div', 'app-karte-kopf'); kopf.append(elem('b', null, name));
+      if (marke) kopf.append(marke);
+      k.append(kopf);
+      if (text) k.append(elem('p', null, text));
+      if (quelle) k.append(elem('small', null, kurzQuelle(quelle)));
+      const b = elem('button', 'ax-knopf', knopf); b.addEventListener('click', los); k.append(b);
+      r.append(k);
+      return k;
+    };
+    const empf = teil('Recommended', 'hand-picked tools that work well with Glowline');
+    for (const e of APPS_EMPFOHLEN) {
+      const eigen = e.art !== 'artex' && appsL.find((a) => a.quelle === e.quelle);
+      const marke = elem('span', 'app-marke');
+      karte(empf, { name: e.name, text: e.text, quelle: e.quelle, attr: ['empf', e.id], marke,
+        knopf: e.art === 'artex' || eigen ? 'Open' : 'Add',
+        los: () => e.art === 'artex' ? zeigeArtex() : eigen ? appOeffnen(eigen.id) : appAddPanel(e.quelle) });
+      if (e.art === 'artex') window.api.artexStatus().then((st) => { marke.textContent = st.laeuft ? 'running' : st.installiert ? 'installed' : 'not installed'; marke.classList.toggle('an', !!st.installiert); }).catch(() => {});
+      else if (eigen) { marke.textContent = 'added'; marke.classList.add('an'); }
+    }
+    const meine = teil('My apps', 'your own projects from a GitHub link – at your own risk');
+    for (const a of appsL) {
+      if (APPS_EMPFOHLEN.some((e) => e.quelle === a.quelle)) continue;
+      karte(meine, { name: a.name, quelle: a.quelle, knopf: 'Open', attr: ['app', a.id], los: () => appOeffnen(a.id) });
+    }
+    const neu = elem('button', 'app-karte app-karte-neu');
+    neu.append(elem('b', null, '+ Add app'), elem('small', null, 'paste a GitHub link'));
+    neu.addEventListener('click', () => appAddPanel());
+    meine.append(neu);
+  });
 }
 
 function appsLeer(bauen) {
   const box = $('#apps-leer');
   box.innerHTML = '';
-  box.classList.remove('versteckt');
+  box.classList.remove('versteckt', 'apps-start');
   $('#apps-view').classList.add('versteckt');
   bauen(box);
 }
@@ -659,10 +712,10 @@ async function appsAktualisieren() {
   $('#apps-weg').classList.toggle('versteckt', !hat);
   $('#apps-edit').classList.toggle('versteckt', !hat);
   $('#apps-extern').classList.toggle('versteckt', !hat);
+  $('#apps-home').classList.toggle('versteckt', !hat);
+  $('#apps-wahl').classList.toggle('versteckt', !hat || appsL.length < 2);
   if (!hat) {
-    $('#apps-start').classList.add('versteckt'); $('#apps-stop').classList.add('versteckt'); $('#apps-neu').classList.add('versteckt');
-    $('#apps-status').textContent = '';
-    if (!document.querySelector('#apps-leer .app-form')) appText(['No apps yet.', 'Add one from a GitHub link with “+ Add app”.']);
+    if (!document.querySelector('#apps-leer .app-form')) appsStartseite();
     return;
   }
   const view = $('#apps-view'), st = await window.api.appsStatus(appAktiv).catch(() => null);
@@ -682,17 +735,19 @@ async function appsAktualisieren() {
 }
 
 // + Add app: erst der Link, dann (nach dem Klonen) die erratenen Befehle zum Bestaetigen
-function appAddPanel() {
+function appAddPanel(vorgabe) {
   appAktiv = null;
-  $('#apps-wahl').classList.toggle('versteckt', !appsL.length);
-  // kein App-Knopf, solange gerade hinzugefuegt wird (es ist keine App aktiv)
+  $('#apps-wahl').classList.add('versteckt');
+  // kein App-Knopf, solange gerade hinzugefuegt wird (es ist keine App aktiv) – nur zurueck zur Startseite
   for (const id of ['apps-start', 'apps-stop', 'apps-neu', 'apps-edit', 'apps-weg', 'apps-extern']) $('#' + id).classList.add('versteckt');
+  $('#apps-home').classList.remove('versteckt');
   $('#apps-status').textContent = '';
   appsLeer((box) => {
     const f = elem('div', 'app-form');
     f.append(elem('div', 'app-form-titel', 'Add an app from GitHub'));
     f.append(elem('p', 'app-form-info', 'Paste a GitHub link. Glowline clones it, works out how it starts and shows it to you before anything runs.'));
     const ein = elem('input'); ein.placeholder = 'https://github.com/user/repo'; ein.className = 'app-ein'; ein.spellcheck = false;
+    if (typeof vorgabe === 'string') ein.value = vorgabe;
     f.append(ein);
     // Eigene Apps = fremder Code aus dem Internet: erst nach ausdruecklichem Haken auf eigene Gefahr
     const risiko = elem('div', 'app-risiko');
@@ -827,8 +882,9 @@ async function appEntfernen() {
   hinweis('App removed');
   await appsLaden();
 }
-$('#apps-wahl').addEventListener('change', async () => { appAktiv = $('#apps-wahl').value; try { $('#apps-view').src = AX_LEER; } catch {} await appsAktualisieren(); });
-$('#apps-add').addEventListener('click', appAddPanel);
+$('#apps-wahl').addEventListener('change', () => appOeffnen($('#apps-wahl').value));
+$('#apps-add').addEventListener('click', () => appAddPanel());
+$('#apps-home').addEventListener('click', () => { appAktiv = null; try { $('#apps-view').src = AX_LEER; } catch {} appsStartseite(); });
 $('#apps-start').addEventListener('click', appStarten);
 $('#apps-stop').addEventListener('click', appStoppen);
 $('#apps-neu').addEventListener('click', () => { const v = $('#apps-view'); try { v.reload(); } catch {} });
@@ -1301,7 +1357,10 @@ function zeichneDownloads() {
     z.querySelector('.m-name').textContent = d.ziel === 'bibliothek' ? `${d.repo} → Ollama (Cowork · ${ROLLE_NAME[d.rolle] || ''})` : `${d.repo} · ${d.quant} → ${zielName(d.ziel)}`;
     z.querySelector('.m-info').textContent = downloadText(d);
     z.querySelector('.m-fortschritt i').style.width = prozent(d) + '%';
-    z.querySelector('.m-knopf').addEventListener('click', () => window.api.downloadCancel(key));
+    z.querySelector('.m-knopf').addEventListener('click', (e) => { e.stopPropagation(); window.api.downloadCancel(key); });
+    // Klick auf die Zeile fuehrt zur Downloads-Seite
+    z.title = 'Show all downloads';
+    z.addEventListener('click', () => zeigeTab('downloads'));
     box.appendChild(z);
   }
 }

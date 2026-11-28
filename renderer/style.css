@@ -827,3 +827,26 @@ body.link-app #bib-express { display: none !important; }
 .ge-box .ge-kopf small { font-size: 12px; color: var(--sehrleise); }
 .ge-box.aus #gedaechtnis-text, .ge-box.aus .ge-fuss { opacity: .45; }
 .ge-box #gedaechtnis-text { max-height: 260px; overflow-y: auto; margin: 0; }
+
+/* Apps-Startseite: Empfehlungen + eigene Apps als Karten */
+.ax-leer.apps-start { justify-content: flex-start; align-items: stretch; text-align: left; overflow-y: auto; gap: 10px; padding: 22px 26px; }
+.apps-teil { display: flex; align-items: baseline; gap: 10px; margin-top: 6px; }
+.apps-teil b { font-size: 13px; color: var(--text); font-weight: 600; text-transform: uppercase; letter-spacing: .06em; }
+.apps-teil small { font-size: 12px; color: var(--sehrleise); }
+.apps-raster { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 10px; margin-bottom: 10px; }
+.app-karte { border: 1px solid var(--linie); border-radius: 10px; padding: 12px 14px; display: flex; flex-direction: column; gap: 6px; background: var(--bg); text-align: left; }
+.app-karte-kopf { display: flex; align-items: center; gap: 8px; }
+.app-karte-kopf b { font-size: 14px; color: var(--text); }
+.app-karte p { margin: 0; color: var(--leise); font-size: 12.5px; line-height: 1.45; }
+.app-karte small { color: var(--sehrleise); font: 11px var(--mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.app-karte .ax-knopf { align-self: flex-start; margin-top: auto; padding: 6px 14px; font-size: 12px; }
+.app-marke { margin-left: auto; font-size: 11px; color: var(--sehrleise); border: 1px solid var(--linie); border-radius: 20px; padding: 1px 8px; }
+.app-marke:empty { display: none; }
+.app-marke.an { color: var(--akzent); border-color: color-mix(in srgb, var(--akzent) 45%, var(--linie)); }
+.app-karte-neu { border-style: dashed; align-items: center; justify-content: center; min-height: 96px; cursor: pointer; color: var(--leise); }
+.app-karte-neu:hover { border-color: var(--leise); }
+.app-karte-neu b { color: var(--text); font-size: 14px; }
+#apps-home.versteckt { display: none; }
+#ax-zurueck, #apps-home { font-size: 12px; padding: 5px 10px; border: 1px solid var(--linie); border-radius: 8px; color: var(--leise); margin-right: 4px; }
+#ax-zurueck:hover, #apps-home:hover { color: var(--text); border-color: var(--leise); }
+#bib-downloads .dl { cursor: pointer; }

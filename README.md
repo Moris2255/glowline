@@ -57,7 +57,7 @@ Glowline starts a small measuring proxy on `127.0.0.1:3460`. The coding tools ta
 
 Tools that are not installed get installed automatically when you pick them: Glowline runs the official installer in the terminal (and downloads Node.js first if needed), then starts the tool by itself.
 
-The bar at the bottom right has just three buttons: the **coding agent** (Claude Code, Codex, OpenCode, …), your **favorite models**, and the **⚙ gear**. The gear opens one big **Settings** window with everything else. A small dot on the gear means an update is ready or downloads are running. The sidebar on the left has **General**, **Agents & tools** and **Glowline Brain**; under **Open**: **Cowork**, **Studio**, **Apps** and **ARTEX**; then the model pages: **My models**, **Download**, **Downloads**, **Cowork**, **Accounts** and **Stats**. **Agents & tools → Folder** shows the working folder; **Change** picks another one. **General → Start** lets you pick what opens when Glowline starts (last used, a tool, Cowork or Studio), how the window starts (full screen, maximized, window or minimized – F11 switches full screen), and what the close button does (quit, minimize, or keep running in the tray – right-click the tray icon → Quit). **Agents & tools → Tool menu** reorders or hides the entries – e.g. keep only Codex and Claude Code (or click **Edit list** at the bottom of the tool menu).
+The bar at the bottom right has just three buttons: the **coding agent** (Claude Code, Codex, OpenCode, …), your **favorite models**, and the **⚙ gear**. The gear opens one big **Settings** window with everything else. A small dot on the gear means an update is ready or downloads are running. The sidebar on the left has **General**, **Agents & tools** and **Glowline Brain**; under **Open**: **Cowork**, **Studio** and **Apps**; then the model pages: **My models**, **Download**, **Downloads**, **Cowork**, **Accounts** and **Stats**. **Agents & tools → Folder** shows the working folder; **Change** picks another one. **General → Start** lets you pick what opens when Glowline starts (last used, a tool, Cowork or Studio), how the window starts (full screen, maximized, window or minimized – F11 switches full screen), and what the close button does (quit, minimize, or keep running in the tray – right-click the tray icon → Quit). **Agents & tools → Tool menu** reorders or hides the entries – e.g. keep only Codex and Claude Code (or click **Edit list** at the bottom of the tool menu).
 
 Models can be loaded/unloaded from the model menu. Press **F11** for fullscreen.
 
@@ -185,7 +185,7 @@ Glowline scales itself to your screen (bigger on large monitors). **Ctrl +** / *
 
 ## ARTEX – autonomous pentest
 
-If you use [ARTEX](https://github.com/BaaRai/ARTEX) (a local, autonomous LLM pentest tool), it opens as its own view inside Glowline. **⚙ Settings → Open → ARTEX**.
+If you use [ARTEX](https://github.com/BaaRai/ARTEX) (a local, autonomous LLM pentest tool), it opens as its own view inside Glowline. It is not built in: open **⚙ Settings → Open → Apps** and click **Open** on the ARTEX card under **Recommended**. **← Apps** takes you back.
 
 - Glowline looks for ARTEX in the usual places (`~/Projekte/ARTEX`, `~/ARTEX`, …). If it isn't there, **Select ARTEX folder…** lets you point at it once; a valid folder has a `pg` and an `app` folder inside.
 - **Start** launches PostgreSQL and ARTEX for you and shows ARTEX's own web interface (`localhost:8787`) right in the window once it's up. **Stop** shuts the ARTEX process down again, and **Browser ↗** opens the same interface in your normal browser.
@@ -194,7 +194,7 @@ If you use [ARTEX](https://github.com/BaaRai/ARTEX) (a local, autonomous LLM pen
 
 ## Apps – your own tools from a GitHub link
 
-Besides ARTEX, you can add your own local web tools. **⚙ Settings → Open → Apps** → **+ Add app**.
+Besides ARTEX, you can add your own local web tools. **⚙ Settings → Open → Apps** shows **Recommended** apps at the top and **My apps** below. Add your own with **+ Add app**.
 
 - **At your own risk:** before anything is downloaded, Glowline shows a warning that custom apps come from the internet, aren't checked and run on your PC. You have to tick *I understand – I add this at my own risk* before the clone button works.
 - **Paste a GitHub link** (e.g. `https://github.com/user/repo`). Glowline clones it into `%APPDATA%\Glowline\apps` and works out how it starts: the install command, the start command and the port. It knows the common cases (Node, Python, Go, Docker, static sites).

@@ -44,6 +44,7 @@
     </section>
     <section id="artex" class="versteckt">
       <div class="chat-kopf">
+        <button id="ax-zurueck" title="Back to Apps">← Apps</button>
         <div class="ax-titel"><b>ARTEX</b><small>autonomous pentest · local · only your own targets</small></div>
         <div class="platz"></div>
         <span id="ax-status" class="ax-status"></span>
@@ -59,7 +60,8 @@
     </section>
     <section id="apps" class="versteckt">
       <div class="chat-kopf">
-        <div class="ax-titel"><b>Apps</b><small>your own local web tools from a GitHub link</small></div>
+        <button id="apps-home" class="versteckt" title="All apps">← Apps</button>
+        <div class="ax-titel"><b>Apps</b><small>recommended tools and your own projects from GitHub</small></div>
         <select id="apps-wahl" class="versteckt"></select>
         <div class="platz"></div>
         <span id="apps-status" class="ax-status"></span>
@@ -205,8 +207,7 @@
         <div class="bib-nav-titel">Open</div>
         <button data-modus="auto" class="bib-oeffne">Cowork <small>chat</small></button>
         <button data-studio="" class="bib-oeffne">Studio <small>images, video, voice</small></button>
-        <button data-apps="" class="bib-oeffne">Apps <small>from GitHub</small></button>
-        <button data-artex="" class="bib-oeffne">ARTEX <small>pentest</small></button>
+        <button data-apps="" class="bib-oeffne">Apps <small>recommended + your own</small></button>
         <div class="bib-nav-titel">Models</div>
         <button data-tab="meine" class="an">My models</button>
         <button data-tab="laden">Download</button>

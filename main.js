@@ -1735,16 +1735,19 @@ async function testLauf(ordner) {
       const ansichtArtex = await js(`document.body.dataset.ansicht`);
       const sichtbar = await js(`!document.querySelector('#artex').classList.contains('versteckt')`);
       const knopf = await js(`!document.querySelector('#ax-start').classList.contains('versteckt') || !document.querySelector('#ax-stop').classList.contains('versteckt')`);
-      // Freigegeben: normaler Klick oeffnet ARTEX, kein Schloss, als Start-Ansicht waehlbar (und startet dann dort)
+      // Alte Einstellung "Start mit ARTEX" funktioniert weiter
       await js(`zeigeWorkspace('auto')`); await warte(300);
-      await js(`document.querySelector('.bib-tabs [data-artex]').click()`); await warte(600);
+      // ARTEX ist nicht mehr fest dabei: nur noch als Empfehlung auf der Apps-Startseite (Karte → Open), "← Apps" fuehrt zurueck
+      await js(`zeigeApps()`); await warte(600);
+      await js(`document.querySelector('#apps-leer [data-empf="artex"] button').click()`); await warte(600);
       const auf = await js(`document.body.dataset.ansicht`);
-      const frei = await js(`!document.querySelector('.bib-tabs [data-artex]').classList.contains('gesperrt') && START_WAHL.some((x) => x[0] === 'artex')`);
+      await js(`document.querySelector('#ax-zurueck').click()`); await warte(400);
+      const frei = await js(`document.body.dataset.ansicht === 'apps' && !document.querySelector('.bib-tabs [data-artex]') && !START_WAHL.some((x) => x[0] === 'artex')`);
       const startMit = cfg.startMit;
       await js(`zeigeWorkspace('auto'); cfg.startMit = 'artex'; startAnsicht()`); await warte(600);
       const alsStart = await js(`document.body.dataset.ansicht`);
       await js(`cfg.startMit = ${JSON.stringify(startMit || '')}; 1`);
-      console.log('ARTEX FREI', auf === 'artex' && frei && alsStart === 'artex' ? 'ok' : 'FEHLT ' + JSON.stringify({ auf, frei, alsStart }));
+      console.log('ARTEX EMPFOHLEN', auf === 'artex' && frei && alsStart === 'artex' ? 'ok' : 'FEHLT ' + JSON.stringify({ auf, frei, alsStart }));
       // Mit echtem ARTEX (GLOWLINE_TEST_ARTEX_ECHT=1): Start ueber den Knopf, Konsole laedt im Tab, Stop beendet es
       if (process.env.GLOWLINE_TEST_ARTEX_ECHT) {
         cfg.artexOrdner = '';
@@ -1762,6 +1765,21 @@ async function testLauf(ordner) {
       console.log('ARTEX', typeof stSchlecht.laeuft === 'boolean' && stGut.installiert && stGut.ordner === gut && typeof stGut.laeuft === 'boolean'
         && !setzFalsch.ok && setzGut.ok && g && g.exe.endsWith('artex.exe') && ansichtArtex === 'artex' && sichtbar && knopf
         ? 'ok' : 'FEHLT ' + JSON.stringify({ sl: typeof stSchlecht.laeuft, g: stGut.installiert, o: stGut.ordner === gut, l: typeof stGut.laeuft, sf: setzFalsch.ok, sg: setzGut.ok, exe: !!g, a: ansichtArtex, sichtbar, knopf }));
+    }
+    if (was.includes('dlknopf')) {
+      // Download laeuft: Punkt am Zahnrad, Downloads-Knopf in der Settings-Seitenleiste fuehrt zur Downloads-Seite
+      await js(`downloads.set('test', { repo: 'test/modell', quant: 'Q4_K_M', ziel: 'ollama', geladen: 50, gesamt: 100 }); dlAktualisieren(); 1`); await warte(300);
+      const punkt = await js(`document.querySelector('#einst-chip').classList.contains('punkt-an')`);
+      await js(`oeffneBib('meine')`); await warte(800);
+      await bild('dl-meine');
+      await js(`document.querySelector('#dl-chip').click()`); await warte(800);
+      const tab = await js(`bibTab + ' ' + !document.querySelector('#bib-dl').classList.contains('versteckt') + ' ' + document.querySelector('#bib-dl').innerText.length`);
+      await bild('dl-seite');
+      await js(`oeffneBib('laden')`); await warte(1500); await bild('dl-laden');
+      await js(`document.querySelector('#bib-downloads .dl .m-name').click()`); await warte(400);
+      const zeile = await js(`bibTab`);
+      await js(`downloads.delete('test'); dlAktualisieren(); schliesseBib(); 1`);
+      console.log('DL KNOPF', punkt && /^downloads true/.test(tab) && zeile === 'downloads' ? 'ok' : 'FEHLT ' + JSON.stringify({ punkt, tab, zeile }));
     }
     if (was.includes('apps')) {
       // Erraten womit ein Projekt startet (Node/Python/Go/statisch) + GitHub-Link pruefen
@@ -1804,6 +1822,11 @@ async function testLauf(ordner) {
       await js(`zeigeApps()`); await warte(500);
       const ansichtApps = await js(`document.body.dataset.ansicht`);
       const inListe = await js(`[...document.querySelectorAll('#apps-wahl option')].some((o) => o.textContent === 'Testapp2')`);
+      // Startseite: Empfehlung ARTEX + eigene App als Karte + "Add app"; Karte → Open waehlt die App
+      const startseite = await js(`!!document.querySelector('#apps-leer.apps-start [data-empf="artex"]') && !!document.querySelector('#apps-leer [data-app="${eintrag.id}"]') && !!document.querySelector('#apps-leer .app-karte-neu')`);
+      await bild('apps-start');
+      await js(`document.querySelector('#apps-leer [data-app="${eintrag.id}"] button').click()`); await warte(300);
+      const geoeffnet = await js(`appAktiv === '${eintrag.id}' && !document.querySelector('#apps-home').classList.contains('versteckt')`);
       await js(`document.querySelector('#apps-edit').click()`); await warte(300);
       const editForm = await js(`!!document.querySelector('#apps-leer .app-form-titel') && document.querySelector('#apps-leer .app-form-titel').textContent.indexOf('Edit') === 0 && [...document.querySelectorAll('#apps-leer .app-feld input')].some((x) => x.value === '${port2}')`);
       await js(`document.querySelector('#apps-add').click()`); await warte(300);
@@ -1821,8 +1844,8 @@ async function testLauf(ordner) {
       const weg = await apps.entfernen(eintrag.id);
       console.log('APPS', node.start === 'npm run dev' && node.port === 5173 && node.install === 'npm install' && py.start === 'python app.py' && py.install === 'pip install -r requirements.txt'
         && go.start === 'go run .' && stat.start.includes('serve') && gh && gh.repo === 'ARTEX' && !ghBad && bose && editOk && editForm && pmOk && schnellOk && wegTerminal && wegCowork && risiko && idsOk
-        && startR.ok && stLauf.laeuft && stLauf.unser && !stAus.laeuft && ansichtApps === 'apps' && inListe && formular && weg.ok && !fs.existsSync(appDir)
-        ? 'ok' : 'FEHLT ' + JSON.stringify({ node, py: py.start, go: go.start, stat: stat.start, gh: !!gh, ghBad: !!ghBad, bose, editOk, editForm, pmOk, pnpm, yarn: yarn.start, next, schnellOk, kaputtR, kaputtMs, wegTerminal, wegCowork, risiko, idsOk, startR, stLauf, stAus: stAus.laeuft, ansichtApps, inListe, formular, weg: weg.ok, ordnerWeg: !fs.existsSync(appDir) }));
+        && startR.ok && stLauf.laeuft && stLauf.unser && !stAus.laeuft && ansichtApps === 'apps' && inListe && startseite && geoeffnet && formular && weg.ok && !fs.existsSync(appDir)
+        ? 'ok' : 'FEHLT ' + JSON.stringify({ node, py: py.start, go: go.start, stat: stat.start, gh: !!gh, ghBad: !!ghBad, bose, editOk, editForm, pmOk, pnpm, yarn: yarn.start, next, schnellOk, kaputtR, kaputtMs, wegTerminal, wegCowork, risiko, idsOk, startR, stLauf, stAus: stAus.laeuft, ansichtApps, inListe, startseite, geoeffnet, formular, weg: weg.ok, ordnerWeg: !fs.existsSync(appDir) }));
     }
     if (was.includes('loeschen')) {
       // "Sure?" bleibt stehen, waehrend nebenbei ein Modell laedt (Video-Bereich, Karte nicht sichtbar)
