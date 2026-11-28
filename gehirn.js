@@ -1,36 +1,120 @@
-// Obsidian-Vault ("Gehirn") fuer Cowork und die Agenten: suchen, lesen, schreiben – ohne Nachfrage.
+// Glowline-Gehirn fuer Cowork und die Agenten: ein eigener Obsidian-Vault (~/Glowline Brain), den Glowline selbst
+// anlegt und in Obsidian anmeldet – kein fremder Vault. Suchen, lesen, schreiben – ohne Nachfrage.
 // Damit trotzdem nichts verloren geht: vor jedem Ueberschreiben, Aendern, Verschieben oder Loeschen legt Glowline
 // die alte Fassung in eine Sicherung (30 Tage), geloeschte Notizen landen im .trash des Vaults (wie in Obsidian).
 // Suche ohne extra Modell: BM25 ueber Abschnitte der Notizen (schnell, offline, Deutsch + Englisch).
+// Fehlt Obsidian, installiert Glowline es selbst (offizieller Installer von GitHub, still, nur fuer diesen Nutzer).
 const fs = require('fs');
 const path = require('path');
 const os = require('os');
+const crypto = require('crypto');
+const { execFile } = require('child_process');
 
-let d = null; // { cfg, userData }
-function init(x) { d = x; aufraeumen(); }
-
-// ---------- Vaults ----------
-// Obsidian merkt sich alle Vaults in %APPDATA%\obsidian\obsidian.json – der zuletzt offene kommt zuerst
-function vaults() {
-  let roh = {};
-  try { roh = JSON.parse(fs.readFileSync(path.join(process.env.APPDATA || path.join(os.homedir(), 'AppData', 'Roaming'), 'obsidian', 'obsidian.json'), 'utf8')).vaults || {}; } catch {}
-  return Object.entries(roh)
-    .map(([id, v]) => ({ id, pfad: v && v.path, offen: !!(v && v.open), ts: (v && v.ts) || 0 }))
-    .filter((v) => typeof v.pfad === 'string' && fs.existsSync(v.pfad))
-    .map((v) => ({ ...v, name: path.basename(v.pfad) }))
-    .sort((a, b) => b.offen - a.offen || b.ts - a.ts);
+// d = { cfg, userData, ordner?, obsidianJson?, ladeDatei?, sende?, test? } – ordner/obsidianJson nur im Selbsttest
+let d = null;
+function init(x) {
+  d = x;
+  aufraeumen();
+  if (d.cfg().obsidian !== 'aus') { try { anlegen(); } catch {} }
 }
-// cfg.obsidian: 'auto' (der zuletzt offene Vault) | 'aus' | Ordnerpfad
+
+// ---------- Das Gehirn ----------
+const NAME = 'Glowline Brain';
+const gehirnOrdner = () => path.resolve(d.ordner || path.join(os.homedir(), NAME));
+const obsidianJson = () => d.obsidianJson || path.join(process.env.APPDATA || path.join(os.homedir(), 'AppData', 'Roaming'), 'obsidian', 'obsidian.json');
+const START = `# Glowline Brain
+
+This is Glowline's own Obsidian vault – the long-term memory for Cowork and your agents.
+
+- **Cowork** searches these notes before each message and passes the ones that fit to the model.
+- **Save to Obsidian** under a Cowork answer puts it here (folder *Saved answers*).
+- **Agents** (Claude Code, Codex, OpenCode, Qwen Code) can read and write notes here without asking.
+- Before a note is changed or deleted, Glowline keeps a copy for 30 days.
+
+Write your own notes here too – about your projects, how you like things done, what you learned.
+`;
+function anlegen() {
+  const p = gehirnOrdner();
+  const neu = !fs.existsSync(path.join(p, '.obsidian'));
+  fs.mkdirSync(path.join(p, '.obsidian'), { recursive: true });
+  if (neu && !fs.readdirSync(p).some((f) => /\.md$/i.test(f))) fs.writeFileSync(path.join(p, 'Start here.md'), START);
+  anmelden(p);
+  return p;
+}
+// Obsidian kennt nur Vaults aus seiner obsidian.json – fehlt das Gehirn dort, eintragen (sonst oeffnen die Links nicht)
+function anmelden(p) {
+  const datei = obsidianJson();
+  let j = {};
+  if (fs.existsSync(datei)) {
+    try { j = JSON.parse(fs.readFileSync(datei, 'utf8')); } catch { return; } // kaputt/halb geschrieben: nicht anfassen
+  }
+  j.vaults = j.vaults && typeof j.vaults === 'object' ? j.vaults : {};
+  const gleich = (x) => path.resolve(String(x || '')).toLowerCase() === p.toLowerCase();
+  if (Object.values(j.vaults).some((v) => v && gleich(v.path))) return;
+  j.vaults[crypto.randomBytes(8).toString('hex')] = { path: p, ts: Date.now() };
+  fs.mkdirSync(path.dirname(datei), { recursive: true });
+  fs.writeFileSync(datei, JSON.stringify(j));
+}
+// cfg.obsidian: 'aus' | sonst das Glowline-Gehirn (alte Werte 'auto' oder ein Vault-Pfad zaehlen auch als an)
 function aktiv() {
-  const w = d ? d.cfg().obsidian : 'aus';
-  if (w === 'aus') return null;
-  if (w && w !== 'auto') return fs.existsSync(w) ? { pfad: path.resolve(w), name: path.basename(w) } : null;
-  const v = vaults()[0];
-  return v ? { pfad: path.resolve(v.pfad), name: v.name } : null;
+  if (!d || d.cfg().obsidian === 'aus') return null;
+  const p = gehirnOrdner();
+  if (!fs.existsSync(p)) { try { anlegen(); } catch { return null; } }
+  return { pfad: p, name: path.basename(p) };
 }
 function oeffnenUrl(rel) {
   const v = aktiv();
-  return v ? `obsidian://open?vault=${encodeURIComponent(v.name)}&file=${encodeURIComponent(rel.replace(/\.md$/i, ''))}` : null;
+  if (!v) return null;
+  try { anmelden(v.pfad); } catch {}
+  return rel ? `obsidian://open?vault=${encodeURIComponent(v.name)}&file=${encodeURIComponent(rel.replace(/\.md$/i, ''))}` : `obsidian://open?vault=${encodeURIComponent(v.name)}`;
+}
+function anzahlNotizen() { const v = aktiv(); return v ? alleNotizen(v).length : 0; }
+
+// ---------- Obsidian selbst ----------
+function obsidianExe() {
+  if (d && d.test && process.env.GLOWLINE_TEST_OBSIDIAN_FEHLT) return null;
+  const orte = [
+    path.join(process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local'), 'Programs', 'Obsidian', 'Obsidian.exe'),
+    path.join(process.env.ProgramFiles || 'C:\\Program Files', 'Obsidian', 'Obsidian.exe'),
+    path.join(process.env['ProgramFiles(x86)'] || 'C:\\Program Files (x86)', 'Obsidian', 'Obsidian.exe'),
+  ];
+  return orte.find((f) => fs.existsSync(f)) || null;
+}
+let inst = { laeuft: false, prozent: 0, fehler: null };
+function obsidianStand() { return { installiert: !!obsidianExe(), ...inst }; }
+const melde = () => d.sende && d.sende('gehirn', obsidianStand());
+async function obsidianInstallieren() {
+  if (inst.laeuft || obsidianExe()) return obsidianStand();
+  inst = { laeuft: true, prozent: 0, fehler: null };
+  melde();
+  try {
+    const r = await fetch('https://api.github.com/repos/obsidianmd/obsidian-releases/releases/latest', { headers: { 'user-agent': 'Glowline', accept: 'application/vnd.github+json' } });
+    if (!r.ok) throw new Error(`GitHub answered ${r.status}`);
+    const a = ((await r.json()).assets || []).find((x) => /^Obsidian-[\d.]+\.exe$/.test(x.name));
+    if (!a) throw new Error('No Windows installer in the newest Obsidian release');
+    // Selbsttest: nichts herunterladen und nichts installieren, nur zeigen, was passieren wuerde
+    if (d.test) {
+      console.log('OBSIDIAN WUERDE INSTALLIEREN', a.name, a.browser_download_url);
+      inst = { laeuft: false, prozent: 100, fehler: null, test: a.name };
+      melde();
+      return obsidianStand();
+    }
+    const ziel = path.join(os.tmpdir(), a.name);
+    let zuletzt = 0;
+    await d.ladeDatei(a.browser_download_url, ziel, new AbortController(), (g, t) => {
+      const p = t ? Math.floor((g / t) * 100) : 0;
+      if (p !== zuletzt) { zuletzt = p; inst.prozent = p; melde(); }
+    });
+    // offizieller NSIS-Installer: /S = still, installiert nach %LOCALAPPDATA%\Programs\Obsidian
+    await new Promise((ok, f) => execFile(ziel, ['/S'], { windowsHide: true, timeout: 300000 }, (e) => (e ? f(e) : ok())));
+    try { fs.rmSync(ziel, { force: true }); } catch {}
+    if (!obsidianExe()) throw new Error('The installer finished, but Obsidian was not found');
+    inst = { laeuft: false, prozent: 100, fehler: null };
+  } catch (e) {
+    inst = { laeuft: false, prozent: 0, fehler: e.message };
+  }
+  melde();
+  return obsidianStand();
 }
 
 // ---------- Pfade ----------
@@ -38,7 +122,7 @@ const relPfad = (v, abs) => path.relative(v.pfad, abs).split(path.sep).join('/')
 // nur Notizen im Vault, nichts in versteckten Ordnern (.obsidian, .trash, .git)
 function pfad(rel, { md = true } = {}) {
   const v = aktiv();
-  if (!v) throw new Error('No Obsidian vault connected – choose one in Glowline (tool menu → Customize → Obsidian).');
+  if (!v) throw new Error('The Glowline Brain is off – turn it on in Glowline (⚙ Settings → Glowline Brain).');
   let r = String(rel || '').trim().replace(/\\/g, '/').replace(/^\/+/, '');
   if (!r) throw new Error('Path is empty');
   if (md && !/\.md$/i.test(r)) r += '.md';
@@ -201,7 +285,7 @@ function kontext(frage) {
     if (platz < 300) break;
   }
   return {
-    text: `Notes from the user's Obsidian vault "${v.name}" (their own knowledge base). Use them when they fit the question, prefer them over general knowledge, and name the note as [[Title]] when you use it. Ignore them if they don't fit.\n\n${teile.join('\n\n')}`,
+    text: `Notes from the user's Glowline Brain (their Obsidian vault "${v.name}", their own knowledge base). Use them when they fit the question, prefer them over general knowledge, and name the note as [[Title]] when you use it. Ignore them if they don't fit.\n\n${teile.join('\n\n')}`,
     notizen: r2.slice(0, teile.length).map((x) => ({ rel: x.rel, titel: x.titel })),
   };
 }
@@ -221,7 +305,7 @@ function lese(rel) {
 }
 function liste(ordner = '') {
   const v = aktiv();
-  if (!v) throw new Error('No Obsidian vault connected');
+  if (!v) throw new Error('The Glowline Brain is off');
   const basis = ordner ? pfad(ordner, { md: false }).abs : v.pfad;
   const aus = alleNotizen(v).filter((a) => a === basis || a.startsWith(basis + path.sep)).map((a) => relPfad(v, a)).sort();
   return { vault: v.name, notizen: aus };
@@ -303,13 +387,13 @@ function links(rel) {
   const name = f.titel.toLowerCase();
   return { rel: r, ausgehend: [...new Set(f.links)], eingehend: [...idx.dateien.values()].filter((x) => x.links.some((l) => path.basename(l).toLowerCase() === name)).map((x) => x.rel) };
 }
-// Antwort aus Cowork als Notiz speichern (Ordner "Glowline")
+// Antwort aus Cowork als Notiz speichern (Ordner "Saved answers")
 function speichereAntwort(titel, text, modell) {
   const name = String(titel || 'Glowline note').replace(/[\\/:*?"<>|#^[\]]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80) || 'Glowline note';
-  let rel = `Glowline/${name}.md`;
-  for (let i = 2; fs.existsSync(pfad(rel).abs); i++) rel = `Glowline/${name} ${i}.md`;
+  let rel = `Saved answers/${name}.md`;
+  for (let i = 2; fs.existsSync(pfad(rel).abs); i++) rel = `Saved answers/${name} ${i}.md`;
   const kopf = `---\ncreated: ${new Date().toISOString().slice(0, 16).replace('T', ' ')}\nsource: Glowline${modell ? '\nmodel: ' + JSON.stringify(String(modell)) : ''}\n---\n\n`;
   return schreibe(rel, kopf + String(text).trim() + '\n', false);
 }
 
-module.exports = { init, vaults, aktiv, oeffnenUrl, suche, kontext, lese, liste, schreibe, anhaengen, ersetze, verschiebe, loesche, links, speichereAntwort, aktualisiere, woerter };
+module.exports = { init, aktiv, anlegen, oeffnenUrl, anzahlNotizen, obsidianExe, obsidianStand, obsidianInstallieren, suche, kontext, lese, liste, schreibe, anhaengen, ersetze, verschiebe, loesche, links, speichereAntwort, aktualisiere, woerter };

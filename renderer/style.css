@@ -85,7 +85,7 @@ body.vollbild .term { top: 10px; }
 .werte .eng-weg { display: none !important; }
 /* sehr eng: Knopf-Texte werden gekuerzt (Ordner, Update, Downloads zuerst, Werkzeug und Modell nur wenig) */
 .werte.eng > .chip { flex: 0 1 auto; min-width: 44px; }
-.werte.eng > #ordner-chip, .werte.eng > #gedaechtnis-chip, .werte.eng > #update-chip, .werte.eng > #dl-chip { flex-shrink: 4; }
+.werte.eng > #gedaechtnis-chip, .werte.eng > #update-chip, .werte.eng > #dl-chip { flex-shrink: 4; }
 .pfeil { color: var(--sehrleise); }
 .punkt { width: 7px; height: 7px; border-radius: 50%; background: var(--sehrleise); flex: none; }
 .punkt.an { background: var(--akzent); }
@@ -114,10 +114,7 @@ body.vollbild .term { top: 10px; }
 .tools-fuss button { color: var(--leise); font-size: 11px; padding: 2px 8px; border: 1px solid var(--linie); border-radius: 6px; }
 .tools-fuss button:hover { color: var(--text); background: var(--bg3); }
 .tools-fuss button.an { color: var(--weiss); }
-#tools-anpassen { display: none; }
 .anp-start select { margin-left: auto; width: 170px; background: var(--bg); color: var(--text); border: 1px solid var(--linie); border-radius: 7px; padding: 4px 6px; font: 12px var(--sans); outline: none; }
-#tools.bearbeiten > :not(#tools-anpassen) { display: none !important; }
-#tools.bearbeiten #tools-anpassen { display: block; }
 .anp-zeile { display: flex; align-items: center; gap: 8px; padding: 5px 14px; font-size: 13px; cursor: pointer; }
 .anp-zeile:hover { background: var(--bg3); }
 .anp-zeile span { flex: 1; }
@@ -125,7 +122,6 @@ body.vollbild .term { top: 10px; }
 .anp-zeile button { width: 24px; height: 22px; border: 1px solid var(--linie); border-radius: 6px; color: var(--leise); }
 .anp-zeile button:hover:not(:disabled) { color: var(--text); background: var(--bg2); }
 .anp-zeile button:disabled { opacity: .3; cursor: default; }
-#ordner-name { font: 12px var(--mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; direction: rtl; text-align: left; }
 #modelle { right: 16px; width: 470px; padding: 0; }
 .m-kopf { display: flex; gap: 6px; padding: 10px; border-bottom: 1px solid var(--linie); }
 .m-kopf input { flex: 1; font: 12px var(--mono); color: var(--text); background: var(--bg); border: 1px solid var(--linie); border-radius: 8px; padding: 8px 10px; outline: none; }
@@ -553,9 +549,6 @@ body[data-ansicht="studio"] #f-vram { display: flex; }
 .s-profi-felder input { width: 100%; box-sizing: border-box; }
 
 /* Ordner-Knopf in der Leiste: nur im Terminal */
-#ordner-chip { max-width: 220px; }
-#ordner-chip #ordner-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#ordner-chip .ordner-symbol { color: var(--sehrleise); margin-right: 2px; }
 #gedaechtnis-chip .ge-symbol { color: #fbbf24; margin-right: 2px; }
 body:not([data-ansicht="terminal"]) #gedaechtnis-chip { display: none; }
 #gedaechtnis { right: 16px; width: 460px; padding: 12px 14px; gap: 10px; }
@@ -573,7 +566,6 @@ body:not([data-ansicht="terminal"]) #gedaechtnis-chip { display: none; }
 .ge-groesse button { flex: 1; padding: 5px 0; font: 12px var(--mono); border: 1px solid var(--linie); border-radius: 7px; color: var(--leise); }
 .ge-groesse button:hover { color: var(--text); border-color: var(--leise); }
 .ge-groesse button.an { color: #fbbf24; border-color: #fbbf24; background: rgba(251, 191, 36, .08); }
-body[data-ansicht="chat"] #ordner-chip, body[data-ansicht="studio"] #ordner-chip { display: none; }
 
 /* Modellfenster: Cowork-Rollen */
 .cowork-seite { padding: 18px 24px 24px; }
@@ -759,3 +751,25 @@ body.link-app #bib-express { display: none !important; }
 .h-box small { color: var(--leise); font-size: 12px; line-height: 1.45; }
 .h-box .s-aktionen { justify-content: center; }
 .f-figurbild img { max-height: 120px; width: auto; max-width: 100%; object-fit: contain; border-radius: 8px; }
+
+/* ---------- Einstellungen: Zahnrad direkt vor Werkzeug und Modell ---------- */
+#einst-chip { padding: 7px 9px; color: var(--leise); }
+#einst-chip:hover, #einst-chip.offen { color: var(--weiss); }
+#einst-chip svg { display: block; }
+/* die drei sitzen als Gruppe zusammen (sonst 26px Abstand wie zwischen den Werten) */
+.werte > #einst-chip + #tool-chip, .werte > #tool-chip + #modell-chip { margin-left: -18px; }
+#einst { right: 16px; width: 440px; max-height: calc(100vh - 124px); padding: 0; }
+.einst-kopf { display: flex; align-items: center; justify-content: space-between; padding: 12px 14px 10px; border-bottom: 1px solid var(--linie); }
+.einst-kopf b { font-size: 14px; color: var(--weiss); }
+.einst-kopf button { width: 26px; height: 24px; border-radius: 6px; color: var(--leise); }
+.einst-kopf button:hover { color: var(--text); background: var(--bg3); }
+#einst-inhalt { overflow-y: auto; padding: 2px 0 6px; scrollbar-width: thin; scrollbar-color: var(--bg3) transparent; }
+#einst-inhalt .m-gruppe { margin-top: 8px; }
+#einst-inhalt .anp-start select { width: 190px; }
+.einst-wert { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.einst-wert .einst-name { flex: none; }
+.einst-wert code { flex: 1; min-width: 0; font: 11.5px var(--mono); color: var(--leise); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: right; }
+.einst-gehirn { padding-top: 0; cursor: default; }
+.einst-gehirn:hover { background: none; }
+.einst-info { font-size: 11.5px; color: var(--sehrleise); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#einst .tools-fuss { padding: 8px 14px 4px; }

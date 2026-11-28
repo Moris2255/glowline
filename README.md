@@ -24,7 +24,7 @@ Glowline saves each model with a fixed context size (e.g. `qwen3.5:9b-64k`) and 
 
 ## Updates
 
-Glowline updates itself from the [releases on GitHub](https://github.com/Moris2255/glowline/releases): it checks every few hours, downloads a new version in the background, checks it (SHA-256) and installs it when you quit – a pop-up tells you about it, and **Restart now** installs right away. Change it under **Start & list → Updates**: *Automatic*, *Just tell me* or *Off*. Works from 5.0 on (older versions: install 5.0 once by hand). Glowline Link updates itself the same way.
+Glowline updates itself from the [releases on GitHub](https://github.com/Moris2255/glowline/releases): it checks every few hours, downloads a new version in the background, checks it (SHA-256) and installs it when you quit – a pop-up tells you about it, and **Restart now** installs right away. Change it under **⚙ Settings → Updates** (bottom right): *Automatic*, *Just tell me* or *Off*. Works from 5.0 on (older versions: install 5.0 once by hand). Glowline Link updates itself the same way.
 
 ## Stats
 
@@ -57,7 +57,7 @@ Glowline starts a small measuring proxy on `127.0.0.1:3460`. The coding tools ta
 
 Tools that are not installed get installed automatically when you pick them: Glowline runs the official installer in the terminal (and downloads Node.js first if needed), then starts the tool by itself.
 
-The **folder button** in the bar shows the working folder – click it to pick another one. **Start & list** (bottom of the tool menu) lets you pick what opens when Glowline starts (last used, a tool, Cowork or Studio), how the window starts (full screen, maximized, window or minimized – F11 switches full screen), what the close button does (quit, minimize, or keep running in the tray – right-click the tray icon → Quit), and reorder or hide the entries – e.g. keep only Codex and Claude Code.
+**⚙ Settings** – the gear bottom right, right in front of the tool and model buttons – has everything in one place. **Agents → Folder** shows the working folder; **Change** picks another one. **Start** lets you pick what opens when Glowline starts (last used, a tool, Cowork or Studio), how the window starts (full screen, maximized, window or minimized – F11 switches full screen), and what the close button does (quit, minimize, or keep running in the tray – right-click the tray icon → Quit). **Tool menu** at the bottom of Settings reorders or hides the entries – e.g. keep only Codex and Claude Code (or click **Edit list** at the bottom of the tool menu).
 
 Models can be loaded/unloaded from the model menu. Press **F11** for fullscreen.
 
@@ -67,33 +67,32 @@ Open **Cowork** from the tool menu at the bottom right – no extra windows.
 
 - **One chat for everything** – Cowork picks the right model for each message: a fast one for quick questions, your coder for code and error messages, a thinking model for maths, plans and tricky decisions, a vision model for questions about an attached image – and the Studio for images, videos, voice and upscales. Follow-up questions stay with the same model. Your chats are kept on this PC across restarts.
 - **Your models, your choice** – **Models → Cowork** shows which model does what; set any role to another model (local or cloud) or leave it on Auto. Name a model in your message (*“ask gemma: …”*) to use it just once, or pick one bottom right to use it for every message until you click **Back to Auto**. **Use recommended** picks (and downloads, if needed) the model that fits your PC for each role. Under **Studio** on the same page you set the default model for images, video, upscale and voice – Cowork uses it, and the Studio picks it first. Cloud video models (Higgsfield) are only used when you choose them there, since they cost money.
-- **Voice input** – click the microphone next to **Send** (or press **Ctrl+Shift+Space**) and talk; click again to stop and your words appear in the box. The speech recognition is **Parakeet** (670 MB – NVIDIA's Parakeet TDT v3 via whisper.cpp): very fast and accurate, finds the language by itself, 25 European languages incl. German and English. **Install everything** in the setup downloads it right away; otherwise the microphone offers it the first time. It runs on your PC's processor, also in Glowline Link on a laptop – nothing you say leaves your computer. Tool menu → Start & list → Voice input shows it or removes it again.
+- **Voice input** – click the microphone next to **Send** (or press **Ctrl+Shift+Space**) and talk; click again to stop and your words appear in the box. The speech recognition is **Parakeet** (670 MB – NVIDIA's Parakeet TDT v3 via whisper.cpp): very fast and accurate, finds the language by itself, 25 European languages incl. German and English. **Install everything** in the setup downloads it right away; otherwise the microphone offers it the first time. It runs on your PC's processor, also in Glowline Link on a laptop – nothing you say leaves your computer. **⚙ Settings → Voice** shows it or removes it again.
 - **Commands** – type `/` for a list: `/clear`, `/stop`, `/retry`, `/copy`, `/export`, `/think …`, `/code …`, `/fast …`, `/thinking on|off`, `/image …`, `/video …`, `/voice …`, `/upscale`, `/file …`, `/goal …` (keeps every answer focused on a goal), `/model …`, `/auto`, `/models` and `/help`.
 - **Create right in the chat** – just ask: *“create an image of a tree”*, *“make a TikTok video of a dancing cat”*, *“read this aloud: …”*. Glowline writes a better prompt and the Studio makes it on your GPU – the result appears in the chat. Follow-ups work too (*“make the sky purple”*), images get **Upscale 4×** and **Animate** buttons, videos an **Upscale** button, and you can attach your own image with 📎 or drag & drop. Needs the Studio set up.
 - **Files on your PC** – *“make an HTML file on my desktop with a little jump game”*: the Code model writes it and Glowline saves it (Desktop, Documents, Downloads … or a folder path you name, only inside your user folder). The file appears in the chat with **Open** and **Show in folder**; follow-ups like *“make the background blue”* change the same file. Existing files are never overwritten, and nothing gets run. Or use `/file …`.
 
-## Obsidian – your second brain
+## Glowline Brain – your second brain (Obsidian)
 
-Have an [Obsidian](https://obsidian.md) vault? Glowline finds it by itself (it reads Obsidian's own vault list) – nothing to set up.
+Glowline makes its **own** [Obsidian](https://obsidian.md) vault, the **Glowline Brain** (`%USERPROFILE%\Glowline Brain`), and adds it to Obsidian's vault list – it doesn't use a vault you already have. A **Start here** note explains it. If Obsidian isn't installed, Glowline installs it by itself (the official installer from Obsidian's GitHub releases, silently, just for your user). Turn the brain **Off** and nothing gets installed.
 
-- **Cowork knows your notes** – before each message, Glowline searches your vault (fast, offline, German and English) and quietly passes the notes that really fit to the model. They show up under the answer as **From your notes** chips – click one to open it in Obsidian. Questions your notes don't cover (*“what's the capital of France?”*) get no notes.
-- **Save to Obsidian** – every answer has a **Save to Obsidian** button: it becomes a note in the folder `Glowline` of your vault, with date, source and model in the front matter.
-- **Agents can read and write it – without asking** – Claude Code, Codex, OpenCode and Qwen Code started from Glowline get the `glowline-obsidian` MCP server with `search_notes`, `read_note`, `list_notes`, `write_note`, `edit_note`, `append_to_note`, `move_note` (updates `[[links]]` in all other notes), `delete_note` and `note_links`. They're allowed without a permission prompt (Claude Code `--allowedTools`, Codex `default_tools_approval_mode = "approve"`, Qwen Code `trust`), so an agent can tidy or extend your vault overnight.
-- **Nothing gets lost** – before a note is changed, moved or deleted, Glowline copies the old version to `%APPDATA%\Glowline\gehirn-sicherung\<vault>\<date>\` (kept 30 days). Deleted notes go to the vault's `.trash`, like in Obsidian. Agents can't touch anything outside the vault or in hidden folders (`.obsidian`, `.trash`, `.git`).
+- **Cowork knows your notes** – before each message, Glowline searches the brain (fast, offline, German and English) and quietly passes the notes that really fit to the model. They show up under the answer as **From your notes** chips – click one to open it in Obsidian. Questions your notes don't cover (*“what's the capital of France?”*) get no notes.
+- **Save to Obsidian** – every answer has a **Save to Obsidian** button: it becomes a note in the folder `Saved answers`, with date, source and model in the front matter.
+- **Agents can read and write it – without asking** – Claude Code, Codex, OpenCode and Qwen Code started from Glowline get the `glowline-obsidian` MCP server with `search_notes`, `read_note`, `list_notes`, `write_note`, `edit_note`, `append_to_note`, `move_note` (updates `[[links]]` in all other notes), `delete_note` and `note_links`. They're allowed without a permission prompt (Claude Code `--allowedTools`, Codex `default_tools_approval_mode = "approve"`, Qwen Code `trust`), so an agent can tidy or extend the brain overnight.
+- **Nothing gets lost** – before a note is changed, moved or deleted, Glowline copies the old version to `%APPDATA%\Glowline\gehirn-sicherung\Glowline Brain\<date>\` (kept 30 days). Deleted notes go to the vault's `.trash`, like in Obsidian. Agents can't touch anything outside the brain or in hidden folders (`.obsidian`, `.trash`, `.git`).
 - **Glowline Code** (`gl`) uses your notes the same way and lists them under the answer.
-- **On/off** – Tool menu → **Customize → Obsidian**: pick a vault, *Auto* or *Off*.
-- Tool menu → **Customize → Obsidian**: *Auto* (the vault you opened last), a specific vault, or *Off*.
+- **⚙ Settings → Glowline Brain**: *On* or *Off*, where it lives and how many notes it has, **Open** (opens it in Obsidian) and **Install** if Obsidian is missing.
 
 ## Working memory – per task
 
 Long agent tasks fill up the context. Claude Code, Codex, OpenCode and Qwen Code started from Glowline get a small **working memory** for the current task (MCP server `glowline-memory`: `read_memory`, `write_memory`, `append_memory`, `edit_memory`, allowed without asking).
 
 - The agent keeps it up to date by itself: goal, what's done, decisions, key files, next steps. After `/clear`, after the context gets compacted, or when you switch the model, it reads the memory first and carries on – without dragging the whole old conversation along.
-- It belongs to **this task only**: switching the model or tool in the same folder keeps it; a new folder starts a new task with an empty memory; quitting Glowline erases it. Nothing goes into your Obsidian vault or anywhere else.
+- It belongs to **this task only**: switching the model or tool in the same folder keeps it; a new folder starts a new task with an empty memory; quitting Glowline erases it. Nothing goes into the Glowline Brain or anywhere else.
 - The **✦ Memory** button in the bar at the bottom (terminal view) is always there and shows the size and how full it is (e.g. *Memory · 12k / 256k*). Click it to see what the agent remembers and to **set the size right there: Off · Note · 256k · 512k · 1M · 1.5M**. **Forget** erases it.
 - **Archive – a virtual context of 256k, 512k, 1M or 1.5M tokens.** Besides the short note, the agent gets a searchable archive for the task (`archive_save`, `archive_search`, `archive_read`). Whatever it reads or works out in detail – docs, long files, logs, analyses – goes there; later only the matching passages come back into the real context. The context window itself stays the same size, but the agent can work with far more than fits into it. When the archive is full, nothing more is added. The Memory window shows how full it is.
 - Claude Code also gets a short start instruction to read the memory first – it loads MCP tools only on demand and would otherwise skip it now and then.
-- The same choice is also under Tool menu → **Customize → Memory**. Switching between archive sizes applies right away; turning the archive or the whole memory on/off applies from the next agent session.
+- The same choice is also under **⚙ Settings → Agents → Working memory**. Switching between archive sizes applies right away; turning the archive or the whole memory on/off applies from the next agent session.
 
 ## Glowline Code – the terminal (`gl`)
 
@@ -241,4 +240,4 @@ Older installers are moved to `dist/alt/` automatically.
 
 ## Config
 
-`%APPDATA%\Glowline\config.json` – port, backends, default tool/model, chat model, the comparison model and token counter for "Saved costs", Claude Code environment, `studioOrdner` (another place for the Studio), `obsidian` (`auto`, `aus` or a vault folder).
+`%APPDATA%\Glowline\config.json` – port, backends, default tool/model, chat model, the comparison model and token counter for "Saved costs", Claude Code environment, `studioOrdner` (another place for the Studio), `obsidian` (`aus` = Glowline Brain off, anything else = on).

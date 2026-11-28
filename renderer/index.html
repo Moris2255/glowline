@@ -126,7 +126,7 @@
       <button class="chip versteckt" id="update-chip" title="A new Glowline version is ready"><span id="update-text">Update</span></button>
       <button class="chip versteckt" id="dl-chip" title="Show all downloads"><i class="ein-dreh"></i><span id="dl-chip-text"></span></button>
       <button class="chip" id="gedaechtnis-chip" title="Working memory for this task – click to see it and set its size"><span class="ge-symbol">✦</span><span id="gedaechtnis-name">Memory</span></button>
-      <button class="chip" id="ordner-chip" title="Working folder – click to choose another"><span class="ordner-symbol">⌂</span><span id="ordner-name">–</span></button>
+      <button class="chip" id="einst-chip" title="Settings" aria-label="Settings"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button>
       <button class="chip" id="tool-chip" title="Switch tool">
         <span id="tool-name">Claude Code</span><span class="pfeil">▾</span>
       </button>
@@ -162,8 +162,13 @@
     <button data-studio=""><b>Studio</b><small>images, video, upscale and voice</small></button>
     <button data-artex=""><b>ARTEX</b><small>autonomous pentest – local, your own targets</small></button>
     <button data-apps=""><b>Apps</b><small>your own tools from a GitHub link</small></button>
-    <div class="m-fuss tools-fuss"><span>Switching restarts the session</span><button id="tools-anpassen-knopf">Start &amp; list ⚙</button></div>
-    <div id="tools-anpassen"></div>
+    <div class="m-fuss tools-fuss"><span>Switching restarts the session</span><button id="tools-einst-knopf">Edit list</button></div>
+  </div>
+
+  <!-- Einstellungen (Zahnrad unten rechts) -->
+  <div id="einst" class="menue versteckt">
+    <div class="einst-kopf"><b>Settings</b><button id="einst-zu" title="Close (Esc)">✕</button></div>
+    <div id="einst-inhalt"></div>
   </div>
 
   <!-- Vergleichsmodell fuer "Saved" -->

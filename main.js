@@ -951,25 +951,30 @@ ipcMain.handle('konten:status', () => konten.status());
 ipcMain.handle('konten:setzen', (_e, id, wert) => { konten.setzeSchluessel(id, wert); return konten.status(); });
 ipcMain.on('link:oeffnen', (_e, url) => { if (/^https:\/\/[\w.-]+\//.test(String(url))) shell.openExternal(url); });
 ipcMain.on('chat:senden', (_e, a) => chatSenden({ ...a, ordner: null }));
-// Obsidian: Vaults zur Auswahl, Antwort als Notiz speichern, Notiz in Obsidian oeffnen
-ipcMain.handle('gehirn:vaults', () => ({ vaults: gehirn.vaults().map((v) => ({ pfad: v.pfad, name: v.name })), aktiv: gehirn.aktiv() }));
+// Glowline-Gehirn: Stand (an/aus, Ordner, Obsidian da?), Antwort als Notiz speichern, an/aus, Obsidian installieren
+const gehirnStand = () => { const a = gehirn.aktiv(); return { aktiv: a, notizen: a ? gehirn.anzahlNotizen() : 0, obsidian: gehirn.obsidianStand() }; };
+ipcMain.handle('gehirn:vaults', () => gehirnStand());
 ipcMain.handle('gehirn:speichern', (_e, titel, text, modell) => {
   try { const r = gehirn.speichereAntwort(titel, text, modell); return { ok: true, rel: r.rel, url: gehirn.oeffnenUrl(r.rel) }; } catch (e) { return { fehler: e.message }; }
 });
-// Schalter in der Leiste: aus merkt sich die vorige Wahl, an stellt sie wieder her
-ipcMain.handle('gehirn:schalten', () => {
-  if (gehirn.aktiv()) { cfg.obsidianVorher = cfg.obsidian; cfg.obsidian = 'aus'; }
-  else {
-    cfg.obsidian = cfg.obsidianVorher && cfg.obsidianVorher !== 'aus' ? cfg.obsidianVorher : 'auto';
-    if (!gehirn.aktiv()) cfg.obsidian = 'auto';
-  }
+ipcMain.handle('gehirn:setzen', (_e, an) => {
+  cfg.obsidian = an ? 'glowline' : 'aus';
   speichereConfig();
-  return { aktiv: gehirn.aktiv(), obsidian: cfg.obsidian };
+  if (an) { try { gehirn.anlegen(); } catch {} if (!gehirn.obsidianExe()) gehirn.obsidianInstallieren(); }
+  return gehirnStand();
+});
+ipcMain.handle('gehirn:installieren', () => gehirn.obsidianInstallieren());
+// Notiz (oder mit leerem rel das ganze Gehirn) in Obsidian oeffnen – fehlt Obsidian: installieren, solange den Ordner zeigen
+ipcMain.on('gehirn:oeffnen', (_e, rel) => {
+  const v = gehirn.aktiv();
+  if (!v) return;
+  if (!gehirn.obsidianExe()) { gehirn.obsidianInstallieren(); if (!rel) shell.openPath(v.pfad); return; }
+  const u = gehirn.oeffnenUrl(String(rel || ''));
+  if (u) shell.openExternal(u);
 });
 // Arbeitsgedaechtnis der Aufgabe: ansehen und vergessen
 ipcMain.handle('gedaechtnis:lesen', (_e, id) => ({ text: gedaechtnis.lese(id), archiv: gedaechtnis.gueltig(id) ? gedaechtnis.archivStand(id) : null }));
 ipcMain.on('gedaechtnis:loeschen', (_e, id) => gedaechtnis.loesche(id));
-ipcMain.on('gehirn:oeffnen', (_e, rel) => { const u = gehirn.oeffnenUrl(String(rel || '')); if (u) shell.openExternal(u); });
 // ARTEX (lokales Pentest-Werkzeug): Status, starten/stoppen, Ordner waehlen, im Browser oeffnen
 ipcMain.handle('artex:status', () => artex.status());
 ipcMain.handle('artex:start', () => artex.starten());
@@ -1523,14 +1528,16 @@ async function testLauf(ordner) {
     }
     if (was.includes('gehirn')) {
       // Obsidian-Vault: Cowork-Kontext, MCP-Werkzeuge ohne Nachfrage, Sicherung, nichts ausserhalb des Vaults
-      const vault = path.join(process.env.GLOWLINE_TEST, 'Testgehirn');
+      const vault = path.join(process.env.GLOWLINE_TEST, 'Glowline Brain');
       fs.rmSync(vault, { recursive: true, force: true });
       fs.mkdirSync(path.join(vault, 'Wissen'), { recursive: true });
       fs.mkdirSync(path.join(vault, '.obsidian'), { recursive: true });
       fs.writeFileSync(path.join(vault, 'Wissen', 'Python unter Windows.md'), '# Python unter Windows\n\nFuer Benachrichtigungen unter Windows nimm winotify statt win10toast.\n\nSiehe [[Lernen]].');
       fs.writeFileSync(path.join(vault, 'Lernen.md'), '# Lernen\n\nKarteikarten und Pausen helfen beim Lernen fuer Pruefungen.');
       fs.writeFileSync(path.join(vault, 'Index.md'), 'Start: [[Lernen]] und [[Python unter Windows]]');
-      cfg.obsidian = vault;
+      cfg.obsidian = 'auto'; // alter Wert = an
+      console.log('GEHIRN EIGENES', gehirn.aktiv() && gehirn.aktiv().pfad === vault && Object.values(JSON.parse(fs.readFileSync(path.join(process.env.GLOWLINE_TEST, 'obsidian.json'), 'utf8')).vaults).some((v) => v.path === vault)
+        && /vault=Glowline%20Brain/.test(gehirn.oeffnenUrl('')) ? 'ok' : 'FEHLT ' + JSON.stringify(gehirn.aktiv()));
       const k = gehirn.kontext('Wie mache ich Windows Benachrichtigungen in Python?');
       const leer = gehirn.kontext('Was ist die Hauptstadt von Frankreich?');
       console.log('GEHIRN KONTEXT', k && k.notizen[0].titel === 'Python unter Windows' && /winotify/.test(k.text) && !leer ? 'ok' : 'FEHLT ' + JSON.stringify(k && k.notizen) + ' leer=' + !!leer);
@@ -1546,7 +1553,7 @@ async function testLauf(ordner) {
       const weg = await ruf('delete_note', { path: 'Ideen/Neue Idee.md' });
       const raus = await ruf('write_note', { path: '../boese.md', content: 'x' });
       const versteckt = await ruf('read_note', { path: '.obsidian/app.json' });
-      const sicherung = fs.existsSync(path.join(app.getPath('userData'), 'gehirn-sicherung', 'Testgehirn', new Date().toISOString().slice(0, 10), 'Lernen.md'));
+      const sicherung = fs.existsSync(path.join(app.getPath('userData'), 'gehirn-sicherung', 'Glowline Brain', new Date().toISOString().slice(0, 10), 'Lernen.md'));
       console.log('GEHIRN MCP', init.serverInfo.name === 'glowline-obsidian' && tools.length === 9 && /Python unter Windows/.test(such) && /^Created Ideen\/Neue Idee\.md/.test(neu) && /^Changed/.test(edit)
         && /updated links in 2 notes/.test(zug) && /\[\[Lernen gut\]\]/.test(links) && /trash/.test(weg) && fs.existsSync(path.join(vault, '.trash', 'Neue Idee.md'))
         && /^FEHLER .*outside/.test(raus) && /^FEHLER .*Hidden/.test(versteckt) && !fs.existsSync(path.join(process.env.GLOWLINE_TEST, 'boese.md')) && sicherung
@@ -1570,9 +1577,9 @@ async function testLauf(ordner) {
       const chips = await js(`[...document.querySelectorAll('.n-notizen button')].map((b) => b.textContent).join(',')`);
       await js(`[...document.querySelectorAll('.n-fuss button')].find((b) => b.textContent === 'Save to Obsidian').click()`);
       await warte(800);
-      const gesp = fs.existsSync(path.join(vault, 'Glowline', 'Benachrichtigungen.md')) && /source: Glowline/.test(fs.readFileSync(path.join(vault, 'Glowline', 'Benachrichtigungen.md'), 'utf8'));
+      const gesp = fs.existsSync(path.join(vault, 'Saved answers', 'Benachrichtigungen.md')) && /source: Glowline/.test(fs.readFileSync(path.join(vault, 'Saved answers', 'Benachrichtigungen.md'), 'utf8'));
       console.log('GEHIRN FENSTER', chips === 'Python unter Windows' && gesp && (await js(`[...document.querySelectorAll('.n-fuss button')].some((b) => b.textContent === '✓ In Obsidian')`)) ? 'ok' : 'FEHLT chips=' + chips + ' gespeichert=' + gesp);
-      // Obsidian-Knopf in der Leiste gibt es nicht mehr (Ein/Aus unter Customize)
+      // Obsidian-Knopf in der Leiste gibt es nicht mehr (An/Aus unter ⚙ Settings)
       console.log('GEHIRN SCHALTER', (await js(`!document.querySelector('#obsidian-chip')`)) ? 'ok' : 'FEHLT Knopf noch da');
       cfg.obsidian = 'aus';
       const aus = await baueBefehl('claude', 'ollama/test:1b', 'gehirntest');
@@ -1869,14 +1876,14 @@ async function testLauf(ordner) {
       // Cowork = ein Knopf, Ordner in der Leiste, Rollen im Modellfenster, festes/genanntes Modell
       await js(`zeigeTerminal(); zeichneLeiste()`);
       await warte(500);
-      console.log('CW ORDNER', await js(`getComputedStyle(document.querySelector('#ordner-chip')).display + ' ' + document.querySelector('#ordner-name').textContent`));
+      console.log('CW ORDNER', await js(`(document.querySelector('#ordner-chip') ? 'KNOPF NOCH DA' : 'kein Ordner-Knopf') + ' | zahnrad ' + getComputedStyle(document.querySelector('#einst-chip')).display`));
       await js(`document.querySelector('#tool-chip').click()`);
       await warte(500);
       await bild('cw-menue');
       console.log('CW MENUE', await js(`[...document.querySelectorAll('#tools > button:not(.unter):not(.aus) b, #tools > .klapp b')].map((b) => b.textContent).join(' | ')`));
       await js(`document.querySelector('#tools [data-modus]').click()`);
       await warte(800);
-      console.log('CW CHAT', await js(`'modi=' + document.querySelector('#chat-modi').classList.contains('versteckt') + ' rollen=' + document.querySelector('#chat-rollen').classList.contains('versteckt') + ' ordner=' + getComputedStyle(document.querySelector('#ordner-chip')).display + ' titel=' + document.querySelector('#titel-text').textContent`));
+      console.log('CW CHAT', await js(`'modi=' + document.querySelector('#chat-modi').classList.contains('versteckt') + ' rollen=' + document.querySelector('#chat-rollen').classList.contains('versteckt') + ' zahnrad=' + getComputedStyle(document.querySelector('#einst-chip')).display + ' titel=' + document.querySelector('#titel-text').textContent`));
       await bild('cw-chat');
       await js(`document.querySelector('#chat-modelle').click()`);
       await warte(2500);
@@ -1958,15 +1965,15 @@ async function testLauf(ordner) {
       await js(`zeigeTerminal(); document.querySelector('#tool-chip').click()`);
       await warte(500);
       console.log('ANP START', await sichtbar());
-      await js(`document.querySelector('#tools-anpassen-knopf').click()`);
-      await warte(400);
+      await js(`document.querySelector('#tools-einst-knopf').click()`);
+      await warte(600);
       await bild('t-anpassen');
-      console.log('ANP LISTE', await js(`[...document.querySelectorAll('.anp-zeile span')].map((x) => x.textContent).join(' | ')`));
-      for (const name of ['OpenCode', 'Antigravity', 'More agents', 'Cowork', 'Studio']) await js(`[...document.querySelectorAll('.anp-zeile')].find((z) => z.querySelector('span').textContent === ${JSON.stringify(name)}).querySelector('input').click()`);
-      await js(`[...document.querySelectorAll('.anp-zeile')].find((z) => z.querySelector('span').textContent === 'Codex').querySelectorAll('button')[0].click()`);
+      console.log('ANP LISTE', await js(`[...document.querySelectorAll('#einst .einst-liste span')].map((x) => x.textContent).join(' | ')`));
+      for (const name of ['OpenCode', 'Antigravity', 'More agents', 'Cowork', 'Studio']) await js(`[...document.querySelectorAll('#einst .einst-liste')].find((z) => z.querySelector('span').textContent === ${JSON.stringify(name)}).querySelector('input').click()`);
+      await js(`[...document.querySelectorAll('#einst .einst-liste')].find((z) => z.querySelector('span').textContent === 'Codex').querySelectorAll('button')[0].click()`);
       await warte(300);
       await bild('t-angepasst');
-      await js(`[...document.querySelectorAll('.tools-fuss button')].find((b) => b.textContent === 'Done').click()`);
+      await js(`schliesseMenues(); document.querySelector('#tool-chip').click()`);
       await warte(300);
       console.log('ANP DANACH', await sichtbar());
       await bild('t-menue-neu');
@@ -1975,7 +1982,7 @@ async function testLauf(ordner) {
       await js(`document.querySelector('#tool-chip').click()`);
       await warte(500);
       console.log('ANP NEUSTART', await sichtbar());
-      await js(`document.querySelector('#tools-anpassen-knopf').click(); [...document.querySelectorAll('.tools-fuss button')].find((b) => b.textContent === 'Reset').click(); [...document.querySelectorAll('.tools-fuss button')].find((b) => b.textContent === 'Done').click()`);
+      await js(`oeffneEinstellungen(); [...document.querySelectorAll('#einst .tools-fuss button')].find((b) => b.textContent === 'Reset list').click(); schliesseMenues(); document.querySelector('#tool-chip').click()`);
       console.log('ANP RESET', await sichtbar());
       await js(`schliesseMenues()`);
     }
@@ -2106,8 +2113,8 @@ async function testLauf(ordner) {
         console.log('START ABSTAND', h, await js(`(() => { const s = term.element.querySelector('.xterm-screen').getBoundingClientRect(), t = $('#terms').getBoundingClientRect(); return 'unten ' + Math.round(t.bottom - s.bottom) + 'px | Zelle ' + term._core._renderService.dimensions.css.cell.height.toFixed(1) + ' | oben ' + term.element.style.paddingTop + ' | Zeilen ' + term.rows; })()`));
       }
       await bild('start-terminal');
-      await js(`zeigeTerminal(); document.querySelector('#tool-chip').click(); document.querySelector('#tools-anpassen-knopf').click(); 1`); await warte(600); await bild('start-anpassen');
-      console.log('START MENUE', await js(`[...document.querySelectorAll('#tools-anpassen .anp-zeile span')].slice(0, 4).map((x) => x.textContent).join(' | ') + ' | fenster=' + document.querySelectorAll('#tools-anpassen select')[1].value + ' | schliessen=' + document.querySelectorAll('#tools-anpassen select')[3].value`));
+      await js(`zeigeTerminal(); oeffneEinstellungen(); 1`); await warte(600); await bild('start-anpassen');
+      console.log('START MENUE', await js(`[...document.querySelectorAll('#einst .anp-start > span')].slice(0, 3).map((x) => x.textContent).join(' | ') + ' | fenster=' + document.querySelectorAll('#einst select')[1].value + ' | schliessen=' + document.querySelectorAll('#einst select')[2].value`));
       await js(`schliesseMenues()`);
     }
     if (was.includes('stats')) {
@@ -2275,8 +2282,8 @@ async function testLauf(ordner) {
       console.log('SPRACHE ESC', await js(`(hz.aufnahme ? 'nimmt noch' : 'abgebrochen') + ' | ' + JSON.stringify(document.querySelector('#chat-text').value)`));
       console.log('SPRACHE ANDERSWO', await js(`zeigeTerminal(); 1`) && await warte(800) || await js(`document.body.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', code: 'Space', ctrlKey: true, shiftKey: true, bubbles: true })); hz.aufnahme ? 'nimmt (falsch)' : 'nichts (richtig)'`), await js(`document.querySelectorAll('.mic').length + ' Mikro-Knopf'`));
       // Menue-Zeile + Sprache
-      await js(`zeigeTerminal(); document.querySelector('#tool-chip').click(); document.querySelector('#tools-anpassen-knopf').click(); 1`); await warte(600); await bild('h-menue');
-      console.log('SPRACHE MENUE', await js(`[...document.querySelectorAll('#tools-anpassen .anp-zeile')].map((z) => z.innerText.split(String.fromCharCode(10)).join(' ')).filter((t) => /Voice|Speech/.test(t)).join(' | ')`));
+      await js(`zeigeTerminal(); oeffneEinstellungen(); 1`); await warte(600); await bild('h-menue');
+      console.log('SPRACHE MENUE', await js(`[...document.querySelectorAll('#einst .anp-zeile')].map((z) => z.innerText.split(String.fromCharCode(10)).join(' ')).filter((t) => /Voice|Speech/.test(t)).join(' | ')`));
       await js(`schliesseMenues()`);
       console.log('SPRACHE ZU KURZ', JSON.stringify(await js(`window.api.hoerenSchreiben(new Uint8Array(10))`)));
       // Ersteinrichtung laedt die Spracheingabe mit (hier nur sie, vom Test-Server)
@@ -2858,6 +2865,44 @@ async function testLauf(ordner) {
     app.quit();
     return;
   }
+  if (process.env.GLOWLINE_TEST_NUR === 'einst') {
+    // GLOWLINE_TEST_OBSIDIAN_FEHLT=1: Obsidian gilt als nicht installiert (der Test laedt und installiert nichts)
+    await js(`starteSitzung({ tool: 'opencode', model: 'ollama,lfm3:1.7b', cwd: ${JSON.stringify(ordner)} })`);
+    await warte(4000);
+    console.log('LEISTE', await js(`(() => { const r = (s) => document.querySelector(s).getBoundingClientRect(); const z = r('#einst-chip'), t = r('#tool-chip'), m = r('#modell-chip');
+      return (document.querySelector('#ordner-chip') ? 'ORDNER-KNOPF NOCH DA' : 'kein Ordner-Knopf') + ' | Reihenfolge ' + (z.right <= t.left && t.right <= m.left ? 'ok' : 'FALSCH') + ' | Abstaende ' + Math.round(t.left - z.right) + '/' + Math.round(m.left - t.right) + ' | rechts ' + Math.round(innerWidth - m.right); })()`));
+    await bild('e1-leiste');
+    await js(`document.querySelector('#einst-chip').click()`);
+    await warte(1500);
+    await bild('e2-einstellungen');
+    console.log('EINST', await js(`[...document.querySelectorAll('#einst .m-gruppe')].map((g) => g.textContent).join(' | ')`));
+    console.log('EINST ZEILEN', await js(`[...document.querySelectorAll('#einst .anp-zeile')].map((z) => z.innerText.split(String.fromCharCode(10)).join(' ').replace(/\s+/g, ' ').trim()).join(' || ')`));
+    const brain = path.join(ordner, 'Glowline Brain');
+    console.log('GEHIRN ANGELEGT', fs.existsSync(path.join(brain, '.obsidian')) && fs.existsSync(path.join(brain, 'Start here.md')) && !fs.existsSync(path.join(os.homedir(), 'Glowline Brain', '.glowline-test')) ? 'ok' : 'FEHLT');
+    // Ordner wechseln geht jetzt in den Einstellungen
+    console.log('ORDNER ZEILE', await js(`document.querySelector('#einst .einst-wert code').textContent + ' | Knopf ' + [...document.querySelectorAll('#einst .anp-knopf')].map((b) => b.textContent).join(',')`));
+    // Gehirn aus und wieder an: an startet die Obsidian-Installation, wenn Obsidian fehlt
+    await js(`(() => { const s = [...document.querySelectorAll('#einst .anp-start')].find((z) => /Brain/.test(z.textContent)).querySelector('select'); s.value = 'aus'; s.dispatchEvent(new Event('change')); })()`);
+    await warte(800);
+    console.log('GEHIRN AUS', cfg.obsidian, gehirn.aktiv() === null ? 'ok' : 'FEHLT');
+    await js(`(() => { const s = [...document.querySelectorAll('#einst .anp-start')].find((z) => /Brain/.test(z.textContent)).querySelector('select'); s.value = 'an'; s.dispatchEvent(new Event('change')); })()`);
+    await warte(4000);
+    console.log('GEHIRN AN', cfg.obsidian, gehirn.aktiv() ? 'ok' : 'FEHLT', JSON.stringify(gehirn.obsidianStand()));
+    await bild('e3-gehirn');
+    await js(`schliesseMenues(); document.querySelector('#tool-chip').click()`);
+    await warte(500);
+    console.log('TOOLS FUSS', await js(`document.querySelector('#tools .tools-fuss').innerText.split(String.fromCharCode(10)).join(' | ')`));
+    await js(`document.querySelector('#tools-einst-knopf').click()`);
+    await warte(800);
+    console.log('LISTE AUS MENUE', await js(`!document.querySelector('#einst').classList.contains('versteckt') && document.querySelectorAll('#einst .einst-liste').length`));
+    await bild('e4-liste');
+    // schmales Fenster: Leiste passt noch
+    win.setContentSize(1100, 700); await warte(1200);
+    console.log('SCHMAL', await js(`(() => { const w = document.querySelector('#leiste .werte'); return 'zu breit ' + (w.scrollWidth > w.clientWidth + 1) + ' | modell rechts ' + Math.round(innerWidth - document.querySelector('#modell-chip').getBoundingClientRect().right); })()`));
+    await bild('e5-schmal');
+    app.quit();
+    return;
+  }
   if (process.env.GLOWLINE_TEST_NUR === 'laden') {
     // "Load" im Modellfenster stellt das Modell auch im laufenden Werkzeug ein (vorher lief OpenCode mit dem alten weiter)
     const alt = 'ollama,lfm3:1.7b', neu = 'ollama,lfm2.5:230m';
@@ -3120,7 +3165,16 @@ if (!process.env.GLOWLINE_TEST && !app.requestSingleInstanceLock()) {
       setzeConfig: (neu) => { Object.assign(cfg, neu); speichereConfig(); sende('config', cfg); },
     });
     dateien.init((art) => app.getPath(art));
-    gehirn.init({ cfg: () => cfg, userData: app.getPath('userData') });
+    // Selbsttest: eigenes Gehirn und eigene obsidian.json im Testordner – nie die echten anfassen
+    const gt = process.env.GLOWLINE_TEST;
+    gehirn.init({
+      cfg: () => cfg, userData: app.getPath('userData'), sende, ladeDatei: studio.ladeDatei, test: !!gt,
+      ...(gt ? { ordner: path.join(gt, 'Glowline Brain'), obsidianJson: path.join(gt, 'obsidian.json') } : {}),
+    });
+    // Gehirn an, aber kein Obsidian: einmal am Tag still nachinstallieren (nicht in Glowline Link)
+    if (!LINK_APP && !gt && cfg.obsidian !== 'aus' && !gehirn.obsidianExe() && !(Date.now() - (cfg.obsidianVersuch || 0) < 864e5)) {
+      setTimeout(() => { cfg.obsidianVersuch = Date.now(); speichereConfig(); gehirn.obsidianInstallieren(); }, 15000);
+    }
     artex.init({ cfg: () => cfg, setCfg: speichereConfig, userData: app.getPath('userData') });
     apps.init({ cfg: () => cfg, setCfg: speichereConfig, userData: app.getPath('userData') });
     gedaechtnis.init(app.getPath('userData'), (id, text, archiv) => sende('gedaechtnis', { id, text, archiv }), () => {

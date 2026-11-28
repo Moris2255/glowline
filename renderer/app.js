@@ -262,7 +262,7 @@ function setzeMenue(neu) {
   cfg.menue = { reihenfolge: menueReihenfolge(), aus: (cfg.menue && cfg.menue.aus) || [], ...neu };
   window.api.setConfig({ menue: cfg.menue });
   ordneMenue();
-  zeichneAnpassen();
+  if (einstOffen()) zeichneEinstellungen();
 }
 // Was beim Start aufgeht (cfg.startMit) – '' = das zuletzt benutzte Werkzeug
 const START_WAHL = [['', 'Last used'], ['claude', 'Claude Code'], ['codex', 'Codex'], ['opencode', 'OpenCode'], ['antigravity', 'Antigravity'], ['cowork', 'Cowork'], ['studio', 'Studio'], ['artex', 'ARTEX']].filter((x) => x[0] !== 'artex' || ARTEX_FREI);
@@ -274,78 +274,139 @@ function startAnsicht() {
   if (ansicht !== 'terminal') zeigeTerminal();
   return starteSitzung(WERKZEUG_NAME[s] ? { tool: s } : {});
 }
-function zeichneAnpassen() {
-  const box = $('#tools-anpassen');
+// ---------------- Einstellungen (Zahnrad unten rechts, vor Werkzeug und Modell) ----------------
+// Alles an einem Ort: Start, Ordner, Gedaechtnis, Glowline-Gehirn, Spracheingabe, Updates, Werkzeug-Liste
+let gehirnStand = null; // { aktiv, notizen, obsidian: { installiert, laeuft, prozent, fehler } }
+// langer Pfad: Anfang weg, die letzten Ordner bleiben lesbar (~\…\Projekte\Glowline)
+function kurzPfad(p, max = 40) {
+  const t = String(p || '').replace(/^C:\\Users\\[^\\]+/i, '~').split('\\');
+  let aus = t.pop() || '';
+  while (t.length > 1 && aus.length + t[t.length - 1].length + 1 <= max) aus = t.pop() + '\\' + aus;
+  return (t.length > 1 ? t[0] + '\\…\\' : t.length ? t[0] + '\\' : '') + aus;
+}
+function zeichneEinstellungen() {
+  const box = $('#einst-inhalt');
+  const oben = box.scrollTop;
   box.innerHTML = '';
-  box.appendChild(elem('div', 'm-gruppe', 'When Glowline starts'));
-  const start = elem('label', 'anp-zeile anp-start');
-  const wahl = elem('select');
-  for (const [id, name] of START_WAHL) { const o = elem('option', null, name); o.value = id; wahl.appendChild(o); }
-  wahl.value = cfg.startMit || '';
-  wahl.addEventListener('change', () => { cfg.startMit = wahl.value; window.api.setConfig({ startMit: wahl.value }); hinweis('On start: ' + START_WAHL.find((x) => x[0] === wahl.value)[1]); });
-  start.append(elem('span', null, 'Open'), wahl);
-  box.appendChild(start);
-  const auswahlZeile = (titel, schluessel, optionen, jetzt, info) => {
+  const gruppe = (t) => box.appendChild(elem('div', 'm-gruppe', t));
+  const auswahlZeile = (titel, schluessel, optionen, jetzt, info, nachher) => {
     const z = elem('label', 'anp-zeile anp-start');
     const w = elem('select');
     for (const [id, name] of optionen) { const o = elem('option', null, name); o.value = id; w.appendChild(o); }
     w.value = jetzt;
     w.addEventListener('change', () => {
       cfg[schluessel] = w.value; window.api.setConfig({ [schluessel]: w.value }); hinweis(info(optionen.find((x) => x[0] === w.value)[1]));
-      if (schluessel === 'arbeitsgedaechtnis') window.api.gedaechtnisLesen(aufgabe).then((g) => zeigeGedaechtnis(g.text, g.archiv)); // Knopf unten mitziehen
+      if (nachher) nachher(w.value);
     });
     z.append(elem('span', null, titel), w);
     box.appendChild(z);
+    return z;
   };
+
+  gruppe('Start');
+  auswahlZeile('Open', 'startMit', START_WAHL, cfg.startMit || '', (n) => 'On start: ' + n);
   auswahlZeile('Window', 'startFenster', [['vollbild', 'Full screen'], ['gross', 'Maximized'], ['normal', 'Window'], ['minimiert', 'Minimized']],
     ['vollbild', 'gross', 'normal', 'minimiert'].includes(cfg.startFenster) ? cfg.startFenster : cfg.startVollbild === false ? 'gross' : 'vollbild',
     (n) => 'Glowline starts: ' + n + ' (F11 switches full screen)');
-  auswahlZeile('Memory', 'arbeitsgedaechtnis', [['256k', 'Note + 256k archive'], ['512k', 'Note + 512k archive'], ['1m', 'Note + 1M archive'], ['1.5m', 'Note + 1.5M archive'], ['notiz', 'Note only'], ['aus', 'Off']],
-    geStufe(),
-    (n) => n === 'Off' ? 'Working memory off (new sessions)' : n === 'Note only' ? 'Agents keep a short note for the current task (new sessions)'
-      : `Agents keep a note and a searchable archive (${n.split(' ')[2]} tokens) for the current task – a virtual extension of their context (new sessions)`);
-  auswahlZeile('Updates', 'updates', [['auto', 'Automatic'], ['fragen', 'Just tell me'], ['aus', 'Off']], cfg.updates || 'auto',
-    (n) => 'Updates: ' + n + (n === 'Automatic' ? ' – downloads in the background, installs when you quit' : ''));
-  const upd = elem('div', 'anp-zeile anp-update');
-  const updText = elem('span', null, 'Version ' + (updStand ? updStand.version : '…'));
-  const updK = elem('button', 'anp-knopf', 'Check now');
-  updK.addEventListener('click', async () => {
-    updK.disabled = true; updK.textContent = 'Checking…';
-    const s = await window.api.updatePruefen();
-    updK.disabled = false; updK.textContent = 'Check now';
-    zeigeUpdate(s);
-    hinweis(s.fehler ? s.fehler : s.neu ? 'Glowline ' + s.neu + ' is available – click “Update” bottom right' : 'You have the newest version (' + s.version + ')');
-  });
-  upd.append(updText, updK);
-  box.appendChild(upd);
-  hoerenMenueZeile(box);
-  // Obsidian-Vault fuer Cowork und die Agenten (Liste kommt von Obsidian selbst)
-  {
-    const z = elem('label', 'anp-zeile anp-start');
-    const w = elem('select');
-    z.append(elem('span', null, 'Obsidian'), w);
-    box.appendChild(z);
-    window.api.gehirnVaults().then(({ vaults, aktiv }) => {
-      const opt = [['auto', 'Auto' + (cfg.obsidian === 'auto' || !cfg.obsidian ? (aktiv ? ' · ' + aktiv.name : ' · no vault found') : '')], ...vaults.map((v) => [v.pfad, v.name]), ['aus', 'Off']];
-      for (const [id, name] of opt) { const o = elem('option', null, name); o.value = id; w.appendChild(o); }
-      w.value = opt.some((o) => o[0] === cfg.obsidian) ? cfg.obsidian : 'auto';
-    });
-    w.addEventListener('change', async () => {
-      cfg.obsidian = w.value;
-      await window.api.setConfig({ obsidian: w.value });
-      gehirnPruefen();
-      zeigeObsidian();
-      const r = await window.api.gehirnVaults();
-      hinweis(r.aktiv ? `Obsidian: “${r.aktiv.name}” – Cowork uses fitting notes, agents can read and change it (new sessions)` : 'Obsidian is off');
-    });
-  }
   auswahlZeile('Close (X)', 'beimSchliessen', [['beenden', 'Quit'], ['minimieren', 'Minimize'], ['tray', 'Keep running in tray']], cfg.beimSchliessen || 'beenden',
     (n) => 'Close button: ' + n);
-  box.appendChild(elem('div', 'm-gruppe', 'Show, hide and sort the list'));
+
+  gruppe('Agents');
+  {
+    // Arbeitsordner der Agenten (frueher eigener Knopf in der Leiste)
+    const voll = String((sitzung ? sitzung.cwd : cfg && cfg.lastDir) || '');
+    const z = elem('div', 'anp-zeile anp-update');
+    const t = elem('span', 'einst-wert');
+    t.append(elem('span', 'einst-name', 'Folder'), elem('code', null, voll ? kurzPfad(voll) : '–'));
+    t.title = voll;
+    const k = elem('button', 'anp-knopf', 'Change');
+    k.title = 'Choose the folder the agents work in (restarts the session)';
+    k.addEventListener('click', async () => {
+      const p = await window.api.pickDir(sitzung ? sitzung.cwd : cfg.lastDir);
+      if (!p) return;
+      schliesseMenues();
+      if (ansicht !== 'terminal') zeigeTerminal();
+      starteSitzung({ cwd: p });
+    });
+    z.append(t, k);
+    box.appendChild(z);
+  }
+  auswahlZeile('Working memory', 'arbeitsgedaechtnis', [['256k', 'Note + 256k archive'], ['512k', 'Note + 512k archive'], ['1m', 'Note + 1M archive'], ['1.5m', 'Note + 1.5M archive'], ['notiz', 'Note only'], ['aus', 'Off']],
+    geStufe(),
+    (n) => n === 'Off' ? 'Working memory off (new sessions)' : n === 'Note only' ? 'Agents keep a short note for the current task (new sessions)'
+      : `Agents keep a note and a searchable archive (${n.split(' ')[2]} tokens) for the current task – a virtual extension of their context (new sessions)`,
+    () => window.api.gedaechtnisLesen(aufgabe).then((g) => zeigeGedaechtnis(g.text, g.archiv))); // Knopf unten mitziehen
+
+  gruppe('Glowline Brain');
+  {
+    const g = gehirnStand;
+    const an = !!(g && g.aktiv);
+    const z = elem('label', 'anp-zeile anp-start');
+    const w = elem('select');
+    for (const [id, name] of [['an', 'On'], ['aus', 'Off']]) { const o = elem('option', null, name); o.value = id; w.appendChild(o); }
+    w.value = g ? (an ? 'an' : 'aus') : cfg.obsidian === 'aus' ? 'aus' : 'an';
+    w.addEventListener('change', async () => {
+      gehirnStand = await window.api.gehirnSetzen(w.value === 'an');
+      cfg.obsidian = w.value === 'an' ? 'glowline' : 'aus';
+      gehirnPruefen();
+      zeigeObsidian();
+      hinweis(gehirnStand.aktiv ? 'Glowline Brain on – Cowork uses fitting notes, agents can read and write it (new sessions)' : 'Glowline Brain off');
+      zeichneEinstellungen();
+    });
+    z.append(elem('span', null, 'Brain (Obsidian)'), w);
+    box.appendChild(z);
+    const info = elem('div', 'anp-zeile anp-update einst-gehirn');
+    const text = elem('span', 'einst-info');
+    const o = g ? g.obsidian : null;
+    if (!an) text.textContent = 'Cowork and agents get no long-term notes.';
+    else {
+      const ort = kurzPfad(g.aktiv.pfad, 30);
+      const obs = !o ? '' : o.laeuft ? ` · installing Obsidian… ${o.prozent || 0}%` : o.installiert ? '' : o.fehler ? ' · Obsidian install failed' : ' · Obsidian not installed';
+      text.textContent = `${ort} · ${g.notizen} ${g.notizen === 1 ? 'note' : 'notes'}${obs}`;
+      if (o && o.fehler) text.title = o.fehler;
+    }
+    info.appendChild(text);
+    if (an && o && !o.installiert && !o.laeuft) {
+      const k = elem('button', 'anp-knopf', o.fehler ? 'Retry' : 'Install');
+      k.title = 'Download Obsidian from its official GitHub release and install it for this user';
+      k.addEventListener('click', async () => { k.disabled = true; window.api.gehirnInstallieren(); });
+      info.appendChild(k);
+    }
+    if (an) {
+      const k = elem('button', 'anp-knopf', 'Open');
+      k.title = 'Open the Glowline Brain in Obsidian';
+      k.addEventListener('click', () => { schliesseMenues(); window.api.gehirnOeffnen(''); });
+      info.appendChild(k);
+    }
+    box.appendChild(info);
+  }
+
+  gruppe('Voice');
+  hoerenMenueZeile(box);
+
+  gruppe('Updates');
+  auswahlZeile('Updates', 'updates', [['auto', 'Automatic'], ['fragen', 'Just tell me'], ['aus', 'Off']], cfg.updates || 'auto',
+    (n) => 'Updates: ' + n + (n === 'Automatic' ? ' – downloads in the background, installs when you quit' : ''));
+  {
+    const upd = elem('div', 'anp-zeile anp-update');
+    const updText = elem('span', null, 'Version ' + (updStand ? updStand.version : '…'));
+    const updK = elem('button', 'anp-knopf', 'Check now');
+    updK.addEventListener('click', async () => {
+      updK.disabled = true; updK.textContent = 'Checking…';
+      const s = await window.api.updatePruefen();
+      updK.disabled = false; updK.textContent = 'Check now';
+      zeigeUpdate(s);
+      hinweis(s.fehler ? s.fehler : s.neu ? 'Glowline ' + s.neu + ' is available – click “Update” bottom right' : 'You have the newest version (' + s.version + ')');
+    });
+    upd.append(updText, updK);
+    box.appendChild(upd);
+  }
+
+  gruppe('Tool menu – show, hide and sort');
   const r = menueReihenfolge();
   const aus = new Set((cfg.menue && cfg.menue.aus) || []);
   r.forEach((id, i) => {
-    const z = elem('label', 'anp-zeile');
+    const z = elem('label', 'anp-zeile einst-liste');
     const c = elem('input');
     c.type = 'checkbox';
     c.checked = !aus.has(id);
@@ -363,21 +424,40 @@ function zeichneAnpassen() {
     box.appendChild(z);
   });
   const fuss = elem('div', 'm-fuss tools-fuss');
-  const zurueck = elem('button', null, 'Reset');
+  const zurueck = elem('button', null, 'Reset list');
   zurueck.addEventListener('click', () => setzeMenue({ reihenfolge: Object.keys(MENUE_TEILE), aus: [] }));
-  const fertig = elem('button', 'an', 'Done');
-  fertig.addEventListener('click', () => $('#tools').classList.remove('bearbeiten'));
-  fuss.append(zurueck, fertig);
+  fuss.append(elem('span', null, 'Changes apply right away'), zurueck);
   box.appendChild(fuss);
+  box.scrollTop = oben;
 }
-$('#tools-anpassen-knopf').addEventListener('click', () => { zeichneAnpassen(); $('#tools').classList.add('bearbeiten'); });
+const einstOffen = () => !$('#einst').classList.contains('versteckt');
+async function oeffneEinstellungen(bereich) {
+  schliesseMenues();
+  zeichneEinstellungen();
+  $('#einst').classList.remove('versteckt');
+  $('#einst-chip').classList.add('offen');
+  if (bereich === 'liste') $('#einst-inhalt').scrollTop = $('#einst-inhalt').scrollHeight;
+  try { gehirnStand = await window.api.gehirnVaults(); } catch {}
+  if (einstOffen()) zeichneEinstellungen();
+}
+window.oeffneEinstellungen = oeffneEinstellungen;
+$('#einst-chip').addEventListener('click', () => { if (einstOffen()) schliesseMenues(); else oeffneEinstellungen(); });
+$('#tools-einst-knopf').addEventListener('click', () => oeffneEinstellungen('liste'));
+$('#einst-zu').addEventListener('click', schliesseMenues);
+// Obsidian-Installation: Fortschritt in den Einstellungen, fertig/Fehler als Hinweis
+window.api.onGehirn((o) => {
+  const vorher = gehirnStand && gehirnStand.obsidian;
+  if (gehirnStand) gehirnStand.obsidian = o;
+  if (vorher && vorher.laeuft && !o.laeuft) hinweis(o.fehler ? 'Obsidian could not be installed: ' + o.fehler : 'Obsidian is installed – the Glowline Brain opens in it');
+  else if (!vorher && o.laeuft) hinweis('Installing Obsidian for the Glowline Brain…');
+  if (einstOffen()) zeichneEinstellungen();
+});
 ordneMenue();
 
 $('#tool-chip').addEventListener('click', () => {
   const offen = !$('#tools').classList.contains('versteckt');
   schliesseMenues();
   if (offen) return;
-  $('#tools').classList.remove('bearbeiten');
   ordneMenue();
   for (const b of document.querySelectorAll('#tools [data-tool]')) b.classList.toggle('an', ansicht === 'terminal' && !!sitzung && b.dataset.tool === sitzung.tool);
   for (const b of document.querySelectorAll('#tools [data-modus]')) b.classList.toggle('an', ansicht === 'chat');
@@ -744,18 +824,6 @@ $('#apps-neu').addEventListener('click', () => { const v = $('#apps-view'); try 
 $('#apps-extern').addEventListener('click', () => { if (appAktiv) window.api.appsExtern(appAktiv); });
 $('#apps-edit').addEventListener('click', appBearbeiten);
 $('#apps-weg').addEventListener('click', appEntfernen);
-// Ordner-Knopf in der Leiste (nur im Terminal): zeigt den Arbeitsordner, Klick waehlt einen anderen
-function zeigeOrdner() {
-  const voll = String((sitzung ? sitzung.cwd : cfg && cfg.lastDir) || '');
-  $('#ordner-name').textContent = voll.split(/[\\/]/).filter(Boolean).pop() || '–';
-  $('#ordner-chip').title = (voll ? voll.replace(/^C:\\Users\\[^\\]+/i, '~') + ' – ' : '') + 'click to choose another folder (restarts the session)';
-}
-$('#ordner-chip').addEventListener('click', async () => {
-  schliesseMenues();
-  const p = await window.api.pickDir(sitzung ? sitzung.cwd : cfg.lastDir);
-  if (p) starteSitzung({ cwd: p });
-});
-
 // Arbeitsgedaechtnis der Aufgabe: Knopf in der Leiste (im Terminal immer da) zeigt die Groesse + Belegung,
 // im Fenster stellt man die Groesse ein: aus | nur Notiz | Archiv 256k … 1.5M Tokens
 const kTokens = (n) => n >= 1e6 ? (n / 1e6).toFixed(n % 1e6 ? 1 : 0) + 'M' : n < 1000 ? String(n) : Math.round(n / 1000) + 'k';
@@ -815,7 +883,7 @@ $('#gedaechtnis-weg').addEventListener('click', () => {
   hinweis('Memory erased – the agent starts this task from scratch');
 });
 
-// Obsidian an/aus (eingestellt unter Customize): Cowork zeigt "Save to Obsidian" nur, wenn ein Vault aktiv ist
+// Glowline-Gehirn an/aus (eingestellt unter ⚙ Settings): Cowork zeigt "Save to Obsidian" nur, wenn ein Vault aktiv ist
 async function zeigeObsidian() {
   let r;
   try { r = await window.api.gehirnVaults(); } catch { return; }
@@ -1390,7 +1458,6 @@ const vor = (ms) => { const s = Math.round(ms / 1000); return s < 60 ? `${s}s ag
 const schoeneSkala = (v) => { for (const x of [50, 100, 150, 200, 300, 400, 500, 1000]) if (v <= x) return x; return Math.ceil(v / 500) * 500; };
 
 function zeichneLeiste() {
-  zeigeOrdner();
   const m = stats.get(aktiveKennung());
   const leiste = $('#leiste');
   const l = hauptLauf(m);
