@@ -9,6 +9,8 @@ const DIKTAT_ZIELE = {
   chat: { art: 'feld', feld: () => $('#chat-text') },
 };
 function zielHier() { return ansicht === 'chat' ? 'chat' : null; }
+// Aufnahmen per gehaltener Leertaste (gl und die Terminal-Tabs im Fenster): das Loslassen beendet, Text geht zurueck an den Aufrufer
+const halteModus = (id) => id === 'gl' || id === 'term';
 
 function micKnopf(id, cls) {
   const b = elem('button', 'mic' + (cls ? ' ' + cls : ''));
@@ -70,21 +72,21 @@ async function aufnahmeStart(id) {
     const d = e.data;
     if (hz.aufnahme !== a) return;
     // gl haelt die Leertaste: dort beendet das Loslassen, nach 5 Minuten wird nur nichts mehr angehaengt
-    if (a.id === 'gl' && a.laenge > ctx.sampleRate * 300) return;
+    if (halteModus(a.id) && a.laenge > ctx.sampleRate * 300) return;
     a.teile.push(d);
     a.laenge += d.length;
     let s = 0;
     for (let i = 0; i < d.length; i++) s += d[i] * d[i];
     a.pegel = Math.sqrt(s / d.length);
     for (const b of document.querySelectorAll('.mic.nimmt i')) b.style.transform = `scale(${1 + Math.min(1, a.pegel * 8)})`;
-    if (a.id !== 'gl' && a.laenge > ctx.sampleRate * 300) aufnahmeStopp(); // max. 5 Minuten
+    if (!halteModus(a.id) && a.laenge > ctx.sampleRate * 300) aufnahmeStopp(); // max. 5 Minuten
   };
   quelle.connect(proz);
   proz.connect(ctx.destination); // gibt nur Stille aus (wir kopieren nichts in den Ausgang)
   a.proz = proz;
   hz.aufnahme = a;
   micZeichnen();
-  if (id !== 'gl') hinweis('Listening… click the microphone again to stop');
+  if (!halteModus(id)) hinweis('Listening… click the microphone again to stop');
   return null;
 }
 function wavAus(teile, laenge, rate) {
@@ -102,7 +104,7 @@ function wavAus(teile, laenge, rate) {
 async function aufnahmeStopp(verwerfen) {
   const a = hz.aufnahme;
   if (!a) return { fehler: 'Not recording' };
-  const gl = a.id === 'gl';
+  const gl = halteModus(a.id);
   hz.aufnahme = null;
   try { a.proz.disconnect(); } catch {}
   if (a.strom) for (const t of a.strom.getTracks()) t.stop();
@@ -161,6 +163,60 @@ async function glHoerenEinrichten() {
   hoerenPopAuf();
   return { bereit: false };
 }
+
+// ---------- Terminal-Tabs im Fenster: Leertaste halten = sprechen ----------
+// Kurz tippen = normales Leerzeichen (geht beim Loslassen raus, oder sofort, wenn schon die naechste Taste kommt).
+// Gehalten (> 350 ms) = Aufnahme; Loslassen = Text wird ins Programm eingefuegt (ohne Enter), Esc bricht ab.
+// Nur wenn die Spracheingabe eingerichtet ist; abschaltbar in ⚙ Settings → General → Voice input.
+const LT = { unten: false, timer: null, aktiv: false };
+const ltAn = () => cfg.leertasteSprechen !== false && !!(hz.st && hz.st.bereit) && !!(sitzung && sitzung.id && !sitzung.beendet) && ansicht === 'terminal';
+function ltTippen(t) { if (sitzung && sitzung.id) window.api.write(sitzung.id, t); }
+function ltAnzeige(text) {
+  let b = $('#lt-anzeige');
+  if (!b) { b = elem('div', 'lt-anzeige versteckt'); b.id = 'lt-anzeige'; $('#terms').appendChild(b); }
+  b.textContent = text || '';
+  b.classList.toggle('versteckt', !text);
+}
+async function ltStart() {
+  if (!LT.unten || LT.aktiv) return;
+  if (hz.aufnahme || hz.schreibt) { LT.unten = false; ltTippen(' '); return hinweis('Voice input is busy'); }
+  LT.aktiv = true;
+  ltAnzeige('● Listening…  release Space to finish · Esc cancels');
+  const fehler = await aufnahmeStart('term');
+  if (fehler) { LT.aktiv = false; ltAnzeige(''); hinweis(fehler); }
+}
+async function ltStopp(verwerfen) {
+  LT.aktiv = false; LT.unten = false; clearTimeout(LT.timer);
+  if (!hz.aufnahme || hz.aufnahme.id !== 'term') return ltAnzeige('');
+  ltAnzeige(verwerfen ? '' : 'Turning speech into text…');
+  const r = await aufnahmeStopp(verwerfen);
+  ltAnzeige('');
+  if (r && r.text) { term.paste(r.text); term.focus(); }
+  else if (r && r.fehler && !verwerfen) hinweis(r.kurz ? 'Too short – keep holding Space while you talk' : r.fehler);
+  else if (r && !r.fehler && !verwerfen) hinweis('Didn’t catch anything – try again a bit closer to the microphone');
+}
+el.addEventListener('keydown', (e) => {
+  const leer = e.code === 'Space' && !e.ctrlKey && !e.altKey && !e.metaKey && !e.shiftKey;
+  if (!leer) {
+    if (LT.aktiv && e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); ltStopp(true); return; }
+    // schnelles Tippen: die naechste Taste kommt, bevor die Leertaste oben ist → Leerzeichen jetzt, in der richtigen Reihenfolge
+    if (LT.unten && !LT.aktiv) { clearTimeout(LT.timer); LT.unten = false; ltTippen(' '); }
+    return;
+  }
+  if (!LT.unten && !LT.aktiv && (e.repeat || !ltAn())) return; // aus / nicht eingerichtet: ganz normales Leerzeichen
+  e.preventDefault(); e.stopPropagation();
+  if (e.repeat || LT.unten || LT.aktiv) return;
+  LT.unten = true;
+  LT.timer = setTimeout(ltStart, 350);
+}, true);
+el.addEventListener('keyup', (e) => {
+  if (e.code !== 'Space' || (!LT.unten && !LT.aktiv)) return;
+  e.preventDefault(); e.stopPropagation();
+  clearTimeout(LT.timer);
+  if (LT.aktiv) ltStopp(); else { LT.unten = false; ltTippen(' '); }
+}, true);
+// Fenster verliert den Fokus, waehrend die Leertaste unten ist (kein keyup mehr): Aufnahme normal beenden
+window.addEventListener('blur', () => { if (LT.aktiv) ltStopp(); else if (LT.unten) { clearTimeout(LT.timer); LT.unten = false; } });
 
 // ---------- Einrichten (einmal) ----------
 function hoerenPopAuf() {
@@ -223,7 +279,16 @@ function hoerenMenueZeile(zeile) {
   const m = s && s.bereit ? s.modelle[s.modell] : null;
   const k = elem('button', 'anp-knopf', m ? 'Change' : 'Set up');
   k.addEventListener('click', () => { schliesseMenues(); hoerenPopAuf(); });
-  zeile('Voice input', m ? m.name + ' · finds the language itself · hold Space in the terminal to talk' : 'Not set up – talk instead of typing, runs on your PC', k);
+  // Leertaste halten in den Terminal-Tabs an/aus (nur sinnvoll, wenn eingerichtet)
+  let t = null;
+  if (m) {
+    const an = () => cfg.leertasteSprechen !== false;
+    t = elem('button', 'anp-knopf lt-schalter');
+    const zeige = () => { t.textContent = an() ? 'Hold Space: on' : 'Hold Space: off'; t.title = an() ? 'Holding Space in a terminal tab (Claude Code, Codex, OpenCode …) records your voice – click to turn off' : 'Click to talk by holding Space in the terminal tabs'; };
+    t.addEventListener('click', () => { cfg.leertasteSprechen = !an(); window.api.setConfig({ leertasteSprechen: cfg.leertasteSprechen }); zeige(); });
+    zeige();
+  }
+  zeile('Voice input', m ? m.name + ' · finds the language itself · hold Space in any terminal tab to talk' : 'Not set up – talk instead of typing, runs on your PC', t, k);
 }
 
 // Eintrag im Downloads-Tab

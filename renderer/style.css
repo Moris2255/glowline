@@ -855,3 +855,6 @@ body.link-app #bib-express { display: none !important; }
 /* Scroll-Leisten ueberall dunkel (vorher hell, wo keine eigene Regel stand – z. B. im Update-Fenster) */
 :root { color-scheme: dark; }
 * { scrollbar-width: thin; scrollbar-color: var(--linie) transparent; }
+
+/* Leertaste halten im Terminal: kleine Anzeige unten in der Mitte */
+.lt-anzeige { position: absolute; left: 50%; bottom: 18px; transform: translateX(-50%); z-index: 20; background: var(--bg2); border: 1px solid color-mix(in srgb, var(--akzent) 45%, var(--linie)); color: var(--text); border-radius: 20px; padding: 6px 14px; font-size: 12.5px; pointer-events: none; white-space: nowrap; }

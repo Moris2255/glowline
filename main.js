@@ -1858,6 +1858,52 @@ async function testLauf(ordner) {
       console.log('UPDATE FRAGT', frage1 === 'Restart now' && waehrend && frage2 === 'Restart now' ? 'ok' : 'FEHLT ' + JSON.stringify({ frage1, waehrend, frage2 }));
       console.log('DL KNOPF', punkt && /^downloads true/.test(tab) && zeile === 'downloads' ? 'ok' : 'FEHLT ' + JSON.stringify({ punkt, tab, zeile }));
     }
+    if (was.includes('leertaste')) {
+      // Leertaste in den Terminal-Tabs: kurz = Leerzeichen, gehalten = Aufnahme → Text eingefuegt, Esc bricht ab, aus = normal
+      await js(`zeigeTerminal(); window.__lt = { getippt: [], eingefuegt: [] };
+        window.__altSitzung = sitzung; sitzung = { id: 'test', tool: 'claude', beendet: false };
+        hz.st = Object.assign({}, hz.st, { bereit: true }); cfg.leertasteSprechen = true;
+        ltTippen = (t) => window.__lt.getippt.push(t);
+        term.paste = (t) => window.__lt.eingefuegt.push(t);
+        aufnahmeStart = async (id) => { hz.aufnahme = { id }; return null; };
+        aufnahmeStopp = async (verwerfen) => { hz.aufnahme = null; return verwerfen ? { fehler: 'Cancelled' } : { text: 'hallo welt' }; };
+        term.focus(); 1`); await warte(400);
+      const taste = async (type, extra = {}) => { win.webContents.sendInputEvent({ type, keyCode: 'Space', ...extra }); await warte(30); };
+      const stand = () => js(`JSON.stringify(window.__lt) + ' aktiv=' + LT.aktiv + ' anzeige=' + !document.querySelector('#lt-anzeige')?.classList.contains('versteckt')`);
+      // 1) kurz tippen
+      await taste('keyDown'); await warte(80); await taste('keyUp'); await warte(200);
+      const kurz = await stand();
+      // 2) halten (mit Tasten-Wiederholung), loslassen
+      await js(`window.__lt = { getippt: [], eingefuegt: [] }; 1`);
+      await taste('keyDown'); await warte(250);
+      for (let i = 0; i < 6; i++) { await taste('keyDown', { modifiers: ['isAutoRepeat'] }); await warte(60); }
+      const waehrend = await stand();
+      await bild('leertaste');
+      await taste('keyUp'); await warte(400);
+      const gehalten = await stand();
+      // 3) halten + Esc
+      await js(`window.__lt = { getippt: [], eingefuegt: [] }; 1`);
+      await taste('keyDown'); await warte(600);
+      win.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'Escape' }); await warte(100); win.webContents.sendInputEvent({ type: 'keyUp', keyCode: 'Escape' });
+      await taste('keyUp'); await warte(300);
+      const esc = await stand();
+      // 4) schnelles Tippen: Leertaste noch unten, naechste Taste kommt → Leerzeichen sofort, keine Aufnahme
+      await js(`window.__lt = { getippt: [], eingefuegt: [] }; 1`);
+      await taste('keyDown'); await warte(60);
+      win.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'A' }); await warte(500);
+      await taste('keyUp'); win.webContents.sendInputEvent({ type: 'keyUp', keyCode: 'A' }); await warte(200);
+      const schnell = await stand();
+      // 5) in den Settings ausgeschaltet → Leertaste geht normal durch (nicht abgefangen)
+      await js(`window.__lt = { getippt: [], eingefuegt: [] }; cfg.leertasteSprechen = false; term.focus(); 1`);
+      await taste('keyDown'); await warte(600); await taste('keyUp'); await warte(200);
+      const aus = await stand();
+      await js(`cfg.leertasteSprechen = true; sitzung = window.__altSitzung; 1`);
+      const ok = kurz.startsWith('{"getippt":[" "],"eingefuegt":[]}') && waehrend.includes('aktiv=true anzeige=true') && waehrend.startsWith('{"getippt":[],')
+        && gehalten.startsWith('{"getippt":[],"eingefuegt":["hallo welt"]}') && gehalten.includes('aktiv=false anzeige=false')
+        && esc.startsWith('{"getippt":[],"eingefuegt":[]}') && esc.includes('aktiv=false')
+        && schnell.startsWith('{"getippt":[" "],"eingefuegt":[]}') && aus.startsWith('{"getippt":[],"eingefuegt":[]}');
+      console.log('LEERTASTE', ok ? 'ok' : 'FEHLT', '| kurz', kurz, '| waehrend', waehrend, '| gehalten', gehalten, '| esc', esc, '| schnell', schnell, '| aus', aus);
+    }
     if (was.includes('aufraeumen')) {
       // Update-Ordner: alte und gerade installierte Installer + halbe Downloads weg, ein neuerer fertiger Installer bleibt
       const uo = path.join(process.env.GLOWLINE_TEST, 'update');
