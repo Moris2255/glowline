@@ -79,17 +79,18 @@ class StatsProxy extends EventEmitter {
       }
     }
     // Cloud-Kette ("kette,auto"): Anbieter der Reihe nach, bei Limit/Fehler weiter zum naechsten (kette.js)
-    const kette = backend === 'kette' && this.kette;
+    const kette = backend === 'kette' && this.kette && req.method === 'POST' && !!json && pfad !== '/v1/messages/count_tokens';
+    if (backend === 'kette' && !kette) backend = 'ollama';
     const wolke = !kette && istWolke(backend) && this.wolke;
     if (!kette && !wolke && !this.cfg.backends[backend]) backend = 'ollama';
 
-    if (!wolke && pfad === '/v1/messages/count_tokens') return this.zaehleTokens(req, res, kette ? 'ollama' : backend, pfad + url.search, json);
+    if (!wolke && pfad === '/v1/messages/count_tokens') return this.zaehleTokens(req, res, backend, pfad + url.search, json);
 
     const kopf = {};
     for (const [k, v] of Object.entries(req.headers)) if (!WEG_ANFRAGE.has(k)) kopf[k] = v;
     let versuche = null;
     if (kette) {
-      versuche = json && req.method === 'POST' ? await this.kette.kandidaten(pfad) : [];
+      versuche = await this.kette.kandidaten(pfad);
       if (!versuche.length) {
         res.writeHead(503, { 'content-type': 'application/json' });
         const an = this.kette.einst().modus !== 'aus';
@@ -116,10 +117,14 @@ class StatsProxy extends EventEmitter {
       const v = versuche ? versuche[i] : null;
       const kopfJetzt = { ...kopf };
       const letzter = !versuche || i === versuche.length - 1;
+      // in dieser Anfrage gerade gesperrt (z. B. Tageslimit des ganzen Kontos): die anderen Modelle des Anbieters gar nicht erst fragen
+      if (v && i > 0 && !letzter && v.wolke !== false && this.kette.gesperrt(v.backend + ',' + v.model)) continue;
       let ziel;
       try {
         if (v) {
           backend = v.backend; model = json.model = v.model;
+          // Ollama-eigener Wert (Denken aus) – Cloud-Anbieter kennen ihn nicht
+          if (v.wolke !== false && json.reasoning_effort === 'none') delete json.reasoning_effort;
           if (st) { st.backend = backend; st.model = model; }
           ziel = v.basis ? v.basis + pfad + url.search : zielFuer(backend, kopfJetzt);
         } else ziel = zielFuer(backend, kopfJetzt);

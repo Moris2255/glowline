@@ -52,9 +52,11 @@ class Kette {
     };
   }
   gesperrt(schluessel) {
-    const s = this.sperren.get(schluessel);
-    if (s && s.bis > Date.now()) return s;
-    if (s) this.sperren.delete(schluessel);
+    for (const k of [schluessel.replace(/,.*$/, ',*'), schluessel]) {
+      const s = this.sperren.get(k);
+      if (s && s.bis > Date.now()) return s;
+      if (s) this.sperren.delete(k);
+    }
     return null;
   }
 
@@ -84,14 +86,10 @@ class Kette {
     if (this.test) return this.test.filter((v) => !this.gesperrt(v.backend + ',' + v.model));
     const e = this.einst();
     if (e.modus === 'aus') return [];
+    const ids = e.reihenfolge.filter((id) => konten.WOLKEN[id] && e.an(id) && pfadPasst(id, pfad) && !this.gesperrt(id + ',*') && konten.schluessel(konten.WOLKEN[id].key));
+    const listen = await Promise.all(ids.map((id) => Promise.race([this.modelle(id).catch(() => []), new Promise((ok) => setTimeout(() => ok([]), 4000))])));
     const aus = [];
-    for (const id of e.reihenfolge) {
-      const w = konten.WOLKEN[id];
-      if (!w || !e.an(id) || !pfadPasst(id, pfad) || !konten.schluessel(w.key)) continue;
-      let ms = [];
-      try { ms = await Promise.race([this.modelle(id), new Promise((ok) => setTimeout(() => ok([]), 4000))]); } catch {}
-      for (const m of ms) if (!this.gesperrt(id + ',' + m)) aus.push({ backend: id, model: m, name: w.name, wolke: true });
-    }
+    ids.forEach((id, i) => { for (const m of listen[i]) if (!this.gesperrt(id + ',' + m)) aus.push({ backend: id, model: m, name: konten.WOLKEN[id].name, wolke: true }); });
     if (e.modus === 'cloud-lokal') {
       const l = await this.lokal();
       const m = /^(ollama|lmstudio),(.+)$/.exec(l);
@@ -103,18 +101,23 @@ class Kette {
   // Ein Versuch ist schiefgegangen: sperren und sagen, ob der naechste drankommt
   melde(tab, v, status, kopf, text) {
     const t = String(text || '').slice(0, 3000);
-    let ms = 0, grund = '';
+    let ms = 0, grund = '', ganz = false; // ganz: der ganze Anbieter, nicht nur dieses Modell
+    const schluesselFalsch = /api.?key|invalid.*key|key.*invalid|unauthori[sz]ed|authenticat/i.test(t);
     if (status === 429) {
       const ra = Number(kopf && kopf.get ? kopf.get('retry-after') : 0);
-      ms = ra > 0 ? ra * 1000 : /day|daily|per.?day|quota|RESOURCE_EXHAUSTED/i.test(t) ? bisMorgen() : MIN;
-      grund = 'limit reached';
-    } else if (status === 402) { ms = 6 * STUNDE; grund = 'no credits left'; }
-    else if (status === 401 || status === 403) { ms = STUNDE; grund = 'key not accepted'; }
+      const tag = /day|daily|per.?day|quota|RESOURCE_EXHAUSTED/i.test(t);
+      ms = ra > 0 ? ra * 1000 : tag ? bisMorgen() : MIN;
+      ganz = tag; // Tageslimit gilt fuers Konto, nicht nur fuer ein Modell
+      grund = tag ? 'daily limit reached' : 'limit reached';
+    } else if (status === 402) { ms = 6 * STUNDE; ganz = true; grund = 'no credits left'; }
+    else if (status === 401 || status === 403 || (status === 400 && schluesselFalsch)) { ms = STUNDE; ganz = true; grund = 'key not accepted'; }
+    else if (status === 404 && /data policy|privacy|guardrail/i.test(t)) { ms = STUNDE; ganz = true; grund = 'free models are off in your OpenRouter privacy settings'; }
     else if (status === 404) { ms = 24 * STUNDE; grund = 'model not available'; }
     else if (!status || status === 408 || status >= 500) { ms = MIN; grund = status ? 'error ' + status : 'not reachable'; }
-    else if ([400, 413, 422].includes(status) && /context|too long|too large|token|maximum|length|not support|tool/i.test(t)) grund = 'request too big or not supported';
+    // andere Anbieter verstehen die Anfrage oft trotzdem (zu lang, unbekanntes Feld …): weiter, ohne zu sperren
+    else if (status >= 400 && status < 500) grund = 'could not handle the request';
     else return false;
-    if (ms && v.wolke !== false) this.sperren.set(v.backend + ',' + v.model, { bis: Date.now() + ms, grund, name: v.name });
+    if (ms && v.wolke !== false) this.sperren.set(v.backend + ',' + (ganz ? '*' : v.model), { bis: Date.now() + ms, grund, name: v.name });
     this.grund.set(tab, `${v.name}: ${grund}`);
     return true;
   }
@@ -138,10 +141,10 @@ class Kette {
       let modelle = [];
       if (schluessel) { try { modelle = await Promise.race([this.modelle(id), new Promise((ok) => setTimeout(() => ok(null), 4000))]) || []; } catch {} }
       const sperren = modelle.map((m) => this.gesperrt(id + ',' + m)).filter(Boolean);
-      const alleGesperrt = modelle.length && sperren.length === modelle.length;
+      const alleGesperrt = this.gesperrt(id + ',*') || (modelle.length && sperren.length === modelle.length ? { bis: Math.min(...sperren.map((s) => s.bis)), grund: sperren[0].grund } : null);
       return {
         id, name: w.name, link: w.link, gratis: GRATIS.has(id), an: e.an(id), schluessel, modelle,
-        sperre: alleGesperrt ? { bis: Math.min(...sperren.map((s) => s.bis)), grund: sperren[0].grund } : null,
+        sperre: alleGesperrt ? { bis: alleGesperrt.bis, grund: alleGesperrt.grund } : null,
       };
     }));
     return { modus: e.modus, lokal: e.lokal, anbieter };

@@ -2535,15 +2535,18 @@ async function testLauf(ordner) {
       // Cloud-Kette: Anbieter A am Limit (429) -> B antwortet; B faellt aus -> lokaler Notnagel C; alle weg -> 503
       const e = {};
       const http = require('http');
-      const zaehler = { a: 0, b: 0, c: 0 };
+      const zaehler = { a: 0, b: 0, c: 0, d: 0, e: 0, f: 0, g: 0 };
       const fake = http.createServer((q, r) => {
         const id = q.url.split('/')[1];
         zaehler[id]++;
         let body = '';
         q.on('data', (d) => { body += d; });
         q.on('end', () => {
-          try { e['modell_' + id] = JSON.parse(body).model; e['verlauf_' + id] = JSON.parse(body).messages.length; } catch {}
+          try { e['modell_' + id] = JSON.parse(body).model; e['verlauf_' + id] = JSON.parse(body).messages.length; e['re_' + id] = 'reasoning_effort' in JSON.parse(body); } catch {}
           if (id === 'a') { r.writeHead(429, { 'content-type': 'application/json', 'retry-after': '120' }); return r.end('{"error":{"message":"rate limit"}}'); }
+          if (id === 'd') { r.writeHead(400, { 'content-type': 'application/json' }); return r.end('{"error":{"message":"Unrecognized request argument supplied: foo"}}'); }
+          if (id === 'e') { r.writeHead(429, { 'content-type': 'application/json' }); return r.end('{"error":{"message":"Rate limit exceeded: free-models-per-day"}}'); }
+          if (id === 'f') { r.writeHead(400, { 'content-type': 'application/json' }); return r.end('{"error":{"message":"API key not valid. Please pass a valid API key."}}'); }
           if (id === 'b' && zaehler.b > 1) { r.writeHead(500, { 'content-type': 'application/json' }); return r.end('{"error":{"message":"down"}}'); }
           r.writeHead(200, { 'content-type': 'text/event-stream' });
           r.end(`data: {"choices":[{"delta":{"content":"hi from ${id}"}}]}\n\ndata: [DONE]\n\n`);
@@ -2573,7 +2576,24 @@ async function testLauf(ordner) {
       e.hinweis2 = hinweise.length === 2 && hinweise[1].lokal === true;
       e.dritte = await frage();
       e.ohneNeuenHinweis = hinweise.length === 2;
-      kette.test = [kette.test[0]];
+      // 400 (unbekanntes Feld): weiter ohne Sperre · Tageslimit (429 per-day): ganzer Anbieter gesperrt · falscher Schluessel als 400: ganzer Anbieter
+      const C = kette.test[2];
+      kette.test = [
+        { backend: 'fd', model: 'm-d', name: 'Provider D', basis: `http://127.0.0.1:${fp}/d` },
+        { backend: 'fe', model: 'm-e1', name: 'Provider E', basis: `http://127.0.0.1:${fp}/e` },
+        { backend: 'fe', model: 'm-e2', name: 'Provider E', basis: `http://127.0.0.1:${fp}/e` },
+        { backend: 'ff', model: 'm-f', name: 'Provider F', basis: `http://127.0.0.1:${fp}/f` },
+        C,
+      ];
+      e.vierte = await frage();
+      e.vierte2 = await frage();
+      e.fehler400 = zaehler.d === 2; // 400 sperrt nicht
+      e.tageslimit = zaehler.e === 1 && !!kette.gesperrt('fe,irgendwas'); // zweites Modell von E gar nicht erst versucht
+      e.schluessel400 = zaehler.f === 1 && !!kette.gesperrt('ff,*');
+      e.ohneNone = (await (async () => { kette.test = [{ backend: 'fg', model: 'm-g', name: 'Provider G', basis: `http://127.0.0.1:${fp}/g` }]; await fetch(`http://127.0.0.1:${cfg.port}/s/tK/kette/v1/chat/completions`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ model: 'auto', reasoning_effort: 'none', messages: [{ role: 'user', content: 'x' }] }) }).then((r) => r.text()); return e.re_g === false; })());
+      // GET (z. B. Modellliste) geht ans lokale Backend, nicht in die Kette
+      e.get = (await fetch(`http://127.0.0.1:${cfg.port}/s/tK/kette/v1/models`).then((r) => r.status)) !== 503;
+      kette.test = [kette.test[0], { backend: 'fa', model: 'm-a', name: 'Provider A', basis: `http://127.0.0.1:${fp}/a` }].slice(1);
       e.alleWeg = (await frage()).startsWith('503|');
       kette.test = null;
       // Ein/Aus: „Cloud chain“ im Modell-Menue nur wenn an
@@ -2598,10 +2618,24 @@ async function testLauf(ordner) {
       const cl = await baueBefehl('claude', 'kette,auto', 'tabT', '');
       e.claude = !!cl.fehlt || String(cl.args[cl.args.length - 1]).includes('kette,auto');
       await js(`schliesseBib()`);
+      // optional echt: keine Cloud-Schluessel -> die Kette landet beim lokalen Ollama (OpenAI- und Claude-Code-Format)
+      if (process.env.GLOWLINE_TEST_KETTE_ECHT) {
+        cfg.kette = { modus: 'cloud-lokal', lokal: 'ollama,' + process.env.GLOWLINE_TEST_KETTE_ECHT };
+        const oa = await fetch(`http://127.0.0.1:${cfg.port}/s/tE/kette/v1/chat/completions`, { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer glowline' },
+          body: JSON.stringify({ model: 'kette,auto', reasoning_effort: 'none', messages: [{ role: 'user', content: 'Say only the word OK.' }] }) });
+        e.echtOpenAI = oa.status + '|' + String(((await oa.json()).choices || [{}])[0].message?.content || '').trim().slice(0, 40);
+        const an = await fetch(`http://127.0.0.1:${cfg.port}/s/tE/kette/v1/messages`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-api-key': 'glowline', 'anthropic-version': '2023-06-01' },
+          body: JSON.stringify({ model: 'kette,auto', max_tokens: 200, messages: [{ role: 'user', content: 'Say only the word OK.' }] }) });
+        const aj = await an.json();
+        e.echtClaude = an.status + '|' + String((aj.content || []).map((x) => x.text || '').join('')).trim().slice(0, 40) + '|' + (aj.error ? JSON.stringify(aj.error).slice(0, 120) : '');
+        e.echtHinweis = hinweise.some((h) => h.lokal);
+        await fetch(cfg.backends.ollama + '/api/generate', { method: 'POST', body: JSON.stringify({ model: process.env.GLOWLINE_TEST_KETTE_ECHT, keep_alive: 0 }) }).then((r) => r.text()).catch(() => {});
+        console.log('KETTE ECHT', JSON.stringify({ openai: e.echtOpenAI, claude: e.echtClaude, hinweis: e.echtHinweis }));
+      }
       cfg.kette = vorher; kette.melden = altMelden; speichereConfig();
       fake.close();
       const ok = e.erste === '200|hi from b' && e.kontext && e.hinweis1 && e.zweite === '200|hi from c' && e.aGesperrt && e.hinweis2 && e.dritte === '200|hi from c'
-        && e.ohneNeuenHinweis && e.alleWeg && e.ausListe && e.ausAntwort && e.anListe && e.seite === '8|4|true|cloud-lokal' && e.reihenfolge && e.zustand && e.claude;
+        && e.ohneNeuenHinweis && e.vierte === '200|hi from c' && e.vierte2 === '200|hi from c' && e.fehler400 && e.tageslimit && e.schluessel400 && e.ohneNone && e.get && e.alleWeg && e.ausListe && e.ausAntwort && e.anListe && e.seite === '8|4|true|cloud-lokal' && e.reihenfolge && e.zustand && e.claude;
       console.log('KETTE', ok ? 'ok' : 'FEHLT', JSON.stringify(e));
     }
     if (was.includes('leertaste')) {
