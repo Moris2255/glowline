@@ -19,6 +19,7 @@ const freieArgs = [];
 let nurAusgabe = false;
 let EINGEBETTET = false; // laeuft als Tab im Glowline-Fenster: die Werte-Leiste und Updates zeigt das Fenster selbst
 let START_MODUS = ''; // ⚙ Settings → CLIs → Start mode (auto / plan)
+let START_MODELL = ''; // im Fenster gewaehltes Modell (z. B. Cloud chain) – bleibt ueber Neustarts des Tabs
 for (let i = 0; i < argv.length; i++) {
   const a = argv[i];
   if (a === '--api') apiDatei = argv[++i];
@@ -26,6 +27,7 @@ for (let i = 0; i < argv.length; i++) {
   else if (a === '-p' || a === '--print') nurAusgabe = true;
   else if (a === '--eingebettet') EINGEBETTET = true;
   else if (a === '--modus') START_MODUS = argv[++i] || '';
+  else if (a === '--modell') START_MODELL = argv[++i] || '';
   else if (a === '-h' || a === '--help' || a === '/?') { hilfeText(); process.exit(0); }
   else if (a === '-v' || a === '--version') { const k = liesApi(); console.log('Glowline Code' + (k && k.version ? ' ' + k.version : '')); process.exit(0); }
   else freieArgs.push(a);
@@ -274,7 +276,7 @@ async function verbinden(melde) {
 // ---------- Zustand ----------
 const S = {
   verlauf: [], // { role, content, medien, datei, anhang, lokal, fehler, rolle, bild }
-  fest: '', immerDenken: false, immerSchnell: false, ziel: '',
+  fest: START_MODELL, immerDenken: false, immerSchnell: false, ziel: '',
   sitzung: { start: Date.now(), nachrichten: 0, tokens: 0 },
   laeuft: null, // { req, antwort, start }
   wartend: null,
@@ -350,7 +352,7 @@ function befehlTreffer() {
 }
 
 const ROLLE = { schnell: 'fast', denker: 'thinking', coder: 'coder', sehen: 'vision' };
-const modellName = (id) => { if (!id) return ''; const m = info && info.modelle.find((x) => x.id === id); return (m && m.name) || String(id).split(',').pop(); };
+const modellName = (id) => { if (!id) return ''; if (id === 'kette,auto') return 'Cloud chain'; const m = info && info.modelle.find((x) => x.id === id); return (m && m.name) || String(id).split(',').pop(); };
 
 // ---------- Bildschirm: Ausgabe waechst von oben, die Eingabe klebt immer ganz unten ----------
 // live.zeile = so viele Bildschirmzeilen sind oben mit Ausgabe belegt; darunter Luecke, dann Fortschritt + Eingabe
@@ -1064,6 +1066,8 @@ async function agentWeiter(L, args, r, K, aufgabe) {
 function hinweisZeile(t) { drucke(f(C.dunkel, '  ⎿ ') + f(C.gelb, t)); }
 // Nachfragen (Freigabe, Plan bauen?): Kasten ueber der Eingabe, Tasten oder ↑↓ + Enter
 // im Glowline-Tab erscheint die Frage auch in der Bubble oben am Bildschirm (Antwort kommt als Taste zurueck)
+// /model oder /auto im Tab: das Fenster merkt sich die Wahl (Knopf unten rechts, naechster Start des Tabs)
+const meldeModell = () => { if (process.env.GLOWLINE_TAB) anfrage('POST', '/modell', { tab: process.env.GLOWLINE_TAB, model: S.fest || '' }).catch(() => {}); };
 const meldeFrage = (fr) => { if (process.env.GLOWLINE_TAB) anfrage('POST', '/frage', { tab: process.env.GLOWLINE_TAB, frage: fr }).catch(() => {}); };
 function frage(titel, optionen, lauf = null, mehr = {}) {
   return new Promise((ok) => {
@@ -1858,10 +1862,11 @@ async function befehlOderSenden(text) {
       const treffer = nr || l.find((x) => x.name.toLowerCase() === q || x.id.toLowerCase() === q) || l.find((x) => x.name.toLowerCase().startsWith(q)) || l.find((x) => x.id.toLowerCase().includes(q));
       if (!treffer) { hinweis('No model called “' + rest + '” – type /model for the list'); break; }
       S.fest = treffer.id; S.immerDenken = false; S.immerSchnell = false;
+      meldeModell();
       hinweis('Every message now goes to ' + treffer.name);
       break;
     }
-    case 'auto': S.fest = ''; S.immerDenken = false; S.immerSchnell = false; hinweis('Cowork picks the model again'); break;
+    case 'auto': S.fest = ''; S.immerDenken = false; S.immerSchnell = false; meldeModell(); hinweis('Cowork picks the model again'); break;
     case 'effort': {
       const jetzt = S.immerDenken ? 'high' : S.immerSchnell ? 'low' : 'medium';
       const stufe = { low: 'low', l: 'low', fast: 'low', min: 'low', medium: 'medium', m: 'medium', mid: 'medium', auto: 'medium', high: 'high', h: 'high', max: 'high', think: 'high' }[rest.toLowerCase()];

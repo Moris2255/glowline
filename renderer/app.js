@@ -34,7 +34,7 @@ const ARTEX_FREI = true;
 const imChat = () => ansicht === 'chat' || ansicht === 'studio'; // Studio nutzt das Chat-Modell fuer den Prompt-Helfer
 const BACKEND_NAME = { kette: 'Cloud chain', ollama: 'Ollama', lmstudio: 'LM Studio', abo: 'Claude subscription', chatgpt: 'ChatGPT account', anthropic: 'Anthropic API', openai: 'OpenAI API', openrouter: 'OpenRouter', gemini: 'Google Gemini', deepseek: 'DeepSeek', groq: 'Groq', mistral: 'Mistral', xai: 'xAI' };
 const backendVon = (id) => (/^([a-z]+),/.exec(id || '') || [])[1] || 'ollama';
-const istWolkeId = (id) => /^(abo|chatgpt|anthropic|openai|openrouter|gemini|deepseek|groq|mistral|xai),/.test(id || '');
+const istWolkeId = (id) => /^(kette|abo|chatgpt|anthropic|openai|openrouter|gemini|deepseek|groq|mistral|xai),/.test(id || '');
 const aktiveKennung = () => (imChat() ? 'chat' : sitzung && sitzung.kennung);
 let liste = null; // Modell-Liste
 let status = { loaded: [] };
@@ -108,7 +108,12 @@ window.api.onExit((id, code) => {
 async function starteSitzung(neu) {
   const tool = neu.tool || (sitzung && sitzung.tool) || cfg.defaultTool || 'claude';
   const ohneModell = tool === 'shell' || tool === 'glowline' || !!KONTO[tool];
-  const model = ohneModell ? null : neu.model || (sitzung && sitzung.model) || cfg.defaultModel || (await standardModell());
+  let model = ohneModell ? null : neu.model || (sitzung && sitzung.model) || cfg.defaultModel || (await standardModell());
+  // Glowline Code: ohne Wahl entscheidet Cowork (Auto); ein festgelegtes Modell (z. B. Cloud chain) bleibt gespeichert
+  if (tool === 'glowline') {
+    const gl = neu.model || (sitzung && sitzung.tool === 'glowline' ? sitzung.model : null) || cfg.glModell || null;
+    model = gl && (!liste || alleModelle().some((m) => m.id === gl)) ? gl : null;
+  }
   const cwd = neu.cwd || (sitzung && sitzung.cwd) || cfg.lastDir;
   // ohne Modell: Hinweis zum Modell-Server - ausser das Werkzeug fehlt, dann zeigt das Terminal die Installationshilfe
   if (!model && !ohneModell && (await window.api.tools().catch(() => ({})))[tool] !== false) {
@@ -133,6 +138,7 @@ async function starteSitzung(neu) {
   if (r.fehlt) hinweis('Installing ' + WERKZEUG_NAME[r.fehlt] + ' – it starts by itself when done');
   else if (model) warneKlein(model, tool);
   if (tool !== 'shell') { cfg.defaultTool = tool; if (model) cfg.defaultModel = model; }
+  if (tool === 'glowline') cfg.glModell = model || '';
   cfg.lastDir = r.cwd;
   const ordner = r.cwd.replace(/^C:\\Users\\[^\\]+/i, '~');
   $('#titel-text').innerHTML = '';
@@ -1220,6 +1226,7 @@ function warneKlein(id, tool) {
   return true;
 }
 function modellAnzeige(id) {
+  if (id === 'kette,auto') return 'Cloud chain';
   const m = istWolkeId(id) && alleModelle().find((x) => x.id === id);
   return m ? m.name : anzeigeName(id).name;
 }
@@ -1246,8 +1253,9 @@ function waehleModell(id) {
     // Glowline Code: ein Modell fuer alles festlegen (wie /model im Tab); /auto laesst Cowork wieder waehlen
     window.api.write(sitzung.id, '\x15/model ' + id);
     setTimeout(() => window.api.write(sitzung.id, '\r'), 150);
-    cfg.defaultModel = id;
-    window.api.setConfig({ defaultModel: id });
+    sitzung.model = id;
+    cfg.defaultModel = cfg.glModell = id;
+    window.api.setConfig({ defaultModel: id, glModell: id });
     if (!warneKlein(id, 'glowline')) hinweis('Glowline Code now uses ' + modellAnzeige(id) + ' for everything – /auto lets Cowork pick again');
     zeichneLeiste();
     return;
@@ -1273,6 +1281,14 @@ function zeichneModelle() {
   if (!$('#modelle').classList.contains('versteckt')) zeichneFavoriten();
   if (bibOffen()) zeichneBib();
 }
+
+// gl im Tab hat sein Modell gewechselt (/model, /auto): Knopf unten rechts zeigt es
+window.api.onGlModell(({ tab, model }) => {
+  cfg.glModell = model;
+  if (!sitzung || sitzung.tool !== 'glowline' || sitzung.kennung !== tab) return;
+  sitzung.model = model || null;
+  zeichneLeiste();
+});
 
 function zeichneFavoriten() {
   zeichneKetteMini(true);

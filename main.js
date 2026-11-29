@@ -745,7 +745,8 @@ async function baueBefehl(tool, modellId, tab, aufgabe) {
     // ueber eine .cmd wie gl.cmd: direkt gestartet bekommt die Glowline-exe (Fensterprogramm) keine Konsole im Tab
     const cmd = path.join(app.getPath('userData'), 'gl-tab.cmd');
     fs.writeFileSync(cmd, terminal.cmdDatei(process.execPath, cliPfad(), path.join(app.getPath('userData'), 'terminal.json')));
-    return { file: 'cmd.exe', args: ['/d', '/c', cmd, '--eingebettet', ...designs.modusArgs('glowline', cliEinst('glowline').modus)], env: { ...env, GLOWLINE_TAB: tab } };
+    const fest = /^[a-z]+,[^\s"&|<>^%]+$/.test(String(modellId || '')) ? ['--modell', modellId] : [];
+    return { file: 'cmd.exe', args: ['/d', '/c', cmd, '--eingebettet', ...designs.modusArgs('glowline', cliEinst('glowline').modus), ...fest], env: { ...env, GLOWLINE_TAB: tab } };
   }
   if (INSTALL[tool]) {
     exe = await findeProgramm(INSTALL[tool].exe || tool, pfad);
@@ -2030,8 +2031,34 @@ async function testLauf(ordner) {
       const nachModell = await schirm();
       const modellOk = !modellId || /Every message now goes to/.test(nachModell);
       const menue = await js(`menueReihenfolge()[0] + '|' + !!document.querySelector('#tools > [data-tool="glowline"]')`);
+      // Cloud-Kette im Tab waehlen, dann ⚙ Settings oeffnen + schliessen: Knopf und gl bleiben bei der Kette
+      const ketteVorher = cfg.kette;
+      cfg.kette = { modus: 'nur-cloud' };
+      await js(`window.api.models().then((l) => { liste = l; waehleModell('kette,auto'); }); 1`); await warte(2500);
+      const chipNachWahl = await js(`$('#modell-name').textContent`);
+      await js(`$('#einst-chip').click()`); await warte(1500);
+      await bild('gltab-einst');
+      await js(`schliesseBib()`); await warte(800);
+      const chipNachEinst = await js(`$('#modell-name').textContent`);
+      await js(`window.api.write(sitzung.id, '/status'); 1`); await warte(300); await js(`window.api.write(sitzung.id, '\\r'); 1`); await warte(1200);
+      const glStatus = (await schirm()).split('\n').filter((x) => /Model/.test(x)).slice(-1)[0] || '';
+      // Tab neu starten (wie Enter nach dem Beenden oder Werkzeug neu oeffnen): gl startet wieder mit der Kette
+      await js(`starteSitzung({ tool: 'glowline' }); 1`);
+      let neu = '';
+      for (let i = 0; i < 40 && !/Ask anything/.test(neu); i++) { await warte(500); neu = await schirm(); }
+      await js(`window.api.write(sitzung.id, '/status'); 1`); await warte(300); await js(`window.api.write(sitzung.id, '\\r'); 1`); await warte(1200);
+      const glNeustart = (await schirm()).split('\n').filter((x) => /Model/.test(x)).slice(-1)[0] || '';
+      const chipNeustart = await js(`$('#modell-name').textContent`);
+      // /auto im Tab: Knopf zeigt sofort wieder Auto, gespeichert ist nichts mehr
+      await js(`window.api.write(sitzung.id, '/auto'); 1`); await warte(300); await js(`window.api.write(sitzung.id, '\\r'); 1`); await warte(1200);
+      const chipAuto = await js(`$('#modell-name').textContent`);
+      const gespeichertAuto = cfg.glModell === '';
+      await js(`cfg.glModell = ''; 1`); cfg.glModell = '';
+      const ketteOk = chipNachWahl === 'Cloud chain' && chipNachEinst === 'Cloud chain' && /Cloud chain \(fixed\)/.test(glStatus) && /Cloud chain \(fixed\)/.test(glNeustart) && chipNeustart === 'Cloud chain' && chipAuto === 'Auto' && gespeichertAuto;
+      console.log('GL TAB KETTE', ketteOk ? 'ok' : 'FEHLT', JSON.stringify({ chipNachWahl, chipNachEinst, glStatus, glNeustart, chipNeustart, chipAuto, gespeichertAuto }));
+      cfg.kette = ketteVorher;
       await js(`starteSitzung({ tool: 'shell' }); 1`); await warte(800);
-      const ok = kopfDa && ohneLeiste && ohneUpdate && modellOk && menue === 'glowline|true' && /Glowline Code/.test(titel);
+      const ok = kopfDa && ohneLeiste && ohneUpdate && modellOk && ketteOk && menue === 'glowline|true' && /Glowline Code/.test(titel);
       console.log('GL TAB', ok ? 'ok' : 'FEHLT', JSON.stringify({ kopfDa, ohneLeiste, ohneUpdate, modellId, modellOk, menue, titel }));
       if (!ok) console.log('GL TAB SCHIRM', JSON.stringify(text.split('\n').filter((x) => x.trim()).slice(-25)));
     }
@@ -2487,9 +2514,9 @@ async function testLauf(ordner) {
       const mo = await baueBefehl('opencode', 'ollama,qwen3:8b', 'tabT', '');
       e.modusOpencode = !!mo.fehlt || JSON.parse(mo.env.OPENCODE_CONFIG_CONTENT).default_agent === 'plan';
       const mg = await baueBefehl('glowline', 'ollama,qwen3:8b', 'tabT', '');
-      e.modusGl = mg.args.join(' ').endsWith('--eingebettet --modus auto');
+      e.modusGl = mg.args.join(' ').endsWith('--eingebettet --modus auto --modell ollama,qwen3:8b') && (await baueBefehl('glowline', '', 'tabT', '')).args.join(' ').endsWith('--eingebettet --modus auto');
       cfg.clis.glowline.modus = 'edits'; // gibt es bei Glowline Code nicht -> normal
-      e.modusFalsch = (await baueBefehl('glowline', 'ollama,qwen3:8b', 'tabT', '')).args.join(' ').endsWith('--eingebettet');
+      e.modusFalsch = (await baueBefehl('glowline', '', 'tabT', '')).args.join(' ').endsWith('--eingebettet');
       cfg.clis.claude.modus = '';
       const mn = await baueBefehl('claude', 'ollama,qwen3:8b', 'tabT', '');
       e.modusNormal = !!mn.fehlt || !/--dangerously|--permission-mode/.test(letzte(mn));
@@ -2620,6 +2647,7 @@ async function testLauf(ordner) {
       e.reihenfolge = (cfg.kette.reihenfolge || []).slice(0, 2).join(',') === 'gemini,openrouter';
       // Modell-Menue: Feld mit Modus-Knoepfen + Anbietern; Klick auf „Only cloud“ stellt um
       await js(`schliesseBib(); $('#modell-chip').click()`); await warte(1500);
+      e.chip = await js(`modellAnzeige('kette,auto') + '|' + istWolkeId('kette,auto')`);
       e.mini = await js(`document.querySelectorAll('#m-kette .kette-modi button').length + '|' + document.querySelectorAll('#m-kette .mk-anbieter').length + '|' + !!document.querySelector('#m-kette .mk-nutzen')`);
       await bild('kette-menue');
       await js(`document.querySelector('#m-kette [data-modus="nur-cloud"]').click()`); await warte(1200);
@@ -2648,7 +2676,7 @@ async function testLauf(ordner) {
       cfg.kette = vorher; kette.melden = altMelden; speichereConfig();
       fake.close();
       const ok = e.erste === '200|hi from b' && e.kontext && e.hinweis1 && e.zweite === '200|hi from c' && e.aGesperrt && e.hinweis2 && e.dritte === '200|hi from c'
-        && e.ohneNeuenHinweis && e.vierte === '200|hi from c' && e.vierte2 === '200|hi from c' && e.fehler400 && e.tageslimit && e.schluessel400 && e.ohneNone && e.get && e.alleWeg && e.ausListe && e.ausAntwort && e.anListe && e.zu === '4|0|true|cloud-lokal' && e.seite === '8|4|true|cloud-lokal' && e.keyFeld && e.reihenfolge && /^3\|[1-9]\d*\|true$/.test(e.mini) && e.miniModus && e.zustand && e.claude;
+        && e.ohneNeuenHinweis && e.vierte === '200|hi from c' && e.vierte2 === '200|hi from c' && e.fehler400 && e.tageslimit && e.schluessel400 && e.ohneNone && e.get && e.alleWeg && e.ausListe && e.ausAntwort && e.anListe && e.zu === '4|0|true|cloud-lokal' && e.seite === '8|4|true|cloud-lokal' && e.keyFeld && e.chip === 'Cloud chain|true' && e.reihenfolge && /^3\|[1-9]\d*\|true$/.test(e.mini) && e.miniModus && e.zustand && e.claude;
       console.log('KETTE', ok ? 'ok' : 'FEHLT', JSON.stringify(e));
     }
     if (was.includes('leertaste')) {
@@ -4187,6 +4215,13 @@ function terminalStarten() {
       return Object.values(statistik.stand().tage || {}).reduce((a, t) => a + (t.dollar || 0), 0);
     },
     frage: (tab, f) => { if (/^t\d+$/.test(tab)) blase.frage(tab, f); },
+    // gl im Tab hat ein Modell festgelegt (/model, /auto oder unten rechts): merken + Knopf im Fenster nachziehen
+    glModell: (tab, m) => {
+      if (!/^t\d+$/.test(tab)) return;
+      m = typeof m === 'string' && /^[a-z]+,\S+$/.test(m) ? m : '';
+      if ((cfg.glModell || '') !== m) { cfg.glModell = m; speichereConfig(); }
+      sende('gl-modell', { tab, model: m });
+    },
     setzeDesign: (id) => {
       if (designs.GL[id]) { cfg.clis = mische(cfg.clis || {}, { glowline: { design: id } }); speichereConfig(); sende('config', cfg); }
       return cfg.clis.glowline.design;

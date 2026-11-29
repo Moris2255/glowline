@@ -59,6 +59,11 @@ async function anfrage(req, res, schluessel, port) {
       if (d.frage) d.frage(String(a.tab || ''), a.frage && typeof a.frage === 'object' ? a.frage : null);
       return json(res, 200, { ok: true });
     }
+    if (req.method === 'POST' && url.pathname === '/modell') {
+      const a = await body(req);
+      if (d.glModell) d.glModell(String(a.tab || ''), a.model);
+      return json(res, 200, { ok: true });
+    }
     if (req.method === 'POST' && url.pathname === '/design') {
       const a = await body(req);
       return json(res, 200, { design: d.setzeDesign(String(a.design || '')) });
@@ -75,6 +80,7 @@ async function anfrage(req, res, schluessel, port) {
         if (kanal === 'studio' && p && vorgang && p.vorgang === vorgang && !p.fertig) schreib({ studio: { prozent: p.prozent, text: p.text } });
       };
       const tab = /^t\d+$/.test(String(a.tab || '')) ? a.tab : 'chat'; // gl im Tab: Messungen unter der Kennung des Tabs
+      if (d.glModell && tab !== 'chat' && !(a.agent && a.agent.weiter)) d.glModell(tab, a.auto ? '' : a.model);
       const stat = (s) => {
         if (!s || s.tab !== tab) return;
         if (s.phase === 'erstes') schreib({ stat: { ttft: s.ttft } });
