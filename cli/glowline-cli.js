@@ -15,11 +15,13 @@ let apiDatei = path.join(process.env.APPDATA || os.homedir(), 'Glowline', 'termi
 let appExe = null;
 const freieArgs = [];
 let nurAusgabe = false;
+let EINGEBETTET = false; // laeuft als Tab im Glowline-Fenster: die Werte-Leiste und Updates zeigt das Fenster selbst
 for (let i = 0; i < argv.length; i++) {
   const a = argv[i];
   if (a === '--api') apiDatei = argv[++i];
   else if (a === '--app') appExe = argv[++i];
   else if (a === '-p' || a === '--print') nurAusgabe = true;
+  else if (a === '--eingebettet') EINGEBETTET = true;
   else if (a === '-h' || a === '--help' || a === '/?') { hilfeText(); process.exit(0); }
   else if (a === '-v' || a === '--version') { const k = liesApi(); console.log('Glowline Code' + (k && k.version ? ' ' + k.version : '')); process.exit(0); }
   else freieArgs.push(a);
@@ -242,6 +244,8 @@ function historieMerken(t) {
   try { fs.writeFileSync(histDatei(), JSON.stringify(S.historie)); } catch {}
 }
 
+// im Fenster-Tab ueberfluessig: Updates und Autostart regelt das Fenster
+const NUR_DRAUSSEN = ['update', 'autostart'];
 const BEFEHLE = [
   { n: 'help', info: 'show all commands and keys' },
   { n: 'clear', alias: ['new'], info: 'start a new chat' },
@@ -273,7 +277,7 @@ function befehlTreffer() {
   const m = /^\/([a-z]*)$/i.exec(S.eingabe);
   if (!m) return [];
   const w = m[1].toLowerCase();
-  return BEFEHLE.filter((b) => b.n.startsWith(w) || (b.alias || []).some((a) => a.startsWith(w)));
+  return BEFEHLE.filter((b) => !(EINGEBETTET && NUR_DRAUSSEN.includes(b.n)) && (b.n.startsWith(w) || (b.alias || []).some((a) => a.startsWith(w))));
 }
 
 const ROLLE = { schnell: 'fast', denker: 'thinking', coder: 'coder', sehen: 'vision' };
@@ -377,7 +381,8 @@ function liveZeilen() {
       const name = ('/' + b.n + (b.arg ? ' ' + b.arg : '')).padEnd(24);
       z.push(kuerze((an ? f(C.hell, '  › ' + name) : f(C.leise, '    ' + name)) + f(an ? C.text : C.dunkel, b.info), w));
     });
-  } else if (hoehe() >= 18) z.push(fusszeile(w, false), ...leiste(w));
+  } else if (EINGEBETTET) z.push(fusszeile(w, false)); // im Fenster: Werte stehen schon in dessen Leiste darunter
+  else if (hoehe() >= 18) z.push(fusszeile(w, false), ...leiste(w));
   else z.push(fusszeile(w, true));
   return { oben, unten: z, cur };
 }
@@ -432,7 +437,7 @@ function fusszeile(w, mitWerten) {
   if (mitWerten && S.gespart >= 0.01) teile.push([2, f(C.leise, 'saved ') + wert(S.gespart.toFixed(2) + ' $', ' today')]);
   if (S.ziel) teile.push([1, f(C.leise, 'goal: ' + kuerze(S.ziel, 24))]);
   // neue Version da (wie bei OpenCode): rechts unten zeigen, /update installiert sie
-  const rechts = S.laeuft ? f(C.dunkel, 'Esc stop') : S.updateNeu ? f(C.gelb, '✦ New update available: ' + S.updateNeu) + f(C.dunkel, ' · ') + f(C.hell, '/update')
+  const rechts = S.laeuft ? f(C.dunkel, 'Esc stop') : S.updateNeu && !EINGEBETTET ? f(C.gelb, '✦ New update available: ' + S.updateNeu) + f(C.dunkel, ' · ') + f(C.hell, '/update')
     : f(C.dunkel, S.letztes ? 'Ctrl+O open · / commands' : '/ commands');
   const baue = () => '  ' + teile.map((t) => t[1]).join(f(C.dunkel, ' · '));
   let links = baue();

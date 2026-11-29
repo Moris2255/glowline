@@ -526,7 +526,7 @@ const INSTALL = {
   droid: { name: 'Droid', ps: 'https://app.factory.ai/cli/windows', konto: true },
   cline: { name: 'Cline', npm: 'cline', konto: true },
 };
-const WERKZEUG = { ...Object.fromEntries(Object.entries(INSTALL).map(([k, v]) => [k, v.name])), shell: 'PowerShell' };
+const WERKZEUG = { ...Object.fromEntries(Object.entries(INSTALL).map(([k, v]) => [k, v.name])), shell: 'PowerShell', glowline: 'Glowline Code' };
 function meldung(env, zeilen) {
   const text = ['', ...zeilen, ''].map((t, i) => `Write-Host ${q(t)}${i === 1 ? ' -ForegroundColor Yellow' : i > 1 && t ? ' -ForegroundColor DarkGray' : ''}`).join('; ');
   return { file: 'powershell.exe', args: ['-NoLogo', '-NoProfile', '-NoExit', '-Command', text], env };
@@ -643,6 +643,13 @@ async function baueBefehl(tool, modellId, tab, aufgabe) {
   const env = mitPfad(sauberesEnv(), pfad);
   let zeile = null;
   let exe = null;
+  // Glowline Code (gl) als Tab: laeuft mit Glowlines eigenem Programm und spricht mit dieser App (Cowork, Modelle, Studio)
+  if (tool === 'glowline') {
+    // ueber eine .cmd wie gl.cmd: direkt gestartet bekommt die Glowline-exe (Fensterprogramm) keine Konsole im Tab
+    const cmd = path.join(app.getPath('userData'), 'gl-tab.cmd');
+    fs.writeFileSync(cmd, terminal.cmdDatei(process.execPath, cliPfad(), path.join(app.getPath('userData'), 'terminal.json')));
+    return { file: 'cmd.exe', args: ['/d', '/c', cmd, '--eingebettet'], env };
+  }
   if (INSTALL[tool]) {
     exe = await findeProgramm(INSTALL[tool].exe || tool, pfad);
     if (!exe) return { file: 'powershell.exe', args: ['-NoLogo', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-NoExit', '-File', installSkript(tool)], env, fehlt: tool };
@@ -1857,6 +1864,32 @@ async function testLauf(ordner) {
       await js(`document.querySelector('#up-spaeter').click(); zeigeUpdate(${JSON.stringify({ ...upd, neu: null, bereit: false })}); 1`);
       console.log('UPDATE FRAGT', frage1 === 'Restart now' && waehrend && frage2 === 'Restart now' ? 'ok' : 'FEHLT ' + JSON.stringify({ frage1, waehrend, frage2 }));
       console.log('DL KNOPF', punkt && /^downloads true/.test(tab) && zeile === 'downloads' ? 'ok' : 'FEHLT ' + JSON.stringify({ punkt, tab, zeile }));
+    }
+    if (was.includes('gltab')) {
+      // Glowline Code als Tab: gl laeuft im Fenster-Terminal, ohne eigene Werte-Leiste und ohne /update, Menue-Eintrag oben
+      const schirm = () => js(`(() => { const b = term.buffer.active, z = []; for (let i = 0; i < b.length; i++) { const l = b.getLine(i); if (l) z.push(l.translateToString(true)); } return z.join('\\n'); })()`);
+      await js(`zeigeTerminal(); starteSitzung({ tool: 'glowline' }); 1`);
+      let text = '';
+      for (let i = 0; i < 40 && !/Ask anything/.test(text); i++) { await warte(500); text = await schirm(); }
+      await bild('gltab');
+      const titel = await js(`document.querySelector('#titel-text').textContent`);
+      const kopfDa = /Glowline Code/.test(text) && /Ask anything/.test(text);
+      const ohneLeiste = !/GPU power|First token|Saved costs|Prefill/.test(text);
+      // Befehlsliste: /up… findet im Tab kein /update
+      await js(`window.api.write(sitzung.id, '/up'); 1`); await warte(700);
+      const befehle = await schirm();
+      const ohneUpdate = !/\/update/.test(befehle);
+      await js(`window.api.write(sitzung.id, '\x15'); 1`); await warte(300);
+      // Modell unten rechts waehlen → /model im Tab
+      const modellId = await js(`(alleModelle().find((m) => !m.wolke) || {}).id || ''`);
+      if (modellId) { await js(`waehleModell('${modellId}')`); await warte(1500); }
+      const nachModell = await schirm();
+      const modellOk = !modellId || /Every message now goes to/.test(nachModell);
+      const menue = await js(`menueReihenfolge()[0] + '|' + !!document.querySelector('#tools > [data-tool="glowline"]')`);
+      await js(`starteSitzung({ tool: 'shell' }); 1`); await warte(800);
+      const ok = kopfDa && ohneLeiste && ohneUpdate && modellOk && menue === 'glowline|true' && /Glowline Code/.test(titel);
+      console.log('GL TAB', ok ? 'ok' : 'FEHLT', JSON.stringify({ kopfDa, ohneLeiste, ohneUpdate, modellId, modellOk, menue, titel }));
+      if (!ok) console.log('GL TAB SCHIRM', JSON.stringify(text.split('\n').filter((x) => x.trim()).slice(-25)));
     }
     if (was.includes('klein')) {
       // Warnung bei zu kleinem Modell fuer Coding-Agenten (Groesse aus Ollama oder dem Namen, MoE "a1b" zaehlt aktiv)

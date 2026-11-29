@@ -4,7 +4,7 @@ const $ = (s) => document.querySelector(s);
 const zahl = (n, d = 0) => (n == null || !isFinite(n) ? '–' : n.toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d }));
 const kurz = (n) => (n == null ? '–' : n >= 1000 ? zahl(n / 1000, n >= 10000 ? 0 : 1) + 'k' : String(n));
 const WERKZEUG_NAME = {
-  claude: 'Claude Code', codex: 'Codex', opencode: 'OpenCode', antigravity: 'Antigravity',
+  glowline: 'Glowline Code', claude: 'Claude Code', codex: 'Codex', opencode: 'OpenCode', antigravity: 'Antigravity',
   gemini: 'Gemini CLI', qwen: 'Qwen Code', copilot: 'GitHub Copilot', droid: 'Droid', cline: 'Cline', shell: 'PowerShell',
 };
 // Werkzeuge mit eigenem Konto: waehlen ihr Modell selbst (Glowline startet sie nur im Ordner)
@@ -107,7 +107,7 @@ window.api.onExit((id, code) => {
 
 async function starteSitzung(neu) {
   const tool = neu.tool || (sitzung && sitzung.tool) || cfg.defaultTool || 'claude';
-  const ohneModell = tool === 'shell' || !!KONTO[tool];
+  const ohneModell = tool === 'shell' || tool === 'glowline' || !!KONTO[tool];
   const model = ohneModell ? null : neu.model || (sitzung && sitzung.model) || cfg.defaultModel || (await standardModell());
   const cwd = neu.cwd || (sitzung && sitzung.cwd) || cfg.lastDir;
   // ohne Modell: Hinweis zum Modell-Server - ausser das Werkzeug fehlt, dann zeigt das Terminal die Installationshilfe
@@ -242,14 +242,14 @@ document.addEventListener('mousedown', (e) => {
 
 // Werkzeug-Menue anpassen: Reihenfolge und welche Eintraege man sieht (cfg.menue)
 const MENUE_TEILE = {
-  claude: '#tools > [data-tool="claude"]', codex: '#tools > [data-tool="codex"]', opencode: '#tools > [data-tool="opencode"]',
+  glowline: '#tools > [data-tool="glowline"]', claude: '#tools > [data-tool="claude"]', codex: '#tools > [data-tool="codex"]', opencode: '#tools > [data-tool="opencode"]',
   antigravity: '#tools > [data-tool="antigravity"]', mehr: '#tools > [data-klapp="agenten"], #tools > [data-g="agenten"]',
   cowork: '#tools > [data-modus]', studio: '#tools > [data-studio]',
 };
-const MENUE_NAME = { claude: 'Claude Code', codex: 'Codex', opencode: 'OpenCode', antigravity: 'Antigravity', mehr: 'More agents', cowork: 'Cowork', studio: 'Studio' };
+const MENUE_NAME = { glowline: 'Glowline Code', claude: 'Claude Code', codex: 'Codex', opencode: 'OpenCode', antigravity: 'Antigravity', mehr: 'More agents', cowork: 'Cowork', studio: 'Studio' };
 function menueReihenfolge() {
   const r = ((cfg.menue && cfg.menue.reihenfolge) || []).filter((id, i, a) => MENUE_TEILE[id] && a.indexOf(id) === i);
-  for (const id of Object.keys(MENUE_TEILE)) if (!r.includes(id)) r.push(id);
+  for (const id of Object.keys(MENUE_TEILE)) if (!r.includes(id)) { if (id === 'glowline') r.unshift(id); else r.push(id); }
   return r;
 }
 function ordneMenue() {
@@ -1085,6 +1085,16 @@ function waehleModell(id) {
     zeichneLeiste();
     return;
   }
+  if (sitzung && !sitzung.beendet && sitzung.tool === 'glowline') {
+    // Glowline Code: ein Modell fuer alles festlegen (wie /model im Tab); /auto laesst Cowork wieder waehlen
+    window.api.write(sitzung.id, '\x15/model ' + id);
+    setTimeout(() => window.api.write(sitzung.id, '\r'), 150);
+    cfg.defaultModel = id;
+    window.api.setConfig({ defaultModel: id });
+    if (!warneKlein(id, 'glowline')) hinweis('Glowline Code now uses ' + modellAnzeige(id) + ' for everything – /auto lets Cowork pick again');
+    zeichneLeiste();
+    return;
+  }
   if (!sitzung || sitzung.beendet || sitzung.tool === 'shell') return starteSitzung({ model: id, tool: sitzung && sitzung.tool === 'shell' ? cfg.defaultTool : undefined });
   const gleicheQuelle = istWolkeId(id) ? backendVon(id) === backendVon(sitzung.model) : !istWolkeId(sitzung.model);
   if (sitzung.tool === 'claude' && gleicheQuelle) {
@@ -1697,10 +1707,12 @@ function zeichneLeiste() {
     $('#modell-info').append(i);
   } else {
     $('#modell-info').textContent = sitzung && sitzung.tool === 'shell' ? 'PowerShell · no model'
+      : sitzung && sitzung.tool === 'glowline' ? 'Glowline Code · Cowork picks the right model for each message'
       : sitzung && KONTO[sitzung.tool] ? `${WERKZEUG_NAME[sitzung.tool]} · own ${KONTO[sitzung.tool]}, models chosen inside it` : 'No model active';
   }
   $('#tool-name').textContent = ansicht === 'studio' ? 'Studio · ' + BEREICHE[sz.bereich].name : ansicht === 'chat' ? 'Cowork' : sitzung ? WERKZEUG_NAME[sitzung.tool] : 'Tool';
-  $('#modell-name').textContent = modelId ? kurzName : sitzung && KONTO[sitzung.tool] && !imChat() && ansicht === 'terminal' ? 'own account' : 'no model';
+  $('#modell-name').textContent = modelId ? kurzName : sitzung && KONTO[sitzung.tool] && !imChat() && ansicht === 'terminal' ? 'own account'
+    : sitzung && sitzung.tool === 'glowline' && !imChat() && ansicht === 'terminal' ? 'Auto' : 'no model';
   $('#modell-chip').title = (modelId || '') + '\nClick: manage models';
   $('#modell-punkt').classList.toggle('an', !!geladen);
 
