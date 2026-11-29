@@ -12,9 +12,24 @@ let ac = null, asset = null, datei = null, timer = null;
 
 function init(hilfen) {
   d = hilfen;
+  aufraeumen();
   if (d.test) return;
   setTimeout(() => automatisch(), 15000); // nicht gleich beim Start, erst wenn alles laeuft
   timer = setInterval(() => automatisch(), 6 * 3600 * 1000);
+}
+
+// Nach dem Update: schon installierte (gleich alte oder aeltere) Installer und halbe Downloads loeschen,
+// damit nicht dauerhaft ~120 MB im Update-Ordner liegen bleiben. Ein neuerer, fertig geladener Installer bleibt.
+function aufraeumen() {
+  let weg = 0;
+  try {
+    for (const f of fs.readdirSync(d.ordner)) {
+      const m = /^Glowline-(?:Link-)?Setup-(\d+\.\d+\.\d+)\.exe(\.part)?$/.exec(f);
+      if (!m || (!m[2] && neuer(m[1], d.version))) continue;
+      try { fs.rmSync(path.join(d.ordner, f), { force: true }); weg++; } catch {}
+    }
+  } catch {}
+  return weg;
 }
 
 const stand = () => ({ version: d.version, modus: modus(), ...st });
@@ -126,4 +141,4 @@ function beimBeenden() {
   if (modus() === 'auto' && st.bereit) installieren(false);
 }
 
-module.exports = { init, stand, pruefen, laden, abbrechen, jetzt, beimBeenden, neuer };
+module.exports = { init, stand, pruefen, laden, abbrechen, jetzt, beimBeenden, neuer, aufraeumen };

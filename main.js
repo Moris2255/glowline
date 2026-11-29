@@ -1858,6 +1858,18 @@ async function testLauf(ordner) {
       console.log('UPDATE FRAGT', frage1 === 'Restart now' && waehrend && frage2 === 'Restart now' ? 'ok' : 'FEHLT ' + JSON.stringify({ frage1, waehrend, frage2 }));
       console.log('DL KNOPF', punkt && /^downloads true/.test(tab) && zeile === 'downloads' ? 'ok' : 'FEHLT ' + JSON.stringify({ punkt, tab, zeile }));
     }
+    if (was.includes('aufraeumen')) {
+      // Update-Ordner: alte und gerade installierte Installer + halbe Downloads weg, ein neuerer fertiger Installer bleibt
+      const uo = path.join(process.env.GLOWLINE_TEST, 'update');
+      fs.mkdirSync(uo, { recursive: true });
+      const v = app.getVersion();
+      const dateien = ['Glowline-Setup-1.0.0.exe', `Glowline-Setup-${v}.exe`, 'Glowline-Setup-99.0.0.exe', 'Glowline-Setup-99.0.0.exe.part', 'Glowline-Link-Setup-2.0.0.exe', 'andere.txt'];
+      for (const f of dateien) fs.writeFileSync(path.join(uo, f), 'x');
+      const weg = update.aufraeumen();
+      const rest = fs.readdirSync(uo).sort().join(',');
+      for (const f of fs.readdirSync(uo)) fs.rmSync(path.join(uo, f), { force: true });
+      console.log('UPDATE AUFRAEUMEN', weg === 4 && rest === 'Glowline-Setup-99.0.0.exe,andere.txt' ? 'ok' : 'FEHLT', weg, rest);
+    }
     if (was.includes('appupdate')) {
       // App-Updates: lokales "GitHub" (file://), Klon wie beim Hinzufuegen, neue Version erkennen und holen
       const { execFileSync } = require('child_process');
