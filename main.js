@@ -1074,7 +1074,7 @@ const blase = new Blase({
   hauptfenster: () => win, cfg: () => cfg, test: !!process.env.GLOWLINE_TEST,
   schreibe: (tab, t) => { const p = ptys.get(Number(String(tab).slice(1))); if (p) p.write(t); },
 });
-ipcMain.on('blase:vorschau', () => blase.vorschau());
+ipcMain.on('blase:vorschau', (_e, stil) => blase.vorschau(stil));
 
 ipcMain.handle('pty:spawn', async (_e, o) => {
   const id = naechsteId++;
@@ -2334,6 +2334,11 @@ async function testLauf(ordner) {
       e.frage = z.art + '|' + z.titel + '|' + z.info;
       e.frageDom = await bj(`document.getElementById('b').className + '|' + document.querySelector('.name').textContent + '|' + [...document.querySelectorAll('button.wahl')].map((x) => x.textContent).join(',')`);
       await bildB('blase-frage');
+      // Klicks: Maus ueber dem Allow-Knopf -> trifft die Form, daneben (durchsichtig) -> nicht
+      await warte(200);
+      const kb = await bj(`(() => { const r = document.querySelector('button.wahl.haupt').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
+      const wb = blase.w.getBounds();
+      e.treffer = !!blase.form && blase.trifft({ x: wb.x + kb.x, y: wb.y + kb.y }) && !blase.trifft({ x: wb.x + 3, y: wb.y + 200 });
       // Glowline verlassen: das Terminal meldet „Fokus weg“ (ESC[O) – die Frage muss bleiben
       await js(`window.api.write(sitzung.id, '\\x1b[O'); window.api.write(sitzung.id, '\\x1b[I'); 1`); await warte(500);
       e.fokusMeldung = blase.anzeige().art === 'frage';
@@ -2341,7 +2346,9 @@ async function testLauf(ordner) {
       e.antwort = !!blase.letzteAntwort && blase.letzteAntwort.taste === '\r' && blase.letzteAntwort.tab === k && blase.anzeige().art !== 'frage';
       // Haupt-Agent antwortet ohne Werkzeug: fertig
       await post([{ role: 'user', content: 'Build the game' }, { role: 'assistant', content: 'x' }, { role: 'user', content: 'y' }]);
-      await warte(900);
+      await warte(600);
+      e.nachlauf = blase.anzeige().art === 'arbeitet'; // noch nicht „fertig“ – oft geht es gleich weiter
+      await warte(2600);
       z = blase.anzeige();
       e.fertig = z.art + '|' + z.titel;
       await bildB('blase-fertig');
@@ -2377,7 +2384,7 @@ async function testLauf(ordner) {
       await bild('blase-cli');
       await js(`setzeCli('antigravity', { blase: true }); 1`);
       await js(`oeffneEinstellungen('allgemein')`); await warte(600);
-      e.einst = await js(`[...document.querySelectorAll('#einst-inhalt select')].some((x) => x.value === 'immer' && [...x.options].some((o) => o.value === 'fragen'))`);
+      e.einst = await js(`[...document.querySelectorAll('#einst-inhalt select')].some((x) => x.value === 'immer' && [...x.options].some((o) => o.value === 'nurfragen')) && document.querySelectorAll('.blase-wahl').length === 2 && document.querySelector('.blase-wahl.an').dataset.stil === 'insel'`);
       await bild('blase-einst');
       await js(`schliesseBib(); 1`);
       // Vorschau-Knopf spielt den Ablauf auch, wenn Glowline vorne ist
@@ -2385,12 +2392,24 @@ async function testLauf(ordner) {
       e.vorschau = JSON.parse(blase.letzte).art === 'arbeitet';
       blase.geoeffnet = null; blase.klick({ aktion: 'oeffnen', tab: 'demo' });
       e.vorschauOeffnen = blase.geoeffnet === '' && !blase.demo;
+      // Aussehen „Tropfen“: faellt herunter und schwebt (nicht mit der Kante verbunden)
+      cfg.blaseStil = 'tropfen'; blase.fokusTest = false;
+      blase.frage(k, { titel: 'Create game.js?', info: 'new file · 120 lines', optionen: [{ text: 'Yes', taste: 'y' }, { text: 'Yes, always', taste: 'a' }, { text: 'No', taste: 'n' }] });
+      for (const [i, t] of [[1, 60], [2, 120], [3, 110], [4, 90]]) { /* Einzelbilder vom Fallen */ await warte(t); await bildB('blase-fall-' + i); }
+      e.faellt = await bj(`document.getElementById('b').className + '|' + document.body.className`);
+      await warte(1100);
+      e.tropfen = await bj(`(() => { const r = document.getElementById('b').getBoundingClientRect(); return document.getElementById('b').className + '|' + document.body.className + '|' + (r.top > 10); })()`);
+      await bildB('blase-tropfen');
+      blase.frage(k, null); await warte(400);
+      cfg.blase = 'nurfragen'; Object.assign(T, { fertig: Date.now() }); blase.aendern();
+      e.nurFragenModus = JSON.parse(blase.letzte).art === 'weg';
+      cfg.blase = 'immer'; T.fertig = 0; delete cfg.blaseStil;
       delete blase.fokusTest;
       cfg.backends.ollama = altOllama;
       fake.close();
       const ok = e.denkt === 'arbeitet|Claude Code|thinking…' && e.werkzeug === 'arbeitet|▸ Read  src/game.js' && e.dom === 'arbeitet zeigt|Claude Code|▸ Read  src/game.js' && e.sichtbar
         && e.frage === 'frage|Do you want to proceed?|Run the tests' && e.frageDom === 'frage zeigt|Glowline needs your opinion|Deny,Allow' && e.antwort
-        && e.fertig === 'fertig|Claude Code is done' && e.fokusMeldung && e.oeffnen && e.vorschauOeffnen && e.fokus && e.nurFragen && e.immer && e.aus && e.cliAus && e.cliAn && e.cliZeile && e.einst && e.vorschau;
+        && e.fertig === 'fertig|Claude Code is done' && e.nachlauf && e.treffer && /^fall\|stil-tropfen/.test(e.faellt) && e.tropfen === 'frage zeigt|stil-tropfen|true' && e.nurFragenModus && e.fokusMeldung && e.oeffnen && e.vorschauOeffnen && e.fokus && e.nurFragen && e.immer && e.aus && e.cliAus && e.cliAn && e.cliZeile && e.einst && e.vorschau;
       console.log('BLASE', ok ? 'ok' : 'FEHLT', JSON.stringify(e));
     }
     if (was.includes('hfsuche')) {

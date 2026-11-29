@@ -20,6 +20,8 @@ const JA = /(1\.\s*Yes|Yes, proceed|Yes, allow|Allow once|Accept)/;
 const SCHIRM_OPTIONEN = [{ text: 'Allow', taste: '\r' }, { text: 'Deny', taste: '\x1b' }];
 const W = 560, H = 230;
 const FERTIG_ZEIGEN = 7000, ARBEIT_AB = 1500, WERKZEUG_HAELT = 90000;
+// Agent antwortet ohne Werkzeug und macht gleich weiter (Ziel-Check, Nachfass): erst nach dieser Zeit gilt er als fertig
+const NACHLAUF = 2500, WEITER_IN = 10000;
 
 // Terminal-Ausgabe -> lesbarer Text (Cursor-Spruenge werden Zeilenumbrueche)
 function sauber(t) {
@@ -44,8 +46,28 @@ class Blase {
     this.demo = null;
     this.timer = setInterval(() => this.aendern(), 1000);
     this.timer.unref?.();
-    ipcMain.on('blase:maus', (e, an) => { if (this.w && e.sender === this.w.webContents) this.w.setIgnoreMouseEvents(!an, { forward: true }); });
+    // Klicks: die Seite meldet, wo ihre Form gerade ist – ist die Maus darueber, nimmt das Fenster Klicks an,
+    // sonst gehen sie durch (Windows leitet Mausbewegungen an durchklickbare Fenster nicht zuverlaessig weiter)
+    this.form = null;
+    this.greift = false;
+    ipcMain.on('blase:form', (e, r) => { if (this.w && e.sender === this.w.webContents && r && typeof r === 'object') this.form = { x: +r.x || 0, y: +r.y || 0, w: +r.w || 0, h: +r.h || 0 }; });
+    this.mausTimer = setInterval(() => this.mausPruefen(), 40);
+    this.mausTimer.unref?.();
     ipcMain.on('blase:klick', (e, a) => { if (this.w && e.sender === this.w.webContents) this.klick(a || {}); });
+  }
+
+  // liegt der Punkt (Bildschirm) auf der Form der Bubble?
+  trifft(p) {
+    if (!this.w || this.w.isDestroyed() || !this.form || !p) return false;
+    const b = this.w.getBounds(), f = this.form;
+    return p.x >= b.x + f.x && p.x <= b.x + f.x + f.w && p.y >= b.y + f.y && p.y <= b.y + f.y + f.h;
+  }
+  mausPruefen() {
+    if (!this.sichtbar || !this.w || this.w.isDestroyed()) return;
+    const an = this.trifft(screen.getCursorScreenPoint());
+    if (an === this.greift) return;
+    this.greift = an;
+    this.w.setIgnoreMouseEvents(!an, { forward: true });
   }
 
   tab(t) {
@@ -63,7 +85,10 @@ class Blase {
     const T = this.tab(st.tab);
     st.blase = true;
     T.laeuft++;
-    if (!T.seit) T.seit = Date.now();
+    clearTimeout(T.endeTimer);
+    T.nachlauf = false;
+    // gerade erst „fertig“ und gleich weiter: dieselbe Arbeit, also ohne Pause und mit der alten Zeit weiterzeigen
+    if (!T.seit) T.seit = T.ende && Date.now() - T.ende < WEITER_IN ? T.altSeit : Date.now();
     T.fertig = 0;
     T.frage = null; // eine neue Anfrage heisst: die Frage ist beantwortet
     T.puffer = '';
@@ -80,7 +105,16 @@ class Blase {
   // --- von der Subagent-Ansicht: der Haupt-Agent hat einen Schritt beendet ---
   agent(tab, x) {
     const T = this.tab(tab);
-    if (x.fertig) { T.fertig = Date.now(); T.seit = 0; T.werkzeug = null; }
+    if (x.fertig) {
+      // nicht sofort „fertig“: oft kommt gleich die naechste Anfrage (sonst klappt die Bubble kurz weg und wieder auf)
+      T.nachlauf = true;
+      clearTimeout(T.endeTimer);
+      T.endeTimer = setTimeout(() => {
+        if (T.laeuft || !T.nachlauf) return;
+        Object.assign(T, { nachlauf: false, fertig: Date.now(), ende: Date.now(), altSeit: T.seit, seit: 0, werkzeug: null });
+        this.aendern();
+      }, NACHLAUF);
+    }
     else if (x.werkzeuge && x.werkzeuge.length) T.werkzeug = { ...x.werkzeuge[x.werkzeuge.length - 1], zeit: Date.now() };
     this.aendern();
   }
@@ -141,13 +175,13 @@ class Blase {
     const jetzt = Date.now(), liste = [...this.tabs.entries()].filter(([, T]) => !(clis[T.tool] && clis[T.tool].blase === false));
     const name = (t, T) => NAMEN[T.tool] || NAMEN[t] || 'Glowline';
     const f = liste.find(([, T]) => T.frage);
-    const arbeit = liste.filter(([, T]) => T.seit && (T.laeuft || (T.werkzeug && jetzt - T.werkzeug.zeit < WERKZEUG_HAELT)));
+    const arbeit = liste.filter(([, T]) => T.seit && (T.laeuft || T.nachlauf || (T.werkzeug && jetzt - T.werkzeug.zeit < WERKZEUG_HAELT)));
     if (f) {
       const [t, T] = f;
       return { art: 'frage', tab: t, name: name(t, T), titel: T.frage.titel, info: T.frage.info, optionen: T.frage.optionen, mehr: arbeit.filter(([x]) => x !== t).length };
     }
     const a = arbeit.sort((x, y) => x[1].seit - y[1].seit)[0];
-    if (a && jetzt - a[1].seit > ARBEIT_AB) {
+    if (a && (jetzt - a[1].seit > ARBEIT_AB || this.zuletztArt === 'arbeitet')) {
       const [t, T] = a;
       // zuletzt aufgerufenes Werkzeug (z. B. „▸ Bash  npm test“), sonst denkt er noch
       const unter = t === 'chat' ? 'answering…' : T.werkzeug ? '▸ ' + T.werkzeug.name + (T.werkzeug.info ? '  ' + T.werkzeug.info : '') : 'thinking…';
@@ -164,8 +198,11 @@ class Blase {
   }
   aendern() {
     let z = this.anzeige();
-    const modus = (this.cfg() || {}).blase || 'immer';
-    if (!this.demo && (modus === 'aus' || this.fokus() || (modus === 'fragen' && z.art === 'arbeitet'))) z = { art: 'weg' };
+    const c = this.cfg() || {}, modus = c.blase || 'immer';
+    if (!this.demo && (modus === 'aus' || this.fokus() || (modus === 'fragen' && z.art === 'arbeitet') || (modus === 'nurfragen' && z.art !== 'frage'))) z = { art: 'weg' };
+    this.zuletztArt = z.art;
+    // Aussehen: „insel“ waechst aus der oberen Kante, „tropfen“ faellt herunter und schwebt
+    if (z.art !== 'weg') z = { ...z, stil: (this.demo && this.demoStil) || (c.blaseStil === 'tropfen' ? 'tropfen' : 'insel') };
     const s = JSON.stringify(z);
     if (s === this.letzte) return;
     this.letzte = s;
@@ -186,6 +223,8 @@ class Blase {
       const b = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).bounds;
       w.setBounds({ x: Math.round(b.x + (b.width - W) / 2), y: b.y, width: W, height: H });
       w.setIgnoreMouseEvents(true, { forward: true });
+      this.greift = false;
+      this.form = null;
       if (!this.test) w.showInactive();
       w.setAlwaysOnTop(true, 'screen-saver');
       this.sichtbar = true;
@@ -248,8 +287,9 @@ class Blase {
     } catch {}
   }
   // ⚙ Settings → General → „Show me“: kurzer Durchlauf, auch wenn Glowline vorne ist
-  vorschau() {
+  vorschau(stil) {
     clearTimeout(this.demoTimer);
+    this.demoStil = stil === 'tropfen' || stil === 'insel' ? stil : null;
     const schritte = [
       [{ art: 'arbeitet', tab: 'demo', name: 'Claude Code', unter: '▸ Edit  src/game.js', seit: Date.now() - 42000, mehr: 0 }, 3500],
       [{ art: 'frage', tab: 'demo', name: 'Claude Code', titel: 'Do you want to proceed?', info: 'npm test', optionen: SCHIRM_OPTIONEN, mehr: 0 }, 4500],

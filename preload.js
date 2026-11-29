@@ -11,7 +11,7 @@ contextBridge.exposeInMainWorld('api', {
   onStat: (cb) => ipcRenderer.on('stat', (_e, s) => cb(s)),
   onAgenten: (cb) => ipcRenderer.on('agenten', (_e, s) => cb(s)),
   onBlaseOeffnen: (cb) => ipcRenderer.on('blase:oeffnen', (_e, t) => cb(t)),
-  blaseVorschau: () => ipcRenderer.send('blase:vorschau'),
+  blaseVorschau: (stil) => ipcRenderer.send('blase:vorschau', stil),
   onZoom: (cb) => ipcRenderer.on('zoom', (_e, z) => cb(z)),
   onVollbild: (cb) => ipcRenderer.on('vollbild', (_e, an) => cb(an)),
   onStatus: (cb) => ipcRenderer.on('status', (_e, s) => cb(s)),

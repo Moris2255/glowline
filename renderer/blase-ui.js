@@ -49,10 +49,21 @@ function setze(z) {
   jetzt = z;
   clearTimeout(wechsel);
   if (z.art === 'weg') { b.className = 'weg'; return; }
-  const gleich = alt.art === z.art && alt.tab === z.tab;
-  if (alt.art === 'weg') {
-    // erst ein kleiner Tropfen, dann geht er auf
+  const stil = z.stil === 'tropfen' ? 'tropfen' : 'insel';
+  const neuerStil = !document.body.classList.contains('stil-' + stil);
+  document.body.className = 'stil-' + stil;
+  const gleich = alt.art === z.art && alt.tab === z.tab && !neuerStil;
+  if (alt.art === 'weg' || neuerStil) {
     fuelle(z);
+    if (stil === 'tropfen') {
+      // ein Tropfen loest sich von der Kante, faellt, setzt kurz auf und geht dann auf
+      b.className = 'fall';
+      void b.offsetWidth;
+      document.body.classList.add('faellt');
+      wechsel = setTimeout(() => { document.body.classList.remove('faellt'); b.className = z.art + ' zeigt'; }, 500);
+      return;
+    }
+    // Insel: erst ein kleiner Tropfen an der Kante, dann geht er auf
     b.className = 'tropfen';
     wechsel = setTimeout(() => { b.className = z.art + ' zeigt'; }, 190);
   } else if (gleich) {
@@ -66,7 +77,14 @@ function setze(z) {
 }
 
 window.blase.an(setze);
-b.addEventListener('mouseenter', () => window.blase.maus(true));
-b.addEventListener('mouseleave', () => window.blase.maus(false));
+// wo die Form gerade ist (auch waehrend der Animation) – darueber nimmt das Fenster Klicks an, sonst gehen sie durch
+let letzteForm = '';
+setInterval(() => {
+  const r = b.getBoundingClientRect(), insel = document.body.classList.contains('stil-insel');
+  const f = jetzt.art === 'weg' || r.height < 4 ? { x: 0, y: 0, w: 0, h: 0 }
+    : { x: Math.round(r.left - (insel ? 18 : 0)), y: Math.max(0, Math.round(r.top)), w: Math.round(r.width + (insel ? 36 : 0)), h: Math.round(r.bottom - Math.max(0, r.top)) };
+  const t = JSON.stringify(f);
+  if (t !== letzteForm) { letzteForm = t; window.blase.form(f); }
+}, 60);
 b.addEventListener('click', () => { if (jetzt.art === 'arbeitet' || jetzt.art === 'fertig') window.blase.klick({ aktion: 'oeffnen', tab: jetzt.tab }); });
 setInterval(() => { const z = b.querySelector('.zeit'); if (z && jetzt.art === 'arbeitet') z.textContent = dauer(jetzt.seit); }, 1000);

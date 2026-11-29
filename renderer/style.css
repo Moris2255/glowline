@@ -927,3 +927,6 @@ body.link-app #bib-express { display: none !important; }
 .sa-mini .f2 { width: 18px; height: 12px; right: 14px; top: 14px; border: 1px solid var(--bg); }
 .sa-mini .p { width: 18px; height: 6px; right: 5px; bottom: 5px; border-radius: 3px; background: var(--leise); }
 .sa-mini.aus .m { opacity: .7; }
+/* Bubble-Aussehen in ⚙ Settings → General */
+.sa-mini.bl-insel .k { left: 15px; right: 15px; top: 0; height: 9px; border-radius: 0 0 6px 6px; background: var(--text); }
+.sa-mini.bl-tropfen .k { left: 15px; right: 15px; top: 7px; height: 9px; border-radius: 6px; background: var(--text); }

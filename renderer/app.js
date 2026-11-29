@@ -334,8 +334,9 @@ function zeichneEinstellungen() {
 
     gruppe('Bubble');
     zeile('Bubble outside Glowline', 'When you’re in another app, a small drop at the top of the screen shows what the agent is doing – and asks you when it needs your OK',
-      auswahl('blase', [['immer', 'Always'], ['fragen', 'Questions and done'], ['aus', 'Off']], cfg.blase || 'immer', (n) => 'Bubble: ' + n),
-      knopf('Show me', 'Plays the bubble once, so you can see how it looks', () => window.api.blaseVorschau()));
+      auswahl('blase', [['immer', 'Always'], ['fragen', 'Questions and done'], ['nurfragen', 'Only questions'], ['aus', 'Off']], cfg.blase || 'immer', (n) => 'Bubble: ' + n));
+    zeile('Bubble design', 'Island grows out of the top edge of the screen · Drop falls down from the top and floats', blaseStile());
+
 
     gruppe('Voice');
     hoerenMenueZeile(zeile);
@@ -2091,6 +2092,29 @@ function leisteEinpassen() {
   mo.observe(document.body, { attributes: true, attributeFilter: ['data-ansicht'] });
   window.addEventListener('resize', bald);
   bald();
+}
+
+// ⚙ Settings → General: Aussehen der Bubble mit kleinen Skizzen, Klick spielt sie gleich einmal vor
+function blaseStile() {
+  const box = elem('div', 'sa-wahlen');
+  const jetzt = cfg.blaseStil === 'tropfen' ? 'tropfen' : 'insel';
+  for (const [stil, name, info] of [['insel', 'Island', 'Grows out of the top edge of the screen'], ['tropfen', 'Drop', 'Falls down from the top and floats']]) {
+    const b = elem('button', 'sa-wahl blase-wahl' + (stil === jetzt ? ' an' : ''));
+    b.dataset.stil = stil;
+    b.title = info + ' – click to see it';
+    const mini = elem('span', 'sa-mini bl-' + stil);
+    mini.append(elem('i', 'k'));
+    b.append(mini, elem('span', null, name));
+    b.addEventListener('click', () => {
+      cfg.blaseStil = stil;
+      window.api.setConfig({ blaseStil: stil });
+      hinweis('Bubble design: ' + name + ' – ' + info.toLowerCase());
+      window.api.blaseVorschau(stil);
+      zeichneEinstellungen();
+    });
+    box.appendChild(b);
+  }
+  return box;
 }
 
 // Klick auf die Bubble oben am Bildschirm: Glowline kommt nach vorne – hier noch den passenden Bereich zeigen
