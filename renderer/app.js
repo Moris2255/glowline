@@ -464,6 +464,7 @@ const CLI_LISTE = [
   ['antigravity', 'Antigravity', 'Google'],
 ];
 const cliWert = (id) => (cfg.clis && cfg.clis[id]) || {};
+const modusName = (m) => ((cliDesigns && cliDesigns.modi) || []).find((x) => x[0] === m)?.[1] || '';
 function setzeCli(id, patch) {
   cfg.clis = cfg.clis || {};
   cfg.clis[id] = { ...cliWert(id), ...patch };
@@ -519,7 +520,8 @@ function zeichneClis(box) {
     const t = elem('div', 'einst-text');
     const v = cliWert(id);
     const zus = (id === 'glowline' ? (cliDesigns.gl[v.design] || cliDesigns.gl.glowline).name + ' design'
-      : cliDesigns.themes[id] ? themeName(id) + (id === 'claude' && v.lokal ? ' · local tweak on' : '') : 'its own look') + (v.blase === false ? ' · no bubble' : '');
+      : cliDesigns.themes[id] ? themeName(id) + (id === 'claude' && v.lokal ? ' · local tweak on' : '') : 'its own look') + (v.blase === false ? ' · no bubble' : '')
+      + (v.modus && modusName(v.modus) ? ' · ' + modusName(v.modus).toLowerCase() : '');
     t.append(elem('b', null, name), elem('small', null, von + ' · ' + zus));
     kopf.append(t, elem('span', 'cli-pfeil', '›'));
     kopf.addEventListener('click', () => { if (cliAuf.has(id)) cliAuf.delete(id); else cliAuf.add(id); zeichneEinstellungen(); });
@@ -563,6 +565,15 @@ function zeichneClis(box) {
       const was = { codex: ['Syntax theme', 'Same as /theme in Codex – colours for code and diffs'], opencode: ['Theme', 'Same as /theme in OpenCode'], qwen: ['Theme', 'Same as /theme in Qwen Code'] }[id];
       zeile(was[0], was[1] + ' – only in Glowline’s tabs · applies to new tabs',
         auswahlCli(id, 'theme', [...eigen, ...cliDesigns.themes[id]], v.theme || '', (n) => name + ' theme: ' + n + ' (new tabs)'));
+    }
+    // Start-Modus: womit das CLI in Glowlines Tabs startet (z. B. ohne Fragen)
+    const modi = (cliDesigns.modi || []).filter(([m]) => (cliDesigns.modusFuer[id] || ['']).includes(m));
+    if (modi.length > 1) {
+      const jetzt = modi.some((x) => x[0] === (v.modus || '')) ? v.modus || '' : '';
+      const mz = zeile('Start mode', modi.find((x) => x[0] === jetzt)[2] + ' · applies to new tabs',
+        auswahlCli(id, 'modus', modi.map((x) => [x[0], x[1]]), jetzt, (n, m) => name + ' starts ' + (m ? 'with „' + n + '“' : 'normally') + ' (new tabs)'));
+      mz.classList.add('modus-zeile');
+      if (jetzt === 'auto') mz.classList.add('warn');
     }
     const sa = SA_ARTEN.find((x) => x[0] === (v.subagenten || 'chip'));
     const z = zeile('Subagents', sa[2] + (id === 'codex' ? ' · Codex itself has no subagents yet' : ''), saAuswahl(id));

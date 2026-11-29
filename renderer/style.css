@@ -930,3 +930,5 @@ body.link-app #bib-express { display: none !important; }
 /* Bubble-Aussehen in ⚙ Settings → General */
 .sa-mini.bl-insel .k { left: 15px; right: 15px; top: 0; height: 9px; border-radius: 0 0 6px 6px; background: var(--text); }
 .sa-mini.bl-tropfen .k { left: 15px; right: 15px; top: 7px; height: 9px; border-radius: 6px; background: var(--text); }
+/* ⚙ Settings → CLIs: Start-Modus „No questions“ leicht warnend */
+.modus-zeile.warn small { color: #e0b060; }

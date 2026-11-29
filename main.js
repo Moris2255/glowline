@@ -722,6 +722,7 @@ function nutzerStatuszeile() {
 function cliEinst(tool) {
   const e = { ...((cfg.clis && cfg.clis[tool]) || {}) };
   if (!designs.passt(tool, e.theme)) e.theme = '';
+  if (!designs.modusPasst(tool, e.modus)) e.modus = '';
   return e;
 }
 
@@ -737,13 +738,13 @@ async function baueBefehl(tool, modellId, tab, aufgabe) {
     // ueber eine .cmd wie gl.cmd: direkt gestartet bekommt die Glowline-exe (Fensterprogramm) keine Konsole im Tab
     const cmd = path.join(app.getPath('userData'), 'gl-tab.cmd');
     fs.writeFileSync(cmd, terminal.cmdDatei(process.execPath, cliPfad(), path.join(app.getPath('userData'), 'terminal.json')));
-    return { file: 'cmd.exe', args: ['/d', '/c', cmd, '--eingebettet'], env: { ...env, GLOWLINE_TAB: tab } };
+    return { file: 'cmd.exe', args: ['/d', '/c', cmd, '--eingebettet', ...designs.modusArgs('glowline', cliEinst('glowline').modus)], env: { ...env, GLOWLINE_TAB: tab } };
   }
   if (INSTALL[tool]) {
     exe = await findeProgramm(INSTALL[tool].exe || tool, pfad);
     if (!exe) return { file: 'powershell.exe', args: ['-NoLogo', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-NoExit', '-File', installSkript(tool)], env, fehlt: tool };
     if (INSTALL[tool].konto) {
-      const args = ['-NoLogo', '-NoProfile', '-NoExit', '-Command', `& ${q(exe)}`];
+      const args = ['-NoLogo', '-NoProfile', '-NoExit', '-Command', [`& ${q(exe)}`, ...designs.modusArgs(tool, cliEinst(tool).modus)].join(' ')];
       if (/\.ps1$/i.test(exe)) args.splice(2, 0, '-ExecutionPolicy', 'Bypass');
       return { file: 'powershell.exe', args, env };
     }
@@ -822,7 +823,9 @@ async function baueBefehl(tool, modellId, tab, aufgabe) {
       fs.writeFileSync(lokalPfad, fs.readFileSync(path.join(__dirname, 'cli', 'claude-lokal.md'), 'utf8')); // aus der asar raus, Claude Code liest sie selbst
       a.push('--system-prompt-file', q(lokalPfad), q('--tools=' + designs.CLAUDE_LOKAL_TOOLS));
     }
-    if (cfg.claude.skipPermissions) a.push('--dangerously-skip-permissions');
+    const startModus = designs.modusArgs('claude', cc.modus);
+    if (cfg.claude.skipPermissions && !startModus.length) a.push('--dangerously-skip-permissions');
+    a.push(...startModus);
     a.push('--model', q(wolke ? model : (backend || 'ollama') + ',' + model));
     zeile = '& ' + a.join(' ');
   } else if (tool === 'codex' && backend === 'chatgpt') {
@@ -861,10 +864,14 @@ async function baueBefehl(tool, modellId, tab, aufgabe) {
     if (mitStudio) oc.mcp = { 'glowline-studio': { type: 'remote', url: agenten.url(), enabled: true, timeout: 1800000 } };
     if (mitGehirn) oc.mcp = { ...(oc.mcp || {}), 'glowline-obsidian': { type: 'remote', url: agenten.urlObsidian(), enabled: true } };
     if (mitGedaechtnis) oc.mcp = { ...(oc.mcp || {}), 'glowline-memory': { type: 'remote', url: agenten.urlGedaechtnis(aufgabe), enabled: true } };
+    // Start-Modus: Bearbeiten ohne Nachfrage / nur planen ueber die Konfiguration, „ohne Fragen“ per --auto
+    const ocModus = cliEinst('opencode').modus;
+    if (ocModus === 'edits') oc.permission = { edit: 'allow', bash: 'ask', webfetch: 'ask' };
+    if (ocModus === 'plan') oc.default_agent = 'plan';
     env.OPENCODE_CONFIG_CONTENT = JSON.stringify(oc);
     if (cliEinst('opencode').theme) env.OPENCODE_CLI_CONFIG_CONTENT = JSON.stringify({ theme: { name: cliEinst('opencode').theme } });
     // --standalone: eigener Server, sonst nimmt OpenCode 2 den Hintergrund-Dienst ohne unsere Einstellungen
-    zeile = `& ${q(exe)} --standalone`;
+    zeile = [`& ${q(exe)} --standalone`, ...designs.modusArgs('opencode', ocModus)].join(' ');
   } else if (tool === 'qwen') {
     // Qwen Code spricht OpenAI-Format: lokale Modelle und Cloud-Schluessel laufen ueber den Proxy
     const a = [q(exe), '--openai-base-url', q(basis + '/v1'), '--openai-api-key', 'glowline', '-m', q(model)];
@@ -887,6 +894,8 @@ async function baueBefehl(tool, modellId, tab, aufgabe) {
     }
     zeile = '& ' + a.join(' ');
   }
+  // Start-Modus (⚙ Settings → CLIs): Codex und Qwen Code bekommen ihn als Argument
+  if ((tool === 'codex' || tool === 'qwen') && zeile) zeile = [zeile, ...designs.modusArgs(tool, cliEinst(tool).modus)].join(' ');
   // Codex: Syntax-Theme nur fuer diesen Start
   if (tool === 'codex' && zeile && cliEinst('codex').theme) zeile += ` -c ${q(`tui.theme="${cliEinst('codex').theme}"`)}`;
 
@@ -1387,7 +1396,7 @@ ipcMain.on('datei:zeigen', (_e, f) => { const p = eigeneDatei(f); if (p) shell.s
 ipcMain.on('studio:zeigen', (_e, f) => { if (f && studio.inAusgabe(f)) shell.showItemInFolder(f); else if (!f) { fs.mkdirSync(studio.P().ausgabe, { recursive: true }); shell.openPath(studio.P().ausgabe); } });
 ipcMain.handle('studio:wegwerfen', async (_e, f) => { if (!studio.inAusgabe(f)) return false; await shell.trashItem(f); return true; });
 ipcMain.handle('config:get', () => cfg);
-ipcMain.handle('cli:designs', () => ({ gl: designs.GL, themes: designs.THEMES }));
+ipcMain.handle('cli:designs', () => ({ gl: designs.GL, themes: designs.THEMES, modi: designs.MODI, modusFuer: designs.MODUS_FUER }));
 ipcMain.handle('einrichtung:system', () => einrichtung.system(true));
 ipcMain.handle('einrichtung:plan', (_e, wahl) => einrichtung.plan(wahl));
 ipcMain.handle('einrichtung:start', (_e, wahl) => einrichtung.starten(wahl));
@@ -2457,6 +2466,24 @@ async function testLauf(ordner) {
       cfg.clis.codex.theme = 'x" ; calc ; "';
       e.boese = !/calc/.test(letzte(await baueBefehl('codex', 'ollama,qwen3:8b', 'tabT', '')));
       cfg.clis = mische(cfg.clis, { claude: { theme: '' }, codex: { theme: '' }, opencode: { theme: '' }, qwen: { theme: '' } });
+      // Start-Modus je CLI: landet als Argument (bzw. bei OpenCode in der Konfiguration) im Startbefehl
+      cfg.clis = mische(cfg.clis, { claude: { modus: 'auto' }, codex: { modus: 'plan' }, qwen: { modus: 'edits' }, opencode: { modus: 'plan' }, glowline: { modus: 'auto' } });
+      const mc = await baueBefehl('claude', 'ollama,qwen3:8b', 'tabT', '');
+      e.modusClaude = !!mc.fehlt || letzte(mc).includes('--dangerously-skip-permissions');
+      const mx = await baueBefehl('codex', 'ollama,qwen3:8b', 'tabT', '');
+      e.modusCodex = !!mx.fehlt || letzte(mx).includes('--sandbox read-only');
+      const mq = await baueBefehl('qwen', 'ollama,qwen3:8b', 'tabT', '');
+      e.modusQwen = !!mq.fehlt || letzte(mq).includes('--approval-mode auto-edit');
+      const mo = await baueBefehl('opencode', 'ollama,qwen3:8b', 'tabT', '');
+      e.modusOpencode = !!mo.fehlt || JSON.parse(mo.env.OPENCODE_CONFIG_CONTENT).default_agent === 'plan';
+      const mg = await baueBefehl('glowline', 'ollama,qwen3:8b', 'tabT', '');
+      e.modusGl = mg.args.join(' ').endsWith('--eingebettet --modus auto');
+      cfg.clis.glowline.modus = 'edits'; // gibt es bei Glowline Code nicht -> normal
+      e.modusFalsch = (await baueBefehl('glowline', 'ollama,qwen3:8b', 'tabT', '')).args.join(' ').endsWith('--eingebettet');
+      cfg.clis.claude.modus = '';
+      const mn = await baueBefehl('claude', 'ollama,qwen3:8b', 'tabT', '');
+      e.modusNormal = !!mn.fehlt || !/--dangerously|--permission-mode/.test(letzte(mn));
+      cfg.clis = mische(cfg.clis, { codex: { modus: '' }, qwen: { modus: '' }, opencode: { modus: '' }, glowline: { modus: '' } });
       // Einstellungsseite: 5 aufklappbare CLIs, Design waehlen speichert und aendert die Vorschau
       await js(`oeffneEinstellungen('clis')`);
       await warte(800);
@@ -2476,6 +2503,12 @@ async function testLauf(ordner) {
       await warte(400);
       e.hakenGespeichert = cfg.clis.claude.lokal === true;
       e.zusammenfassung = /local tweak/i.test(await js(`document.querySelector('.cli-karte[data-cli="claude"] .cli-kopf small').textContent`));
+      // Start-Modus in der Karte waehlen
+      e.modusZeile = await js(`[...document.querySelectorAll('.cli-karte[data-cli="claude"] .modus-zeile option')].map((o) => o.value).join(',')`);
+      await js(`(() => { const w = document.querySelector('.cli-karte[data-cli="claude"] .modus-zeile select'); w.value = 'edits'; w.dispatchEvent(new Event('change')); })()`);
+      await warte(400);
+      e.modusGespeichert = cfg.clis.claude.modus === 'edits' && /accept edits/i.test(await js(`document.querySelector('.cli-karte[data-cli="claude"] .cli-kopf small').textContent`));
+      e.glModi = await js(`[...document.querySelectorAll('.cli-karte[data-cli="glowline"] .modus-zeile option')].map((o) => o.value).join(',')`);
       await bild('clis');
       // gl bekommt das Design ueber /status (wechselt live)
       const tj = JSON.parse(fs.readFileSync(path.join(ud, 'terminal.json'), 'utf8'));
@@ -2483,7 +2516,9 @@ async function testLauf(ordner) {
       e.glStatus = st.design === 'dracula';
       cfg.clis = vorher; speichereConfig();
       const ok = e.glAuf && (!e.claudeDa || (e.tools && e.prompt && e.theme && e.wolkeOhne && e.ohne)) && e.codex && e.opencode && e.qwen && e.boese && e.karten === 6
-        && e.namen === 'Glowline Code|Claude Code|Codex|OpenCode|Qwen Code|Antigravity' && e.design && e.vorschau && e.haken && e.hakenGespeichert && e.zusammenfassung && e.glStatus;
+        && e.namen === 'Glowline Code|Claude Code|Codex|OpenCode|Qwen Code|Antigravity' && e.design && e.vorschau && e.haken && e.hakenGespeichert && e.zusammenfassung && e.glStatus
+        && e.modusClaude && e.modusCodex && e.modusQwen && e.modusOpencode && e.modusGl && e.modusFalsch && e.modusNormal
+        && e.modusZeile === ',edits,auto,plan' && e.modusGespeichert && e.glModi === ',auto,plan';
       console.log('CLIS', ok ? 'ok' : 'FEHLT', JSON.stringify(e));
     }
     if (was.includes('leertaste')) {

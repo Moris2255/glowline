@@ -74,4 +74,25 @@ const passt = (tool, id) => !id || (THEMES[tool] || []).some((t) => t[0] === id)
 // Claude Code fuer lokale Modelle: nur die Kern-Werkzeuge (Werkzeug-Beschreibungen sind der groesste Brocken im Kontext)
 const CLAUDE_LOKAL_TOOLS = 'Bash,Read,Edit,Write,Glob,Grep';
 
-module.exports = { GL, glDesign, THEMES, passt, CLAUDE_LOKAL_TOOLS };
+// Start-Modus je CLI: womit Glowline das CLI startet ('' = wie das CLI selbst eingestellt ist)
+const MODI = [
+  ['', 'Normal', 'As the CLI itself is set up – usually it asks before changing files or running commands'],
+  ['edits', 'Accept edits', 'Changes files without asking, still asks before running commands'],
+  ['auto', 'No questions', 'Does everything without asking – also commands. Only use it in folders where nothing can break'],
+  ['plan', 'Plan only', 'Only reads and plans, changes nothing'],
+];
+const MODUS_FUER = { glowline: ['', 'auto', 'plan'], claude: ['', 'edits', 'auto', 'plan'], codex: ['', 'edits', 'auto', 'plan'],
+  opencode: ['', 'edits', 'auto', 'plan'], qwen: ['', 'edits', 'auto', 'plan'], antigravity: ['', 'edits', 'auto', 'plan'] };
+const modusPasst = (tool, m) => !m || (MODUS_FUER[tool] || []).includes(m);
+// Start-Argumente (feste Werte, nichts vom Nutzer); OpenCode bekommt Bearbeiten/Plan ueber seine Konfiguration
+const MODUS_ARGS = {
+  glowline: { auto: ['--modus', 'auto'], plan: ['--modus', 'plan'] },
+  claude: { edits: ['--permission-mode', 'acceptEdits'], auto: ['--dangerously-skip-permissions'], plan: ['--permission-mode', 'plan'] },
+  codex: { edits: ['--sandbox', 'workspace-write', '--ask-for-approval', 'on-request'], auto: ['--dangerously-bypass-approvals-and-sandbox'], plan: ['--sandbox', 'read-only'] },
+  opencode: { auto: ['--auto'] },
+  qwen: { edits: ['--approval-mode', 'auto-edit'], auto: ['--approval-mode', 'yolo'], plan: ['--approval-mode', 'plan'] },
+  antigravity: { edits: ['--mode', 'accept-edits'], auto: ['--dangerously-skip-permissions'], plan: ['--mode', 'plan'] },
+};
+const modusArgs = (tool, m) => (modusPasst(tool, m) && MODUS_ARGS[tool] && MODUS_ARGS[tool][m]) || [];
+
+module.exports = { GL, glDesign, THEMES, passt, CLAUDE_LOKAL_TOOLS, MODI, MODUS_FUER, modusPasst, modusArgs };

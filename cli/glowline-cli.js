@@ -18,12 +18,14 @@ let appExe = null;
 const freieArgs = [];
 let nurAusgabe = false;
 let EINGEBETTET = false; // laeuft als Tab im Glowline-Fenster: die Werte-Leiste und Updates zeigt das Fenster selbst
+let START_MODUS = ''; // ⚙ Settings → CLIs → Start mode (auto / plan)
 for (let i = 0; i < argv.length; i++) {
   const a = argv[i];
   if (a === '--api') apiDatei = argv[++i];
   else if (a === '--app') appExe = argv[++i];
   else if (a === '-p' || a === '--print') nurAusgabe = true;
   else if (a === '--eingebettet') EINGEBETTET = true;
+  else if (a === '--modus') START_MODUS = argv[++i] || '';
   else if (a === '-h' || a === '--help' || a === '/?') { hilfeText(); process.exit(0); }
   else if (a === '-v' || a === '--version') { const k = liesApi(); console.log('Glowline Code' + (k && k.version ? ' ' + k.version : '')); process.exit(0); }
   else freieArgs.push(a);
@@ -283,7 +285,7 @@ const S = {
   ctrlC: 0, hinweis: '', hinweisBis: 0,
   letztes: null, // { art: 'medium'|'datei', pfad }
   // Coding-Agent: Verlauf im OpenAI-Format (mit Werkzeug-Aufrufen), Modus, Aufgabenliste, Zwischenstaende fuer /undo
-  av: [], modus: 'ask', todo: [], staende: new A.Zwischenstaende(), erlaubt: new Set(), frage: null,
+  av: [], modus: ['auto', 'plan'].includes(START_MODUS) ? START_MODUS : 'ask', todo: [], staende: new A.Zwischenstaende(), erlaubt: new Set(), frage: null,
   sid: Date.now().toString(36), titel: '',
 };
 const MODI = ['ask', 'auto', 'plan'];
