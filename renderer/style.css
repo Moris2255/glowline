@@ -842,6 +842,25 @@ body.link-app #bib-express { display: none !important; }
 .einst-karte .einst-liste button:disabled { opacity: .3; }
 .einst-karte .einst-liste:hover { background: var(--bg3); }
 @media (max-width: 900px) { .einst-zeile select { width: 160px; } }
+/* Settings → CLIs: aufklappbare Karten je CLI */
+.cli-karte { border: 1px solid var(--linie); border-radius: 10px; overflow: hidden; margin-bottom: 10px; background: var(--bg); }
+.cli-kopf { display: flex; align-items: center; gap: 14px; width: 100%; padding: 12px 16px; min-height: 56px; text-align: left; color: var(--text); background: transparent; }
+.cli-kopf:hover { background: var(--bg3); }
+.cli-kopf .einst-text b { font-size: 14px; }
+.cli-pfeil { flex: none; font-size: 18px; color: var(--leise); transition: transform .15s; }
+.cli-karte.auf .cli-pfeil { transform: rotate(90deg); }
+.cli-inhalt { border-top: 1px solid var(--linie); }
+.cli-inhalt .einst-zeile + .einst-zeile { border-top: 1px solid var(--linie); }
+.cli-tweak .einst-text small { white-space: normal; line-height: 1.45; }
+.cli-v-rahmen { padding: 4px 16px 16px; }
+.cli-vorschau { border: 1px solid var(--linie); border-radius: 8px; padding: 12px 0; font: 12.5px/1.6 var(--mono); overflow: hidden; }
+.cli-v-zeile { padding: 0 14px; white-space: pre; }
+.schalter { position: relative; flex: none; width: 40px; height: 22px; cursor: pointer; }
+.schalter input { position: absolute; opacity: 0; width: 100%; height: 100%; margin: 0; cursor: pointer; }
+.schalter span { position: absolute; inset: 0; border-radius: 11px; background: var(--bg3); border: 1px solid var(--linie); transition: background .15s; pointer-events: none; }
+.schalter span::after { content: ''; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: var(--leise); transition: transform .15s, background .15s; }
+.schalter input:checked + span { background: var(--text); border-color: var(--text); }
+.schalter input:checked + span::after { transform: translateX(18px); background: var(--bg); }
 /* Apps als Settings-Seite */
 #bib-apps-inhalt .apps-raster { grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); }
 #bib-apps-inhalt .app-form { margin-top: 6px; }

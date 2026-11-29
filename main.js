@@ -18,6 +18,7 @@ const update = require('./update');
 const nacht = require('./nacht');
 const hoeren = require('./hoeren');
 const terminal = require('./terminal');
+const designs = require('./cli/designs.js');
 const film = require('./film');
 const handy = require('./handy');
 const statistik = require('./statistik');
@@ -58,6 +59,14 @@ const STANDARD = {
   preise: { name: 'Claude Sonnet', eingabe: 3, cache: 0.3, ausgabe: 15 },
   tokens: null, // gezaehlte Tokens { neu, cache, ausgabe }
   gespartAlt: 0, // Betrag aus Versionen vor 1.7 (damals direkt in $ gezaehlt)
+  // ⚙ Settings → CLIs: Design je CLI ('' = das, was man im CLI selbst eingestellt hat) + Claude Code fuer lokale Modelle
+  clis: {
+    glowline: { design: 'glowline' },
+    claude: { theme: '', lokal: false },
+    codex: { theme: '' },
+    opencode: { theme: '' },
+    qwen: { theme: '' },
+  },
   claude: {
     settings: '', // optional: eigene Claude-Code-Einstellungsdatei (JSON)
     systemPromptFile: '', // optional: Datei mit Zusatzregeln fuer den System-Prompt
@@ -705,6 +714,13 @@ function nutzerStatuszeile() {
   try { return !!JSON.parse(fs.readFileSync(path.join(ordner, 'settings.json'), 'utf8')).statusLine; } catch { return false; }
 }
 
+// Einstellungen eines CLIs aus ⚙ Settings → CLIs; Theme-Namen nur aus der bekannten Liste (landen in Befehlszeilen)
+function cliEinst(tool) {
+  const e = { ...((cfg.clis && cfg.clis[tool]) || {}) };
+  if (!designs.passt(tool, e.theme)) e.theme = '';
+  return e;
+}
+
 async function baueBefehl(tool, modellId, tab, aufgabe) {
   const { backend, model } = teileModell(modellId || cfg.defaultModel || '');
   const basis = `http://127.0.0.1:${cfg.port}/s/${tab}/${backend || 'auto'}`;
@@ -768,6 +784,8 @@ async function baueBefehl(tool, modellId, tab, aufgabe) {
       if (einst.disableAllHooks === undefined && nutzerStatuszeile()) einst.disableAllHooks = true;
     }
     if (einst.spinnerTipsEnabled === undefined) einst.spinnerTipsEnabled = false; // weniger Text unter der Eingabe
+    const cc = cliEinst('claude');
+    if (cc.theme) einst.theme = cc.theme; // nur in Glowlines Tabs, die eigene Claude-Code-Einstellung bleibt
     const einstPfad = path.join(app.getPath('userData'), 'claude-settings.json');
     fs.writeFileSync(einstPfad, JSON.stringify(einst, null, 2));
     a.push('--settings', q(einstPfad));
@@ -792,6 +810,13 @@ async function baueBefehl(tool, modellId, tab, aufgabe) {
       const anhangPfad = path.join(app.getPath('userData'), 'claude-anhang.md');
       fs.writeFileSync(anhangPfad, anhang.join('\n\n'));
       a.push('--append-system-prompt-file', q(anhangPfad));
+    }
+    // Getweakt fuer lokale Modelle: kurzer System-Prompt + nur die Kern-Werkzeuge (Bash, Read, Edit, Write, Glob, Grep).
+    // Gemessen ~17k -> ~4k Tokens pro Anfrage. CLAUDE.md, MCP-Server und Einstellungen bleiben. Nur bei lokalen Modellen.
+    if (cc.lokal && !wolke) {
+      const lokalPfad = path.join(app.getPath('userData'), 'claude-lokal.md');
+      fs.writeFileSync(lokalPfad, fs.readFileSync(path.join(__dirname, 'cli', 'claude-lokal.md'), 'utf8')); // aus der asar raus, Claude Code liest sie selbst
+      a.push('--system-prompt-file', q(lokalPfad), q('--tools=' + designs.CLAUDE_LOKAL_TOOLS));
     }
     if (cfg.claude.skipPermissions) a.push('--dangerously-skip-permissions');
     a.push('--model', q(wolke ? model : (backend || 'ollama') + ',' + model));
@@ -833,6 +858,7 @@ async function baueBefehl(tool, modellId, tab, aufgabe) {
     if (mitGehirn) oc.mcp = { ...(oc.mcp || {}), 'glowline-obsidian': { type: 'remote', url: agenten.urlObsidian(), enabled: true } };
     if (mitGedaechtnis) oc.mcp = { ...(oc.mcp || {}), 'glowline-memory': { type: 'remote', url: agenten.urlGedaechtnis(aufgabe), enabled: true } };
     env.OPENCODE_CONFIG_CONTENT = JSON.stringify(oc);
+    if (cliEinst('opencode').theme) env.OPENCODE_CLI_CONFIG_CONTENT = JSON.stringify({ theme: { name: cliEinst('opencode').theme } });
     // --standalone: eigener Server, sonst nimmt OpenCode 2 den Hintergrund-Dienst ohne unsere Einstellungen
     zeile = `& ${q(exe)} --standalone`;
   } else if (tool === 'qwen') {
@@ -847,8 +873,18 @@ async function baueBefehl(tool, modellId, tab, aufgabe) {
       fs.writeFileSync(mcpPfad, JSON.stringify({ mcpServers: server }, null, 2));
       a.push('--mcp-config', q(mcpPfad));
     }
+    if (cliEinst('qwen').theme) {
+      let sys = {};
+      try { sys = JSON.parse(fs.readFileSync(path.join(process.env.ProgramData || 'C:\\ProgramData', 'qwen-code', 'settings.json'), 'utf8')); } catch {}
+      sys.ui = { ...(sys.ui || {}), theme: cliEinst('qwen').theme };
+      const sysPfad = path.join(app.getPath('userData'), 'qwen-system.json');
+      fs.writeFileSync(sysPfad, JSON.stringify(sys, null, 2));
+      env.QWEN_CODE_SYSTEM_SETTINGS_PATH = sysPfad;
+    }
     zeile = '& ' + a.join(' ');
   }
+  // Codex: Syntax-Theme nur fuer diesen Start
+  if (tool === 'codex' && zeile && cliEinst('codex').theme) zeile += ` -c ${q(`tui.theme="${cliEinst('codex').theme}"`)}`;
 
   if (tool === 'codex' && zeile && mitStudio) zeile += ` -c ${q(`mcp_servers.glowline_studio.url="${agenten.url()}"`)} -c mcp_servers.glowline_studio.tool_timeout_sec=1800`;
   if (tool === 'codex' && zeile && mitGedaechtnis) zeile += ` -c ${q(`mcp_servers.glowline_memory.url="${agenten.urlGedaechtnis(aufgabe)}"`)} -c ${q('mcp_servers.glowline_memory.default_tools_approval_mode="approve"')}`;
@@ -1338,6 +1374,7 @@ ipcMain.on('datei:zeigen', (_e, f) => { const p = eigeneDatei(f); if (p) shell.s
 ipcMain.on('studio:zeigen', (_e, f) => { if (f && studio.inAusgabe(f)) shell.showItemInFolder(f); else if (!f) { fs.mkdirSync(studio.P().ausgabe, { recursive: true }); shell.openPath(studio.P().ausgabe); } });
 ipcMain.handle('studio:wegwerfen', async (_e, f) => { if (!studio.inAusgabe(f)) return false; await shell.trashItem(f); return true; });
 ipcMain.handle('config:get', () => cfg);
+ipcMain.handle('cli:designs', () => ({ gl: designs.GL, themes: designs.THEMES }));
 ipcMain.handle('einrichtung:system', () => einrichtung.system(true));
 ipcMain.handle('einrichtung:plan', (_e, wahl) => einrichtung.plan(wahl));
 ipcMain.handle('einrichtung:start', (_e, wahl) => einrichtung.starten(wahl));
@@ -2076,6 +2113,11 @@ async function testLauf(ordner) {
       await tipp('/status\r');
       t = await warteAuf(/Changes\s+2 files/);
       e.status = /Mode\s+auto/.test(t) && /Changes\s+2 files/.test(t);
+      await tipp('/theme dracula\r');
+      t = await warteAuf(/Theme: Dracula/);
+      e.theme = /Theme: Dracula/.test(t) && cfg.clis.glowline.design === 'dracula';
+      await tipp('/theme 1\r');
+      await warteAuf(/Theme: Glowline/);
       await tipp('/review\r');
       t = await warteAuf(/looks good/);
       const revA = anfragen.filter((x) => x.messages.some((m) => m.role === 'user' && /Review the changes/.test(m.content))).pop();
@@ -2090,7 +2132,7 @@ async function testLauf(ordner) {
       cfg.backends.ollama = altOllama;
       fake.close();
       await js(`starteSitzung({ tool: 'shell' }); 1`); await warte(800);
-      const ok = e.strom && e.rahmen && e.edit && e.diffBefehl && e.mention && e.mentionEin && e.status && e.review && e.start && e.modell && e.diff && e.frageWrite && e.frageBash && e.fertig && e.werkzeuge === 'read,edit,write,list,grep,bash,todo' && e.system
+      const ok = e.theme && e.strom && e.rahmen && e.edit && e.diffBefehl && e.mention && e.mentionEin && e.status && e.review && e.start && e.modell && e.diff && e.frageWrite && e.frageBash && e.fertig && e.werkzeuge === 'read,edit,write,list,grep,bash,todo' && e.system
         && e.undo && e.textWerkzeug && e.plan && e.planWerkzeuge === 'read,list,grep,todo' && e.subagents && e.compact && e.resume;
       console.log('GL AGENT', ok ? 'ok' : 'FEHLT', JSON.stringify(e));
       if (!ok) console.log('GL AGENT SCHIRM', JSON.stringify(t.split('\n').filter((x) => x.trim()).slice(-40)));
@@ -2121,6 +2163,63 @@ async function testLauf(ordner) {
         && /has only 1\.7B parameters – too small for Claude Code/.test(r.text) && /only uses 1B at a time – too small for OpenCode/.test(r.textA1) && /like /.test(r.text);
       console.log('KLEIN', ok ? 'ok' : 'FEHLT', JSON.stringify(r));
       await js(`window.api.models().then((l) => { liste = l; }); 1`);
+    }
+    if (was.includes('clis')) {
+      // ⚙ Settings → CLIs: Themes landen nur in Glowlines Tabs, Claude Code getweakt fuer lokale Modelle, Designs fuer gl
+      const e = {};
+      const vorher = JSON.parse(JSON.stringify(cfg.clis));
+      const letzte = (b) => String(b.args[b.args.length - 1] || '');
+      cfg.clis = mische(cfg.clis, { claude: { theme: 'light', lokal: true }, codex: { theme: 'dracula' }, opencode: { theme: 'tokyonight' }, qwen: { theme: 'Dracula' } });
+      const ud = app.getPath('userData');
+      const cl = await baueBefehl('claude', 'ollama,qwen3:8b', 'tabT', '');
+      e.claudeDa = !cl.fehlt;
+      if (e.claudeDa) {
+        const z = letzte(cl);
+        e.tools = z.includes(q('--tools=Bash,Read,Edit,Write,Glob,Grep'));
+        e.prompt = z.includes('--system-prompt-file') && /You are Claude Code/.test(fs.readFileSync(path.join(ud, 'claude-lokal.md'), 'utf8'));
+        e.theme = JSON.parse(fs.readFileSync(path.join(ud, 'claude-settings.json'), 'utf8')).theme === 'light';
+        const wo = await baueBefehl('claude', 'abo,claude-sonnet-4-5', 'tabT', '');
+        e.wolkeOhne = !/--tools=/.test(letzte(wo));
+        cfg.clis.claude.lokal = false;
+        e.ohne = !/--tools=|--system-prompt-file/.test(letzte(await baueBefehl('claude', 'ollama,qwen3:8b', 'tabT', '')));
+      }
+      const cx = await baueBefehl('codex', 'ollama,qwen3:8b', 'tabT', '');
+      e.codex = !!cx.fehlt || letzte(cx).includes(`tui.theme="dracula"`);
+      const oc = await baueBefehl('opencode', 'ollama,qwen3:8b', 'tabT', '');
+      e.opencode = !!oc.fehlt || (JSON.parse(oc.env.OPENCODE_CLI_CONFIG_CONTENT || '{}').theme || {}).name === 'tokyonight';
+      const qw = await baueBefehl('qwen', 'ollama,qwen3:8b', 'tabT', '');
+      e.qwen = !!qw.fehlt || JSON.parse(fs.readFileSync(qw.env.QWEN_CODE_SYSTEM_SETTINGS_PATH, 'utf8')).ui.theme === 'Dracula';
+      cfg.clis.codex.theme = 'x" ; calc ; "';
+      e.boese = !/calc/.test(letzte(await baueBefehl('codex', 'ollama,qwen3:8b', 'tabT', '')));
+      cfg.clis = mische(cfg.clis, { claude: { theme: '' }, codex: { theme: '' }, opencode: { theme: '' }, qwen: { theme: '' } });
+      // Einstellungsseite: 5 aufklappbare CLIs, Design waehlen speichert und aendert die Vorschau
+      await js(`oeffneEinstellungen('clis')`);
+      await warte(800);
+      e.karten = await js(`document.querySelectorAll('#einst-inhalt .cli-karte').length`);
+      e.namen = await js(`[...document.querySelectorAll('#einst-inhalt .cli-kopf b')].map((b) => b.textContent).join('|')`);
+      e.glAuf = await js(`!!document.querySelector('.cli-karte[data-cli="glowline"].auf select')`); // Glowline Code ist offen
+      const farbeVor = await js(`(document.querySelector('.cli-vorschau .s-kw') || {}).style ? document.querySelector('.cli-vorschau .s-kw').style.color : ''`);
+      await js(`(() => { const w = document.querySelector('.cli-karte[data-cli="glowline"] select'); w.value = 'dracula'; w.dispatchEvent(new Event('change')); })()`);
+      await warte(500);
+      e.design = cfg.clis.glowline.design === 'dracula';
+      const farbeNach = await js(`document.querySelector('.cli-vorschau .s-kw').style.color`);
+      e.vorschau = !!farbeVor && farbeVor !== farbeNach;
+      await js(`document.querySelector('#einst-inhalt .cli-karte[data-cli="claude"] .cli-kopf').click()`);
+      await warte(400);
+      e.haken = await js(`!!document.querySelector('.cli-karte[data-cli="claude"] input[type=checkbox]')`);
+      await js(`(() => { const h = document.querySelector('.cli-karte[data-cli="claude"] input[type=checkbox]'); h.checked = true; h.dispatchEvent(new Event('change')); })()`);
+      await warte(400);
+      e.hakenGespeichert = cfg.clis.claude.lokal === true;
+      e.zusammenfassung = /local tweak/i.test(await js(`document.querySelector('.cli-karte[data-cli="claude"] .cli-kopf small').textContent`));
+      await bild('clis');
+      // gl bekommt das Design ueber /status (wechselt live)
+      const tj = JSON.parse(fs.readFileSync(path.join(ud, 'terminal.json'), 'utf8'));
+      const st = await fetch(`http://127.0.0.1:${tj.port}/status`, { headers: { 'x-glowline': tj.schluessel } }).then((r) => r.json());
+      e.glStatus = st.design === 'dracula';
+      cfg.clis = vorher; speichereConfig();
+      const ok = e.glAuf && (!e.claudeDa || (e.tools && e.prompt && e.theme && e.wolkeOhne && e.ohne)) && e.codex && e.opencode && e.qwen && e.boese && e.karten === 5
+        && e.namen === 'Glowline Code|Claude Code|Codex|OpenCode|Qwen Code' && e.design && e.vorschau && e.haken && e.hakenGespeichert && e.zusammenfassung && e.glStatus;
+      console.log('CLIS', ok ? 'ok' : 'FEHLT', JSON.stringify(e));
     }
     if (was.includes('leertaste')) {
       // Leertaste in den Terminal-Tabs: kurz = Leerzeichen, gehalten = Aufnahme → Text eingefuegt, Esc bricht ab, aus = normal
@@ -3656,6 +3755,10 @@ function terminalStarten() {
     gespart: async () => {
       try { if (win && !win.isDestroyed()) return +(await win.webContents.executeJavaScript('gespartJetzt()')) || 0; } catch {}
       return Object.values(statistik.stand().tage || {}).reduce((a, t) => a + (t.dollar || 0), 0);
+    },
+    setzeDesign: (id) => {
+      if (designs.GL[id]) { cfg.clis = mische(cfg.clis || {}, { glowline: { design: id } }); speichereConfig(); sende('config', cfg); }
+      return cfg.clis.glowline.design;
     },
     oeffnen: (f, zeigen) => {
       const p = terminalErlaubt(f) ? path.resolve(f) : eigeneDatei(f);

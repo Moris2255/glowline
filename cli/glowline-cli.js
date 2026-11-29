@@ -63,6 +63,21 @@ const SYN = {
   var: rgb(238, 124, 124), text: C.text, code: C.code,
 };
 const DIFF = { plus: bgRgb(22, 52, 32), plusStark: bgRgb(40, 96, 56), minus: bgRgb(62, 24, 28), minusStark: bgRgb(118, 40, 46) };
+// Designs (⚙ Settings → CLIs oder /theme): ueberschreiben C, SYN und DIFF – alles liest die Farben erst beim Zeichnen
+const D = require('./designs.js');
+let designId = 'glowline', LICHT = false;
+// Graustufe fuer Puls, Glanz und Stats: auf hellem Hintergrund umgedreht
+const grau = (v, b = v) => (LICHT ? rgb(255 - v, 255 - v, 255 - b) : rgb(v, v, b));
+function wendeDesign(id) {
+  const d = D.glDesign(id);
+  designId = D.GL[id] ? id : 'glowline';
+  LICHT = !!d.licht;
+  for (const [k, v] of Object.entries(d.ui)) C[k] = k === 'nutzerBg' ? bgRgb(...v) : rgb(...v);
+  for (const [k, v] of Object.entries(d.syn)) SYN[k] = rgb(...v);
+  SYN.text = C.text; SYN.code = C.code;
+  for (const [k, v] of Object.entries(d.diff)) DIFF[k] = bgRgb(...v);
+}
+const muster = (d) => (FARBE ? [d.syn.kw, d.syn.str, d.syn.fn, d.syn.num, d.ui.rot, d.ui.gruen].map((a) => rgb(...a) + '■').join('') + C.aus : '');
 // eingefaerbte Stuecke auf Breite w malen; von/bis = Bereich mit kraeftigerem Hintergrund (geaenderte Woerter im Diff)
 function malTeile(teile, w, bg = '', stark = '', von = -1, bis = -1) {
   let r = '', b = 0, pos = 0, voll = false;
@@ -238,7 +253,7 @@ const warte = (ms) => new Promise((r) => setTimeout(r, ms));
 let info = null;
 let kaltstart = false; // gl musste die App erst starten
 async function verbinden(melde) {
-  const versuch = async () => { const k = liesApi(); if (!k) return false; verb = k; try { info = await anfrage('GET', '/info'); return true; } catch { return false; } };
+  const versuch = async () => { const k = liesApi(); if (!k) return false; verb = k; try { info = await anfrage('GET', '/info'); if (info.design) wendeDesign(info.design); return true; } catch { return false; } };
   if (await versuch()) return;
   if (!appExe || !fs.existsSync(appExe)) throw new Error('Glowline is not running – start the Glowline app first.');
   // App unsichtbar im Infobereich starten (wie beim Windows-Start)
@@ -313,6 +328,7 @@ const BEFEHLE = [
   { n: 'diff', info: 'all file changes of this session as a diff' },
   { n: 'review', arg: 'focus', info: 'review the changes for bugs (only looks, changes nothing)' },
   { n: 'status', info: 'model, mode, folder, rules, context and changes at a glance' },
+  { n: 'theme', arg: 'name', info: 'change the colours of Glowline Code (no name: list)' },
   { n: 'goal', arg: 'text | off', info: 'keep every answer focused on a goal' },
   { n: 'model', arg: 'name', info: 'use one model for everything (no name: list)' },
   { n: 'auto', info: 'let Cowork pick the model again' },
@@ -362,13 +378,13 @@ const SPIN = '⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏';
 function glimmen() {
   const t = (Math.sin(Date.now() / 260) + 1) / 2;
   const v = Math.round(110 + 145 * t);
-  return f(rgb(v, v, Math.min(255, v + 6)), '●');
+  return f(grau(v, Math.min(255, v + 6)), '●');
 }
 function glanz(text) {
   if (!FARBE) return text;
   const z = [...text];
   const pos = ((Date.now() / 70) % (z.length + 12)) - 6;
-  return z.map((ch, i) => { const n = Math.max(0, 1 - Math.abs(i - pos) / 4); const v = Math.round(150 + 105 * n); return rgb(v, v, v) + ch; }).join('') + C.aus;
+  return z.map((ch, i) => { const n = Math.max(0, 1 - Math.abs(i - pos) / 4); const v = Math.round(150 + 105 * n); return grau(v) + ch; }).join('') + C.aus;
 }
 function sekunden(t) { const s = Math.floor((Date.now() - t) / 1000); return s < 60 ? s + 's' : Math.floor(s / 60) + 'm ' + (s % 60) + 's'; }
 function balken(p, n = 14) { const v = Math.round((Math.max(0, Math.min(100, p)) / 100) * n); return f(C.hell, '▰'.repeat(v)) + f(C.dunkel, '▱'.repeat(n - v)); }
@@ -1041,9 +1057,9 @@ function frageZeilen(w) {
   r.push(f(C.dunkel, '  ↑↓ + Enter or ' + fr.optionen.map((o) => o.taste).join(' / ') + ' · Esc stops'));
   return r;
 }
-const PUNKT = { schreiben: C.gruen, befehl: C.code, lesen: C.leise, intern: C.leise };
+const PUNKT = { schreiben: 'gruen', befehl: 'code', lesen: 'leise', intern: 'leise' };
 function werkzeugKopf(name, arg, farbe) {
-  const x = f(farbe || PUNKT[A.ART[name]] || C.hell, '● ') + f(C.hell + C.fett, WNAME[name] || name) + (arg ? ' ' + f(C.leise, String(arg).replace(/\s+/g, ' ')) : '');
+  const x = f(farbe || C[PUNKT[A.ART[name]]] || C.hell, '● ') + f(C.hell + C.fett, WNAME[name] || name) + (arg ? ' ' + f(C.leise, String(arg).replace(/\s+/g, ' ')) : '');
   const w = spalten() - 1;
   return breite(x) > w ? schneideFarbig(x, w - 1) + f(C.dunkel, '…') : x;
 }
@@ -1523,7 +1539,7 @@ function statsZeilen(st) {
   const werte = Object.values(tage).map((t) => t.tokens || 0).filter(Boolean).sort((a, b) => a - b);
   const grenze = (q) => werte[Math.floor((werte.length - 1) * q)];
   const stufe = (v) => (!v ? 0 : v <= grenze(0.25) ? 1 : v <= grenze(0.5) ? 2 : v <= grenze(0.75) ? 3 : 4);
-  const FARBEN = [C.dunkel, rgb(105, 103, 99), rgb(155, 152, 147), rgb(205, 202, 197), rgb(255, 253, 248)];
+  const FARBEN = [C.dunkel, grau(105, 99), grau(155, 147), grau(205, 197), grau(255, 248)];
   const r = [f(C.hell + C.fett, '  Stats') + f(C.leise, `  – last ${WOCHEN} weeks`), ''];
   ['Mon', '', 'Wed', '', 'Fri', '', 'Sun'].forEach((name, tg) => {
     let z = '  ' + f(C.dunkel, name.padEnd(4));
@@ -1717,6 +1733,25 @@ async function befehlOderSenden(text) {
       zeile('Changes', ch ? f(C.text, `${ch} ${ch === 1 ? 'file' : 'files'}`) + f(C.dunkel, ' · /diff shows them · /undo takes back the last') : f(C.dunkel, 'none yet'));
       if (S.todo.length) zeile('Tasks', f(C.text, `${S.todo.filter((t) => t.status === 'done').length}/${S.todo.length} done`));
       lokal(r);
+      break;
+    }
+    case 'theme': {
+      const ids = Object.keys(D.GL);
+      const wahl = String(rest || '').trim().toLowerCase();
+      if (!wahl) {
+        const r = [f(C.hell + C.fett, '  Themes') + f(C.leise, '  – /theme <number or name> · also in ⚙ Settings → CLIs')];
+        ids.forEach((id, i) => {
+          const d = D.GL[id], an = id === designId;
+          r.push(kuerze('  ' + f(an ? C.gruen : C.dunkel, an ? '●' : ' ') + ' ' + f(C.dunkel, String(i + 1).padStart(2) + '.') + ' ' + f(an ? C.hell : C.text, d.name.padEnd(23)) + muster(d) + '  ' + f(C.leise, d.info), w));
+        });
+        lokal(r);
+        break;
+      }
+      const id = ids.find((x, i) => x === wahl || String(i + 1) === wahl || D.GL[x].name.toLowerCase() === wahl) || ids.find((x) => D.GL[x].name.toLowerCase().startsWith(wahl));
+      if (!id) { hinweis('Unknown theme – /theme lists them'); break; }
+      wendeDesign(id);
+      anfrage('POST', '/design', { design: id }).catch(() => {});
+      lokal([f(C.gruen, '  ● ') + f(C.hell, 'Theme: ' + D.GL[id].name) + '  ' + muster(D.GL[id]) + f(C.leise, '  ' + D.GL[id].info)]);
       break;
     }
     case 'init':
@@ -2204,7 +2239,7 @@ async function start() {
   setInterval(frageGroesse, 150).unref();
   // GPU-Anzeige alle paar Sekunden
   setInterval(async () => {
-    try { const s = await anfrage('GET', '/status'); const neu = JSON.stringify([s.gpu, s.gespart, s.geladen]); if (neu !== JSON.stringify([S.gpu, S.gespart, S.geladen])) { S.gpu = s.gpu; S.gespart = s.gespart; S.geladen = s.geladen; bald(); } } catch {}
+    try { const s = await anfrage('GET', '/status'); const neu = JSON.stringify([s.gpu, s.gespart, s.geladen]); if (neu !== JSON.stringify([S.gpu, S.gespart, S.geladen])) { S.gpu = s.gpu; S.gespart = s.gespart; S.geladen = s.geladen; bald(); } if (s.design && s.design !== designId) { wendeDesign(s.design); bald(); } } catch {}
   }, 2000).unref();
   S.gpu = info && info.gpu;
   // neue Glowline-Version? beim Start und dann alle 10 Minuten nachsehen (die App fragt GitHub hoechstens alle 5 Minuten)

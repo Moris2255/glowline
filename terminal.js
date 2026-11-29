@@ -9,6 +9,8 @@ const { execFile } = require('child_process');
 
 let d = null; // { chatSenden, chatStopp, hoerer, proxy, gpu, modelle, cfg, erlaubt, freigeben, oeffnen, kopieren, autostart, statistik, vorschau, fensterJs, zeigen, version, datei, test }
 let server = null;
+// Design von Glowline Code (⚙ Settings → CLIs)
+const glDesign = (c) => (c && c.clis && c.clis.glowline && c.clis.glowline.design) || 'glowline';
 const MEDIEN = /\.(png|jpe?g|webp|mp4|webm|wav|mp3|flac|ogg|m4a)$/i;
 
 function init(x) { d = x; }
@@ -44,12 +46,17 @@ async function anfrage(req, res, schluessel, port) {
     if (req.method === 'GET' && url.pathname === '/info') {
       const l = await d.modelle().catch(() => ({}));
       const c = d.cfg();
-      return json(res, 200, { version: d.version, chatModel: c.chatModel || '', chatSystem: c.chatSystem || '', modelle: flach(l), gpu: await d.gpu() });
+      return json(res, 200, { version: d.version, chatModel: c.chatModel || '', chatSystem: c.chatSystem || '', modelle: flach(l), gpu: await d.gpu(), design: glDesign(c) });
     }
     // Leiste unten (wie im Fenster): GPU, geladene Modelle, gesparte $
-    if (req.method === 'GET' && url.pathname === '/status') return json(res, 200, { gpu: await d.gpu(), geladen: d.geladen(), gespart: await d.gespart() });
+    if (req.method === 'GET' && url.pathname === '/status') return json(res, 200, { gpu: await d.gpu(), geladen: d.geladen(), gespart: await d.gespart(), design: glDesign(d.cfg()) });
     // fuer /usage und /stats: Tageszahlen der Stats-Seite (Tokens, Anfragen, gesparte $, Modelle, Studio)
     if (req.method === 'GET' && url.pathname === '/stats') return json(res, 200, { ...d.statistik(), gpu: await d.gpu() });
+    // /theme in gl: Design merken (gleiche Einstellung wie ⚙ Settings → CLIs → Glowline Code)
+    if (req.method === 'POST' && url.pathname === '/design') {
+      const a = await body(req);
+      return json(res, 200, { design: d.setzeDesign(String(a.design || '')) });
+    }
     if (req.method === 'POST' && url.pathname === '/chat') {
       const a = await body(req);
       const id = 't' + Date.now().toString(36) + crypto.randomBytes(3).toString('hex');

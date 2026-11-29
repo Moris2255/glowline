@@ -286,10 +286,11 @@ function kurzPfad(p, max = 40) {
   return (t.length > 1 ? t[0] + '\\…\\' : t.length ? t[0] + '\\' : '') + aus;
 }
 // Einstellungs-Seiten im grossen Fenster (Seitenleiste: General, Agents & tools, Glowline Brain)
-const EINST_SEITEN = { allgemein: 'General', agenten: 'Agents & tools' };
+const EINST_SEITEN = { allgemein: 'General', agenten: 'Agents & tools', clis: 'CLIs' };
 const EINST_INFO = {
   allgemein: 'How Glowline starts and closes, voice input and updates.',
   agenten: 'Where the agents work, what they remember, the Glowline Brain and what the tool menu shows.',
+  clis: 'How each coding tool looks in its Glowline tab. Themes only apply inside Glowline – your own settings in the tools stay as they are.',
 };
 function zeichneEinstellungen() {
   const teil = EINST_SEITEN[bibTab] ? bibTab : 'allgemein';
@@ -440,8 +441,126 @@ function zeichneEinstellungen() {
     fuss.append(elem('span', null, 'Changes apply right away · apps you pin on ⚙ Settings → Apps show up at the end'), zurueck);
     box.appendChild(fuss);
   }
+  if (teil === 'clis') zeichneClis(box);
   box.scrollTop = oben;
 }
+
+// ---------- ⚙ Settings → CLIs ----------
+// Je CLI eine aufklappbare Karte: Design/Theme (nur in Glowlines Tabs) und bei Claude Code die Version fuer lokale Modelle.
+let cliDesigns = null; // { gl: Designs von Glowline Code, themes: Theme-Listen der anderen CLIs }
+const cliAuf = new Set(['glowline']);
+const CLI_LISTE = [
+  ['glowline', 'Glowline Code', 'Glowline’s own coding agent'],
+  ['claude', 'Claude Code', 'Anthropic'],
+  ['codex', 'Codex', 'OpenAI'],
+  ['opencode', 'OpenCode', 'open source'],
+  ['qwen', 'Qwen Code', 'Alibaba'],
+];
+const cliWert = (id) => (cfg.clis && cfg.clis[id]) || {};
+function setzeCli(id, patch) {
+  cfg.clis = cfg.clis || {};
+  cfg.clis[id] = { ...cliWert(id), ...patch };
+  window.api.setConfig({ clis: { [id]: patch } });
+}
+const rgbText = (a) => `rgb(${a.join(',')})`;
+// kleines Stueck Glowline Code im gewaehlten Design: Diff mit Wort-Markierung, Code, Statuszeile
+function cliVorschau(d) {
+  const box = elem('div', 'cli-vorschau');
+  box.style.background = d.licht ? '#f6f6f3' : '#131313';
+  const zeile = (teile, bg) => {
+    const z = elem('div', 'cli-v-zeile');
+    if (bg) z.style.background = rgbText(bg);
+    for (const [art, t, stark] of teile) {
+      const sp = elem('span', 's-' + art, t);
+      sp.style.color = rgbText(d.ui[art] || d.syn[art] || d.ui.text);
+      if (stark) sp.style.background = rgbText(stark);
+      z.appendChild(sp);
+    }
+    return z;
+  };
+  box.append(
+    zeile([['gruen', '● '], ['hell', 'Update '], ['leise', 'greet.js · +1 −1']]),
+    zeile([['dunkel', '  3 - '], ['kw', 'const '], ['text', 'greet = (n) => '], ['str', '"hi "', d.diff.minusStark], ['text', ' + n;']], d.diff.minus),
+    zeile([['dunkel', '  3 + '], ['kw', 'const '], ['text', 'greet = (n) => '], ['str', '"Hello, "', d.diff.plusStark], ['text', ' + n;']], d.diff.plus),
+    zeile([['dunkel', '  4   '], ['kom', '// say hello to Glim']]),
+    zeile([['dunkel', '  5   '], ['text', 'console.'], ['fn', 'log'], ['text', '(greet('], ['str', '"Glim"'], ['text', '), '], ['num', '42'], ['text', ');']]),
+    zeile([['text', ' ']]),
+    zeile([['leise', '⠋ '], ['hell', 'Writing…'], ['dunkel', ' · auto · context 12% · ☐ 1/3 tasks']]),
+  );
+  return box;
+}
+function zeichneClis(box) {
+  if (!cliDesigns) {
+    box.appendChild(elem('p', 'cowork-info', 'Loading…'));
+    window.api.cliDesigns().then((d) => { cliDesigns = d; if (einstOffen() && bibTab === 'clis') zeichneEinstellungen(); });
+    return;
+  }
+  const themeName = (id) => { const w = cliWert(id).theme; const t = (cliDesigns.themes[id] || []).find((x) => x[0] === w); return t ? t[1] : 'your own theme'; };
+  const auswahlCli = (id, schluessel, optionen, jetzt, info) => {
+    const w = elem('select');
+    for (const [v, n] of optionen) { const o = elem('option', null, n); o.value = v; w.appendChild(o); }
+    w.value = jetzt;
+    w.addEventListener('change', () => { setzeCli(id, { [schluessel]: w.value }); hinweis(info(optionen.find((x) => x[0] === w.value)[1], w.value)); zeichneEinstellungen(); });
+    return w;
+  };
+  for (const [id, name, von] of CLI_LISTE) {
+    const k = box.appendChild(elem('div', 'cli-karte'));
+    k.dataset.cli = id;
+    const auf = cliAuf.has(id);
+    k.classList.toggle('auf', auf);
+    const kopf = elem('button', 'cli-kopf');
+    const t = elem('div', 'einst-text');
+    const v = cliWert(id);
+    const zus = id === 'glowline' ? (cliDesigns.gl[v.design] || cliDesigns.gl.glowline).name + ' design'
+      : themeName(id) + (id === 'claude' && v.lokal ? ' · local tweak on' : '');
+    t.append(elem('b', null, name), elem('small', null, von + ' · ' + zus));
+    kopf.append(t, elem('span', 'cli-pfeil', '›'));
+    kopf.addEventListener('click', () => { if (cliAuf.has(id)) cliAuf.delete(id); else cliAuf.add(id); zeichneEinstellungen(); });
+    k.appendChild(kopf);
+    if (!auf) continue;
+    const inhalt = k.appendChild(elem('div', 'cli-inhalt'));
+    const zeile = (titel, unter, ...rechts) => {
+      const z = elem('div', 'einst-zeile');
+      const l = elem('div', 'einst-text');
+      l.append(elem('b', null, titel));
+      if (unter) { const u = elem('small', null, unter); u.title = unter; l.append(u); }
+      z.append(l, ...rechts.filter(Boolean));
+      inhalt.appendChild(z);
+      return z;
+    };
+    const eigen = [['', 'Keep my own']];
+    if (id === 'glowline') {
+      const d = cliDesigns.gl[v.design] ? v.design : 'glowline';
+      zeile('Design', cliDesigns.gl[d].info + ' · switches right away, also with /theme in Glowline Code',
+        auswahlCli('glowline', 'design', Object.entries(cliDesigns.gl).map(([k2, x]) => [k2, x.name]), d, (n) => 'Glowline Code: ' + n + ' design'));
+      const z = elem('div', 'cli-v-rahmen');
+      z.appendChild(cliVorschau(cliDesigns.gl[d]));
+      inhalt.appendChild(z);
+    } else if (id === 'claude') {
+      zeile('Theme', 'Same as /theme in Claude Code – only in Glowline’s tabs · applies to new tabs',
+        auswahlCli('claude', 'theme', [...eigen, ...cliDesigns.themes.claude], v.theme || '', (n) => 'Claude Code theme: ' + n + ' (new tabs)'));
+      const schalter = elem('label', 'schalter');
+      const h = elem('input');
+      h.type = 'checkbox';
+      h.checked = !!v.lokal;
+      h.addEventListener('change', () => {
+        setzeCli('claude', { lokal: h.checked });
+        hinweis(h.checked ? 'Claude Code tweaked for local models – short system prompt and core tools only (new tabs)' : 'Claude Code back to normal (new tabs)');
+        zeichneEinstellungen();
+      });
+      schalter.append(h, elem('span'));
+      const z = zeile('Tweaked for local models', 'Short system prompt and only the core tools (Bash, Read, Edit, Write, Glob, Grep) – about 13,000 fewer tokens per request, '
+        + 'so more of the model’s context is left for your code. CLAUDE.md, MCP servers and your settings stay; skills and web search are off. Only used with local models.', schalter);
+      z.classList.add('cli-tweak');
+    } else {
+      const was = { codex: ['Syntax theme', 'Same as /theme in Codex – colours for code and diffs'], opencode: ['Theme', 'Same as /theme in OpenCode'], qwen: ['Theme', 'Same as /theme in Qwen Code'] }[id];
+      zeile(was[0], was[1] + ' – only in Glowline’s tabs · applies to new tabs',
+        auswahlCli(id, 'theme', [...eigen, ...cliDesigns.themes[id]], v.theme || '', (n) => name + ' theme: ' + n + ' (new tabs)'));
+    }
+  }
+}
+// /theme in Glowline Code aendert das Design auch hier
+window.api.onConfig((c) => { if (c && c.clis) cfg.clis = c.clis; if (einstOffen() && bibTab === 'clis') zeichneEinstellungen(); });
 const einstOffen = () => bibOffen() && !!EINST_SEITEN[bibTab];
 // bereich: allgemein | agenten | gehirn (liegt auf "Agents & tools") | apps | liste (= Werkzeugliste unten auf "Agents & tools")
 async function oeffneEinstellungen(bereich) {

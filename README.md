@@ -141,6 +141,7 @@ Glowline Code works **in the folder you start it in**, like Claude Code, Codex o
 - **`@file`** mentions a file – type `@` and pick from the list with Tab or Enter; small files are sent along right away.
 - **`/diff`** shows all file changes of the session, **`/review`** lets the model check them (or your uncommitted git changes) for bugs without changing anything, **`/status`** shows model, mode, folder, project rules, context and changes at a glance.
 - The bottom line shows the mode, how full the model's context is and the task progress; the header shows the project rules and the git branch.
+- **Themes:** `/theme` lists 8 designs (Glowline, Midnight, Dracula, Nord, Gruvbox, colour-blind friendly, Light for light terminals, Plain), `/theme dracula` switches right away – also in ⚙ Settings → CLIs.
 - `/file …` still makes a single file the quick Cowork way; images, videos, voice and upscales still go to the Studio.
 
 - **Images and videos** show up as a small colour preview right in the terminal, plus a clickable path – **Ctrl+O** opens the last result.
@@ -151,6 +152,14 @@ Glowline Code works **in the folder you start it in**, like Claude Code, Codex o
 - **Also as a tab in the app:** pick **Glowline Code** in the tool menu (first entry). It runs inside the window without its own stats bar (the window's bar shows the same values), the model button bottom right fixes one model for everything (`/auto` lets Cowork pick again), and updates/autostart are handled by the app.
 - `gl "question"` starts with a message, `gl -p "question"` answers once and exits (for scripts).
 - The Glowline app does the work: if it isn't running, `gl` starts it in the tray. Type `/autostart on` once and Glowline starts with Windows (hidden in the tray), so `gl` is ready right after you turn on your PC. Set up automatically after the update – open a **new** terminal window once. In PowerShell, `gl` normally means *Get-Location*; Glowline turns that alias off in your PowerShell profile so `gl` starts Glowline (`Get-Location` / `pwd` still work).
+
+## CLIs – themes and Claude Code for local models
+
+**⚙ Settings → CLIs** has one card per coding tool: **Glowline Code, Claude Code, Codex, OpenCode and Qwen Code**. Open a card to change how that tool looks in its Glowline tab.
+
+- **Themes** – the same choices as `/theme` in each tool (Claude Code: dark/light/colour-blind/ANSI, Codex: syntax themes like Catppuccin or Dracula, OpenCode: Tokyo Night, Kanagawa, Rosé Pine …, Qwen Code: Qwen Dark, GitHub, Ayu …). They only apply inside Glowline's tabs – the settings you made in the tools themselves stay as they are. *Keep my own* uses whatever you picked in the tool.
+- **Glowline Code** gets a live preview of each design and switches right away, even in a running tab.
+- **Claude Code – tweaked for local models:** one switch gives Claude Code a short system prompt and only the core tools (Bash, Read, Edit, Write, Glob, Grep). Measured: a request shrinks from about 17,000 to about 4,000 tokens, so much more of a local model's context is left for your code and the model gets fewer confusing choices. Your CLAUDE.md, MCP servers and settings stay; skills, web search and subagents are off. Only used with local models – with your Claude subscription or API key, Claude Code stays untouched.
 
 ## Accounts
 

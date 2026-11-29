@@ -46,6 +46,7 @@ contextBridge.exposeInMainWorld('api', {
   pfadVon: (datei) => webUtils.getPathForFile(datei),
   hfFiles: (repo) => ipcRenderer.invoke('hf:files', repo),
   getConfig: () => ipcRenderer.invoke('config:get'),
+  cliDesigns: () => ipcRenderer.invoke('cli:designs'),
   setConfig: (p) => ipcRenderer.invoke('config:set', p),
   pickDir: (s) => ipcRenderer.invoke('dir:pick', s),
   clipRead: () => ipcRenderer.invoke('clip:read'),
