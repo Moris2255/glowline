@@ -59,6 +59,8 @@ Tools that are not installed get installed automatically when you pick them: Glo
 
 **⚙ Settings** – the gear at the very bottom right – opens one big window with everything in it. The sidebar on the left has **General**, **Agents & tools** and **Apps**, then the model pages: **My models**, **Download**, **Downloads**, **Cowork**, **Accounts** and **Stats**. Each page groups its settings in cards – name and a short explanation on the left, the switch on the right. **Agents & tools** has the working folder (**Change** picks another one), **Working memory**, the **Glowline Brain** and the tool menu list. **General → Start** lets you pick what opens when Glowline starts (last used, a tool, Cowork or Studio), how the window starts (full screen, maximized, window or minimized – F11 switches full screen), and what the close button does (quit, minimize, or keep running in the tray – right-click the tray icon → Quit). **Agents & tools → Tool menu** reorders or hides the entries – e.g. keep only Codex and Claude Code (or click **Edit list** at the bottom of the tool menu).
 
+**Copy & paste:** Ctrl+C / Ctrl+V work everywhere. Right-click a text field (Settings, Cowork, an app you opened in Glowline) for **Cut · Copy · Paste · Select all**. In the terminal, right-click copies the selection or pastes right away.
+
 Models can be loaded/unloaded from the model menu. Press **F11** for fullscreen.
 
 ## Cowork

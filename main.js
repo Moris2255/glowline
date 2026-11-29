@@ -1271,6 +1271,26 @@ ipcMain.handle('dir:pick', async (_e, start) => {
   return r.canceled ? null : r.filePaths[0];
 });
 ipcMain.handle('clip:read', () => clipboard.readText());
+// Rechtsklick in Textfeldern / auf markiertem Text: Cut, Copy, Paste, Select all (Electron zeigt sonst gar kein Menue).
+// Das Terminal hat sein eigenes Rechtsklick-Verhalten (kopieren/einfuegen) und verhindert dieses Menue.
+function rechtsklickEintraege(p) {
+  const e = p.editFlags || {};
+  const l = [];
+  if (p.isEditable) l.push({ label: 'Cut', role: 'cut', enabled: !!e.canCut });
+  if (p.isEditable || p.selectionText) l.push({ label: 'Copy', role: 'copy', enabled: !!e.canCopy });
+  if (p.isEditable) l.push({ label: 'Paste', role: 'paste', enabled: !!e.canPaste });
+  if (p.isEditable) l.push({ type: 'separator' }, { label: 'Select all', role: 'selectAll', enabled: !!e.canSelectAll });
+  return l;
+}
+function rechtsklickMenue(wc) {
+  wc.on('context-menu', (_e, p) => {
+    const l = rechtsklickEintraege(p);
+    if (!l.length) return;
+    wc.letztesRechtsklickMenue = l.filter((x) => x.label).map((x) => x.label + (x.enabled ? '' : ' (off)'));
+    if (process.env.GLOWLINE_TEST) return; // im Test nicht wirklich aufklappen
+    Menu.buildFromTemplate(l).popup({ window: BrowserWindow.fromWebContents(wc) || undefined });
+  });
+}
 ipcMain.on('clip:write', (_e, t) => clipboard.writeText(t));
 ipcMain.on('win:title', (_e, t) => { if (win) win.setTitle(t); });
 
@@ -1381,9 +1401,11 @@ function fenster() {
     if (!nurLokal(params.src)) e.preventDefault();
   });
   win.webContents.on('did-attach-webview', (_e, gast) => {
+    rechtsklickMenue(gast);
     gast.on('will-navigate', (e, u) => { if (!nurLokal(u)) { e.preventDefault(); if (/^https?:\/\//.test(u)) shell.openExternal(u); } });
     gast.setWindowOpenHandler(({ url }) => { if (/^https?:\/\//.test(url)) shell.openExternal(url); return { action: 'deny' }; });
   });
+  rechtsklickMenue(win.webContents);
   // Fenster bleibt immer Glowline: eine daneben fallen gelassene Datei oder ein Link ersetzt sonst die ganze App
   win.webContents.on('will-navigate', (e) => e.preventDefault());
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
@@ -1770,6 +1792,44 @@ async function testLauf(ordner) {
       console.log('ARTEX', typeof stSchlecht.laeuft === 'boolean' && stGut.installiert && stGut.ordner === gut && typeof stGut.laeuft === 'boolean'
         && !setzFalsch.ok && setzGut.ok && g && g.exe.endsWith('artex.exe') && ansichtArtex === 'artex' && sichtbar && knopf
         ? 'ok' : 'FEHLT ' + JSON.stringify({ sl: typeof stSchlecht.laeuft, g: stGut.installiert, o: stGut.ordner === gut, l: typeof stGut.laeuft, sf: setzFalsch.ok, sg: setzGut.ok, exe: !!g, a: ansichtArtex, sichtbar, knopf }));
+    }
+    if (was.includes('einfuegen')) {
+      // Strg+V in Eingabefeldern, im Cowork-Chat und in der eingebetteten App-Ansicht (Zwischenablage danach wiederherstellen)
+      const alt = clipboard.readText();
+      const strgV = async (wc) => { wc.focus(); for (const type of ['keyDown', 'keyUp']) wc.sendInputEvent({ type, keyCode: 'V', modifiers: ['control'] }); await warte(400); };
+      clipboard.writeText('https://github.com/test/einfuegen');
+      await js(`oeffneEinstellungen('apps')`); await warte(900);
+      await js(`document.querySelector('#bib-apps-inhalt .app-karte-neu').click()`); await warte(300);
+      await js(`document.querySelector('#bib-apps-inhalt .app-ein').focus(); 1`);
+      await strgV(win.webContents);
+      const feld = await js(`document.querySelector('#bib-apps-inhalt .app-ein').value`);
+      await js(`schliesseBib(); zeigeWorkspace('auto')`); await warte(600);
+      await js(`document.querySelector('#chat-text').value = ''; document.querySelector('#chat-text').focus(); 1`);
+      await strgV(win.webContents);
+      const chat = await js(`document.querySelector('#chat-text').value`);
+      // Rechtsklick in ein Feld: Menue mit Cut/Copy/Paste/Select all
+      const klickAuf = async (wc, sel, inGast) => {
+        wc.letztesRechtsklickMenue = null;
+        const r = await (inGast ? wc.executeJavaScript(`(() => { const b = document.querySelector('${sel}').getBoundingClientRect(); return [Math.round(b.x + 5), Math.round(b.y + 5)]; })()`) : js(`(() => { const b = document.querySelector('${sel}').getBoundingClientRect(); return [Math.round(b.x + 5), Math.round(b.y + 5)]; })()`));
+        const z = wc.getZoomFactor ? wc.getZoomFactor() : 1;
+        for (const type of ['mouseDown', 'mouseUp']) wc.sendInputEvent({ type, x: Math.round(r[0] * z), y: Math.round(r[1] * z), button: 'right', clickCount: 1 });
+        await warte(500);
+        return (wc.letztesRechtsklickMenue || ['kein Menue']).join(',');
+      };
+      const rechts = await klickAuf(win.webContents, '#chat-text');
+      // eingebettete App
+      await js(`zeigeTerminal(); document.querySelector('#apps').classList.remove('versteckt'); document.querySelector('#apps-leer').classList.add('versteckt'); const v = document.querySelector('#apps-view'); v.classList.remove('versteckt'); v.src = 'data:text/html,<input id=x autofocus>'; 1`); await warte(1500);
+      const gast = require('electron').webContents.getAllWebContents().find((w) => w.getType() === 'webview');
+      let app = 'kein webview';
+      let rechtsApp = '-';
+      if (gast) { await gast.executeJavaScript(`document.getElementById('x').focus()`); await strgV(gast); app = await gast.executeJavaScript(`document.getElementById('x').value`); rechtsApp = await klickAuf(gast, '#x', true); }
+      await js(`document.querySelector('#apps').classList.add('versteckt'); zeigeTerminal()`); await warte(400);
+      const rechtsTerm = await klickAuf(win.webContents, '.xterm-screen');
+      console.log('EINFUEGEN ablage-vorher ' + typeof alt);
+      if (typeof alt === 'string' && alt) clipboard.writeText(alt);
+      const ziel = 'https://github.com/test/einfuegen', menue = 'Cut (off),Copy (off),Paste,Select all';
+      console.log('EINFUEGEN', feld === ziel && chat === ziel && app === ziel && rechts === menue && rechtsApp === menue && rechtsTerm === 'kein Menue' ? 'ok' : 'FEHLT');
+      console.log('EINFUEGEN feld=' + JSON.stringify(feld) + ' chat=' + JSON.stringify(chat) + ' app=' + JSON.stringify(app) + ' rechtsklick chat=' + rechts + ' app=' + rechtsApp + ' terminal=' + rechtsTerm);
     }
     if (was.includes('dlknopf')) {
       // Download laeuft: Punkt am Zahnrad, Downloads-Knopf in der Settings-Seitenleiste fuehrt zur Downloads-Seite
