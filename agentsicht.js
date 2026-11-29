@@ -61,6 +61,7 @@ class Agentsicht {
     this.sende = sende; // (zustand) -> Fenster
     this.tabs = new Map();
     this.zeit = new Map();
+    this.ereignis = null; // (tab, { fertig, werkzeuge }) – fuer die Bubble
   }
 
   tab(t) {
@@ -169,6 +170,7 @@ class Agentsicht {
     if (s.rolle === 'haupt') {
       const h = T.haupt;
       if (h) { h.wartet = status === 'ok' && mitWerkzeug; h.zuletzt = Date.now(); }
+      if (this.ereignis) { try { this.ereignis(st.tab, { fertig: status === 'ok' && !mitWerkzeug, werkzeuge: s.werkzeuge.filter(Boolean).map((w) => ({ name: w.name || 'tool', info: kurzInfo(w.args) })) }); } catch {} }
       return;
     }
     const sub = s.sub;

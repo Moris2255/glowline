@@ -31,6 +31,7 @@ const LINK_APP = !!require('./package.json').glowlineLink || !!(process.env.GLOW
 const autoChat = require('./auto');
 const subagenten = require('./subagenten');
 const { Agentsicht } = require('./agentsicht');
+const { Blase } = require('./blase');
 const { Readable } = require('stream');
 
 const HOME = os.homedir();
@@ -1068,6 +1069,13 @@ function sende(kanal, ...a) {
   if (kanal === 'studio') link.studioEreignis(a[0]); // Fortschritt von Link-Auftraegen an den Laptop
 }
 
+// Bubble oben am Bildschirm, wenn man in einer anderen App ist (blase.js)
+const blase = new Blase({
+  hauptfenster: () => win, cfg: () => cfg, test: !!process.env.GLOWLINE_TEST,
+  schreibe: (tab, t) => { const p = ptys.get(Number(String(tab).slice(1))); if (p) p.write(t); },
+});
+ipcMain.on('blase:vorschau', () => blase.vorschau());
+
 ipcMain.handle('pty:spawn', async (_e, o) => {
   const id = naechsteId++;
   const tab = 't' + id;
@@ -1079,27 +1087,29 @@ ipcMain.handle('pty:spawn', async (_e, o) => {
   p.onData((d) => {
     // Werkzeug wurde eben installiert: Oberflaeche startet es neu
     if (fehlt) { ende = (ende + d.replace(/\x1b\[[0-9;?]*[A-Za-z]/g, '')).slice(-300); if (ende.includes(FERTIG_MARKE)) { ende = ''; setTimeout(() => sende('werkzeug:installiert', id, fehlt), 400); } }
+    blase.schirm(tab, d);
     puffer += d;
     if (geplant) return;
     geplant = true;
     setTimeout(() => { sende('pty:data', id, puffer); puffer = ''; geplant = false; }, 8);
   });
-  p.onExit(({ exitCode }) => { ptys.delete(id); setTimeout(() => sende('pty:exit', id, exitCode), 20); });
+  p.onExit(({ exitCode }) => { ptys.delete(id); blase.weg(tab); setTimeout(() => sende('pty:exit', id, exitCode), 20); });
   ptys.set(id, p);
+  blase.werkzeug(tab, o.tool);
   if (o.model) cfg.defaultModel = o.model;
   if (o.tool && o.tool !== 'shell') cfg.defaultTool = o.tool;
   if (o.cwd) cfg.lastDir = cwd;
   speichereConfig();
   return { id, tab, cwd, fehlt };
 });
-ipcMain.on('pty:write', (_e, id, d) => { const p = ptys.get(id); if (p) p.write(d); });
+ipcMain.on('pty:write', (_e, id, d) => { const p = ptys.get(id); if (p) { p.write(d); blase.eingabe('t' + id); } });
 ipcMain.on('pty:resize', (_e, id, c, r) => { const p = ptys.get(id); if (p && c > 0 && r > 0) try { p.resize(c, r); } catch {} });
 // ganzen Baum beenden: manche Werkzeuge (z. B. Cline) laufen sonst nach dem Wechsel im Hintergrund weiter
 function ptyWeg(p) {
   try { execFileSync('taskkill', ['/PID', String(p.pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore', timeout: 5000 }); } catch {}
   try { p.kill(); } catch {}
 }
-ipcMain.on('pty:kill', (_e, id) => { const p = ptys.get(id); if (p) { ptys.delete(id); ptyWeg(p); } });
+ipcMain.on('pty:kill', (_e, id) => { const p = ptys.get(id); if (p) { ptys.delete(id); ptyWeg(p); } blase.weg('t' + id); });
 
 ipcMain.handle('models:list', () => modellListe(true));
 ipcMain.handle('tools:check', () => werkzeugeInstalliert());
@@ -1526,6 +1536,8 @@ function fenster() {
   rechtsklickMenue(win.webContents);
   // Fenster bleibt immer Glowline: eine daneben fallen gelassene Datei oder ein Link ersetzt sonst die ganze App
   win.webContents.on('will-navigate', (e) => e.preventDefault());
+  // Bubble: weg, sobald man in Glowline ist – wieder da, wenn man woanders hingeht
+  for (const ev of ['focus', 'blur', 'minimize', 'restore', 'hide', 'show']) win.on(ev, () => blase.aendern());
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   // Testmodus: Fenster ausserhalb des Bildschirms, ohne Fokus und ohne Taskleiste
   if (process.env.GLOWLINE_TEST) { win.gezeigt = true; win.webContents.on('paint', (_e, _d, bild) => { win.letztesBild = bild; }); }
@@ -2074,7 +2086,10 @@ async function testLauf(ordner) {
       e.frageWrite = /Create hello\.js\?/.test(t);
       e.rahmen = /╭─+╮/.test(t) && /1\. Yes/.test(t) && /3\. No/.test(t);
       await bild('ga-frage');
-      await tipp('y');
+      await warte(300);
+      const bz = blase.anzeige();
+      e.blaseGl = bz.art === 'frage' && bz.titel === 'Create hello.js?' && bz.optionen.length === 3 && bz.optionen[0].taste === 'y';
+      e.blaseAntwort = blase.antworte(await js('sitzung.kennung'), 'y'); // Antwort per Klick in der Bubble statt Taste
       t = await warteAuf(/Run this command\?/);
       e.frageBash = /Run this command\?/.test(t) && fs.existsSync(path.join(dir, 'hello.js'));
       await tipp('a');
@@ -2162,7 +2177,7 @@ async function testLauf(ordner) {
       cfg.backends.ollama = altOllama;
       fake.close();
       await js(`starteSitzung({ tool: 'shell' }); 1`); await warte(800);
-      const ok = e.saGl && e.leiste && e.leer && e.ziel && e.subZiel && e.theme && e.strom && e.rahmen && e.edit && e.diffBefehl && e.mention && e.mentionEin && e.status && e.review && e.start && e.modell && e.diff && e.frageWrite && e.frageBash && e.fertig && e.werkzeuge === 'read,edit,write,list,grep,bash,todo' && e.system
+      const ok = e.blaseGl && e.blaseAntwort && e.saGl && e.leiste && e.leer && e.ziel && e.subZiel && e.theme && e.strom && e.rahmen && e.edit && e.diffBefehl && e.mention && e.mentionEin && e.status && e.review && e.start && e.modell && e.diff && e.frageWrite && e.frageBash && e.fertig && e.werkzeuge === 'read,edit,write,list,grep,bash,todo' && e.system
         && e.undo && e.textWerkzeug && e.plan && e.planWerkzeuge === 'read,list,grep,todo' && e.subagents && e.compact && e.resume;
       console.log('GL AGENT', ok ? 'ok' : 'FEHLT', JSON.stringify(e));
       if (!ok) console.log('GL AGENT SCHIRM', JSON.stringify(t.split('\n').filter((x) => x.trim()).slice(-40)));
@@ -2263,6 +2278,112 @@ async function testLauf(ordner) {
         && e.frei === '2|true|true' && e.aus && /^2 subagents done/.test(e.fertig) && e.weg && e.einst === '4|Chip';
       console.log('SA VIEW', ok ? 'ok' : 'FEHLT', JSON.stringify(e));
     }
+    if (was.includes('blase')) {
+      // Bubble oben am Bildschirm: arbeitet (mit Werkzeug), Freigabe-Frage am Bildschirm-Text erkannt + per Klick beantwortet, fertig, Fokus, Einstellung
+      const http = require('http');
+      let frei = null;
+      const tor = new Promise((ok) => { frei = ok; });
+      const sse = async (r, ev, vorEnde) => {
+        r.writeHead(200, { 'content-type': 'text/event-stream' });
+        const schick = (x) => r.write('event: ' + x.type + '\ndata: ' + JSON.stringify(x) + '\n\n');
+        schick({ type: 'message_start', message: { usage: { input_tokens: 50, output_tokens: 1 } } });
+        if (vorEnde) await vorEnde;
+        ev.forEach(schick);
+        schick({ type: 'message_delta', delta: { stop_reason: 'x' }, usage: { output_tokens: 20 } });
+        schick({ type: 'message_stop' });
+        r.end();
+      };
+      const text = (t) => [{ type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } }, { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: t } }, { type: 'content_block_stop', index: 0 }];
+      const tool = (name, input) => [{ type: 'content_block_start', index: 1, content_block: { type: 'tool_use', id: 't1', name, input: {} } }, { type: 'content_block_delta', index: 1, delta: { type: 'input_json_delta', partial_json: JSON.stringify(input) } }, { type: 'content_block_stop', index: 1 }];
+      const fake = http.createServer(async (q, r) => {
+        let b = '';
+        for await (const x of q) b += x;
+        if (!q.url.includes('/v1/messages')) return r.end('{}');
+        const j = JSON.parse(b);
+        if (j.messages.length === 1) return sse(r, [...text('Reading the game.'), ...tool('Read', { file_path: 'src/game.js' })], tor);
+        return sse(r, text('All done.'));
+      });
+      await new Promise((ok) => fake.listen(0, '127.0.0.1', ok));
+      const altOllama = cfg.backends.ollama;
+      cfg.backends.ollama = `http://127.0.0.1:${fake.address().port}`;
+      cfg.blase = 'immer';
+      blase.fokusTest = false;
+      await js(`zeigeTerminal(); starteSitzung({ tool: 'shell' }); 1`); await warte(1500);
+      const k = await js('sitzung.kennung');
+      blase.werkzeug(k, 'claude'); // so tun, als liefe Claude Code im Tab
+      const post = (messages) => fetch(`http://127.0.0.1:${cfg.port}/s/${k}/ollama/v1/messages`, { method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ model: 'testcoder', stream: true, max_tokens: 100, system: 'You are the main agent', tools: [{ name: 'Read', input_schema: { type: 'object' } }], messages }) }).then((x) => x.text());
+      const bj = (code) => blase.w.webContents.executeJavaScript(code);
+      const bildB = async (n) => { try { const img = await blase.w.webContents.capturePage(); fs.writeFileSync(path.join(ordner, n + '.png'), img.toPNG()); } catch {} };
+      const e = {};
+      const p1 = post([{ role: 'user', content: 'Build the game' }]);
+      await warte(2000);
+      let z = blase.anzeige();
+      e.denkt = z.art + '|' + z.name + '|' + z.unter;
+      frei();
+      await p1; await warte(900);
+      z = blase.anzeige();
+      e.werkzeug = z.art + '|' + z.unter;
+      e.dom = await bj(`document.getElementById('b').className + '|' + document.querySelector('.name').textContent + '|' + document.querySelector('.unter').textContent`);
+      e.sichtbar = blase.sichtbar;
+      await bildB('blase-arbeitet');
+      // Freigabe-Frage wie bei Claude Code
+      blase.schirm(k, '\x1b[2J\x1b[1;1H Bash command\r\n\r\n   npm test\r\n   Run the tests\r\n\r\n Do you want to proceed?\r\n \u276f 1. Yes\r\n   2. Yes, and don\'t ask again for npm test commands\r\n   3. No, and tell Claude what to do differently (esc)\r\n');
+      await warte(1200);
+      z = blase.anzeige();
+      e.frage = z.art + '|' + z.titel + '|' + z.info;
+      e.frageDom = await bj(`document.getElementById('b').className + '|' + document.querySelector('.name').textContent + '|' + [...document.querySelectorAll('button.wahl')].map((x) => x.textContent).join(',')`);
+      await bildB('blase-frage');
+      await bj(`document.querySelector('button.wahl.haupt').click(); 1`); await warte(500);
+      e.antwort = !!blase.letzteAntwort && blase.letzteAntwort.taste === '\r' && blase.letzteAntwort.tab === k && blase.anzeige().art !== 'frage';
+      // Haupt-Agent antwortet ohne Werkzeug: fertig
+      await post([{ role: 'user', content: 'Build the game' }, { role: 'assistant', content: 'x' }, { role: 'user', content: 'y' }]);
+      await warte(900);
+      z = blase.anzeige();
+      e.fertig = z.art + '|' + z.titel;
+      await bildB('blase-fertig');
+      // in Glowline selbst: keine Bubble
+      blase.fokusTest = true; blase.aendern();
+      e.fokus = JSON.parse(blase.letzte).art === 'weg';
+      blase.fokusTest = false; blase.aendern();
+      // Einstellung: „Questions and done“ zeigt kein Arbeiten, „Off“ gar nichts
+      const T = blase.tab(k);
+      Object.assign(T, { laeuft: 1, seit: Date.now() - 5000, fertig: 0 });
+      cfg.blase = 'fragen'; blase.aendern();
+      e.nurFragen = JSON.parse(blase.letzte).art === 'weg';
+      cfg.blase = 'immer'; blase.aendern();
+      e.immer = JSON.parse(blase.letzte).art === 'arbeitet';
+      Object.assign(T, { laeuft: 0, seit: 0 });
+      cfg.blase = 'aus'; blase.frage(k, { titel: 'Run it?', optionen: [{ text: 'Yes', taste: 'y' }] });
+      e.aus = JSON.parse(blase.letzte).art === 'weg';
+      cfg.blase = 'immer';
+      // pro CLI: bei Claude Code aus -> keine Bubble, andere Werkzeuge bleiben
+      cfg.clis = { ...(cfg.clis || {}), claude: { ...((cfg.clis || {}).claude || {}), blase: false } };
+      blase.frage(k, { titel: 'Run it?', optionen: [{ text: 'Yes', taste: 'y' }] });
+      e.cliAus = JSON.parse(blase.letzte).art === 'weg';
+      cfg.clis.claude.blase = true; blase.aendern();
+      e.cliAn = JSON.parse(blase.letzte).art === 'frage';
+      delete cfg.clis.claude.blase;
+      blase.frage(k, null);
+      await js(`cliAuf.add('antigravity'); oeffneEinstellungen('clis')`); await warte(600);
+      e.cliZeile = await js(`(() => { const k = document.querySelector('.cli-karte[data-cli="antigravity"]'); const h = k && k.querySelector('.blase-zeile input'); if (!h || !h.checked) return false; h.click(); return cfg.clis.antigravity.blase === false && /no bubble/.test(document.querySelector('.cli-karte[data-cli="antigravity"] .cli-kopf small').textContent); })()`);
+      await bild('blase-cli');
+      await js(`setzeCli('antigravity', { blase: true }); 1`);
+      await js(`oeffneEinstellungen('allgemein')`); await warte(600);
+      e.einst = await js(`[...document.querySelectorAll('#einst-inhalt select')].some((x) => x.value === 'immer' && [...x.options].some((o) => o.value === 'fragen'))`);
+      await bild('blase-einst');
+      await js(`schliesseBib(); 1`);
+      // Vorschau-Knopf spielt den Ablauf auch, wenn Glowline vorne ist
+      blase.fokusTest = true; blase.vorschau(); await warte(300);
+      e.vorschau = JSON.parse(blase.letzte).art === 'arbeitet';
+      blase.demoEnde(); delete blase.fokusTest;
+      cfg.backends.ollama = altOllama;
+      fake.close();
+      const ok = e.denkt === 'arbeitet|Claude Code|thinking…' && e.werkzeug === 'arbeitet|▸ Read  src/game.js' && e.dom === 'arbeitet zeigt|Claude Code|▸ Read  src/game.js' && e.sichtbar
+        && e.frage === 'frage|Do you want to proceed?|Run the tests' && e.frageDom === 'frage zeigt|Glowline needs your opinion|Deny,Allow' && e.antwort
+        && e.fertig === 'fertig|Claude Code is done' && e.fokus && e.nurFragen && e.immer && e.aus && e.cliAus && e.cliAn && e.cliZeile && e.einst && e.vorschau;
+      console.log('BLASE', ok ? 'ok' : 'FEHLT', JSON.stringify(e));
+    }
     if (was.includes('hfsuche')) {
       // Download-Seite: neue Suche leert das rechts gewaehlte Modell der alten Suche
       await js(`oeffneBib('laden')`);
@@ -2333,8 +2454,8 @@ async function testLauf(ordner) {
       const st = await fetch(`http://127.0.0.1:${tj.port}/status`, { headers: { 'x-glowline': tj.schluessel } }).then((r) => r.json());
       e.glStatus = st.design === 'dracula';
       cfg.clis = vorher; speichereConfig();
-      const ok = e.glAuf && (!e.claudeDa || (e.tools && e.prompt && e.theme && e.wolkeOhne && e.ohne)) && e.codex && e.opencode && e.qwen && e.boese && e.karten === 5
-        && e.namen === 'Glowline Code|Claude Code|Codex|OpenCode|Qwen Code' && e.design && e.vorschau && e.haken && e.hakenGespeichert && e.zusammenfassung && e.glStatus;
+      const ok = e.glAuf && (!e.claudeDa || (e.tools && e.prompt && e.theme && e.wolkeOhne && e.ohne)) && e.codex && e.opencode && e.qwen && e.boese && e.karten === 6
+        && e.namen === 'Glowline Code|Claude Code|Codex|OpenCode|Qwen Code|Antigravity' && e.design && e.vorschau && e.haken && e.hakenGespeichert && e.zusammenfassung && e.glStatus;
       console.log('CLIS', ok ? 'ok' : 'FEHLT', JSON.stringify(e));
     }
     if (was.includes('leertaste')) {
@@ -3872,6 +3993,7 @@ function terminalStarten() {
       try { if (win && !win.isDestroyed()) return +(await win.webContents.executeJavaScript('gespartJetzt()')) || 0; } catch {}
       return Object.values(statistik.stand().tage || {}).reduce((a, t) => a + (t.dollar || 0), 0);
     },
+    frage: (tab, f) => { if (/^t\d+$/.test(tab)) blase.frage(tab, f); },
     setzeDesign: (id) => {
       if (designs.GL[id]) { cfg.clis = mische(cfg.clis || {}, { glowline: { design: id } }); speichereConfig(); sende('config', cfg); }
       return cfg.clis.glowline.design;
@@ -3930,6 +4052,8 @@ if (!process.env.GLOWLINE_TEST && !app.requestSingleInstanceLock()) {
     proxy.wolke = konten.ziel;
     proxy.on('stat', (s) => sende('stat', s));
     proxy.sicht = new Agentsicht((z) => sende('agenten', z)); // Subagents in jedem CLI im Tab sichtbar machen
+    proxy.sicht.ereignis = (tab, x) => blase.agent(tab, x);
+    proxy.blase = blase;
     try { await proxy.listen(cfg.port); } catch (e) {
       if (process.env.GLOWLINE_TEST) console.log('TEST PORT BELEGT', cfg.port, e.code);
       else dialog.showErrorBox('Glowline', `Port ${cfg.port} is already in use (${e.code}). Set a different "port" in config.json.`);

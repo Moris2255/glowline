@@ -94,6 +94,8 @@ class StatsProxy extends EventEmitter {
     const st = req.method === 'POST' && json && GEMESSEN.has(pfad) ? this.beginne(tab, backend, model, json) : null;
     // Subagent-Ansicht: welche Unterhaltung ist das (Haupt-Agent oder Subagent)?
     if (st && this.sicht) { try { this.sicht.start(st, json, pfad); } catch {} }
+    // Bubble oben am Bildschirm: arbeitet gerade ein Agent?
+    if (st && this.blase) { try { this.blase.start(st, json, pfad); } catch {} }
 
     let oben;
     try {
@@ -224,6 +226,7 @@ class StatsProxy extends EventEmitter {
     const ende = Date.now();
     const aus = st.ausgabe || st.deltas;
     if (st.sicht && this.sicht) { try { this.sicht.ende(st, status, aus); } catch {} }
+    if (this.blase) { try { this.blase.ende(st, status); } catch {} }
     const ttft = st.erstes ? (st.erstes - st.t0) / 1000 : null;
     // Nur wenn wirklich Token fuer Token gestreamt wurde, ist (Tokens / Streamzeit) die echte Geschwindigkeit.
     // Kommt z. B. ein Tool-Aufruf am Stueck, waere das Zeitfenster winzig -> unrealistische Spitzen.

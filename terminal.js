@@ -53,6 +53,12 @@ async function anfrage(req, res, schluessel, port) {
     // fuer /usage und /stats: Tageszahlen der Stats-Seite (Tokens, Anfragen, gesparte $, Modelle, Studio)
     if (req.method === 'GET' && url.pathname === '/stats') return json(res, 200, { ...d.statistik(), gpu: await d.gpu() });
     // /theme in gl: Design merken (gleiche Einstellung wie ⚙ Settings → CLIs → Glowline Code)
+    // Nachfrage in gl (Freigabe, Plan bauen?) – erscheint auch in der Bubble oben am Bildschirm
+    if (req.method === 'POST' && url.pathname === '/frage') {
+      const a = await body(req, 20000);
+      if (d.frage) d.frage(String(a.tab || ''), a.frage && typeof a.frage === 'object' ? a.frage : null);
+      return json(res, 200, { ok: true });
+    }
     if (req.method === 'POST' && url.pathname === '/design') {
       const a = await body(req);
       return json(res, 200, { design: d.setzeDesign(String(a.design || '')) });

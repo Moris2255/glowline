@@ -1,0 +1,67 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'self'">
+<title>Glowline bubble</title>
+<style>
+  :root {
+    --schwarz: #060606; --text: #f2efea; --leise: #a39f99; --sehrleise: #6d6a66;
+    --gruen: #7fe3b2; --gelb: #f3c969; --sans: 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif; --mono: 'Cascadia Mono', Consolas, monospace;
+    --feder: cubic-bezier(.28, 1.32, .42, 1);
+  }
+  html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; user-select: none; font-family: var(--sans); color: var(--text); }
+  /* der Tropfen: haengt an der oberen Bildschirmkante, die Schultern gehen rund in die Kante ueber */
+  #b { position: absolute; top: 0; left: 50%; transform: translateX(-50%); width: 64px; height: 0; border-radius: 0 0 32px 32px; background: var(--schwarz);
+    box-shadow: 0 10px 34px rgba(0, 0, 0, .45); cursor: pointer;
+    transition: width .52s var(--feder), height .52s var(--feder), border-radius .52s var(--feder), transform .25s ease; }
+  #b::before, #b::after { content: ''; position: absolute; top: 0; width: 18px; height: 18px; transition: opacity .2s; }
+  #b::before { left: -17.5px; background: radial-gradient(circle at 0 100%, transparent 17.5px, var(--schwarz) 18px); }
+  #b::after { right: -17.5px; background: radial-gradient(circle at 100% 100%, transparent 17.5px, var(--schwarz) 18px); }
+  #b.weg::before, #b.weg::after { opacity: 0; }
+  #b.tropfen { width: 58px; height: 28px; border-radius: 0 0 29px 29px; }
+  #b.arbeitet, #b.fertig { width: 360px; height: 42px; border-radius: 0 0 21px 21px; }
+  #b.fertig { width: 300px; }
+  #b.frage { width: 480px; height: 144px; border-radius: 0 0 30px 30px; cursor: default; }
+  #b.arbeitet:hover, #b.fertig:hover { transform: translateX(-50%) scale(1.03); }
+  #b.weg { transition-duration: .42s; transition-timing-function: cubic-bezier(.5, 0, .7, .4); }
+
+  .inhalt { position: absolute; inset: 0; opacity: 0; transition: opacity .18s; overflow: hidden; }
+  #b.zeigt .inhalt { opacity: 1; transition: opacity .25s .2s; }
+  .zeile { display: flex; align-items: center; gap: 10px; height: 42px; padding: 0 18px; box-sizing: border-box; white-space: nowrap; font-size: 13px; }
+  .punkt { width: 8px; height: 8px; border-radius: 50%; background: var(--text); flex: none; }
+  .arbeitet .punkt { animation: puls 1.3s ease-in-out infinite; box-shadow: 0 0 10px rgba(242, 239, 234, .7); }
+  .fertig .punkt { background: var(--gruen); box-shadow: 0 0 10px rgba(127, 227, 178, .7); }
+  .frage .punkt { background: var(--gelb); box-shadow: 0 0 10px rgba(243, 201, 105, .7); animation: puls 1.6s ease-in-out infinite; }
+  @keyframes puls { 50% { opacity: .35; } }
+  .name { font-weight: 600; }
+  .unter { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--leise); font-family: var(--mono); font-size: 12px; }
+  .fertig .unter { font: 12px var(--sans); color: var(--sehrleise); }
+  .zeit { color: var(--sehrleise); font: 11.5px var(--mono); }
+  .mehr { color: var(--sehrleise); font-size: 11.5px; }
+  /* Glow-Linie unten, solange gearbeitet wird */
+  .glanz { position: absolute; left: 22px; right: 22px; bottom: 0; height: 2px; border-radius: 2px; opacity: 0; filter: blur(.4px);
+    background: linear-gradient(90deg, transparent, #f2efea 30%, #f3c969 50%, #f2efea 70%, transparent); background-size: 200% 100%; }
+  #b.arbeitet.zeigt .glanz { opacity: .55; animation: lauf 2.2s linear infinite; }
+  @keyframes lauf { from { background-position: 200% 0; } to { background-position: 0 0; } }
+
+  .frage-box { padding: 14px 22px 0; box-sizing: border-box; height: 100%; display: flex; flex-direction: column; }
+  .kopf { display: flex; align-items: center; gap: 10px; font-size: 13px; }
+  .kopf .name { flex: 1; }
+  .kopf small { color: var(--sehrleise); font-size: 11.5px; }
+  .titel { margin-top: 9px; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .info { margin-top: 3px; color: var(--leise); font: 12px var(--mono); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-height: 16px; }
+  .knoepfe { margin-top: auto; padding-bottom: 16px; display: flex; gap: 8px; align-items: center; }
+  .knoepfe .oeffnen { margin-right: auto; color: var(--leise); font-size: 12px; background: none; border: 0; padding: 4px 0; cursor: pointer; }
+  .knoepfe .oeffnen:hover { color: var(--text); }
+  button.wahl { font: 12.5px var(--sans); color: var(--text); background: #1d1c1b; border: 1px solid #2f2d2b; border-radius: 15px; padding: 6px 14px; cursor: pointer; max-width: 170px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  button.wahl:hover { background: #292826; }
+  button.wahl.haupt { background: var(--text); color: #0b0b0b; border-color: var(--text); font-weight: 600; }
+  button.wahl.haupt:hover { background: #fff; }
+</style>
+</head>
+<body>
+  <div id="b" class="weg"><div class="inhalt"></div><div class="glanz"></div></div>
+  <script src="blase-ui.js"></script>
+</body>
+</html>

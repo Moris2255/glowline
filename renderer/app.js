@@ -332,6 +332,11 @@ function zeichneEinstellungen() {
     zeile('Close button (X)', 'What happens when you close the window', auswahl('beimSchliessen', [['beenden', 'Quit'], ['minimieren', 'Minimize'], ['tray', 'Keep running in tray']], cfg.beimSchliessen || 'beenden',
       (n) => 'Close button: ' + n));
 
+    gruppe('Bubble');
+    zeile('Bubble outside Glowline', 'When you’re in another app, a small drop at the top of the screen shows what the agent is doing – and asks you when it needs your OK',
+      auswahl('blase', [['immer', 'Always'], ['fragen', 'Questions and done'], ['aus', 'Off']], cfg.blase || 'immer', (n) => 'Bubble: ' + n),
+      knopf('Show me', 'Plays the bubble once, so you can see how it looks', () => window.api.blaseVorschau()));
+
     gruppe('Voice');
     hoerenMenueZeile(zeile);
 
@@ -455,6 +460,7 @@ const CLI_LISTE = [
   ['codex', 'Codex', 'OpenAI'],
   ['opencode', 'OpenCode', 'open source'],
   ['qwen', 'Qwen Code', 'Alibaba'],
+  ['antigravity', 'Antigravity', 'Google'],
 ];
 const cliWert = (id) => (cfg.clis && cfg.clis[id]) || {};
 function setzeCli(id, patch) {
@@ -511,8 +517,8 @@ function zeichneClis(box) {
     const kopf = elem('button', 'cli-kopf');
     const t = elem('div', 'einst-text');
     const v = cliWert(id);
-    const zus = id === 'glowline' ? (cliDesigns.gl[v.design] || cliDesigns.gl.glowline).name + ' design'
-      : themeName(id) + (id === 'claude' && v.lokal ? ' · local tweak on' : '');
+    const zus = (id === 'glowline' ? (cliDesigns.gl[v.design] || cliDesigns.gl.glowline).name + ' design'
+      : cliDesigns.themes[id] ? themeName(id) + (id === 'claude' && v.lokal ? ' · local tweak on' : '') : 'its own look') + (v.blase === false ? ' · no bubble' : '');
     t.append(elem('b', null, name), elem('small', null, von + ' · ' + zus));
     kopf.append(t, elem('span', 'cli-pfeil', '›'));
     kopf.addEventListener('click', () => { if (cliAuf.has(id)) cliAuf.delete(id); else cliAuf.add(id); zeichneEinstellungen(); });
@@ -552,7 +558,7 @@ function zeichneClis(box) {
       const z = zeile('Tweaked for local models', 'Short system prompt and only the core tools (Bash, Read, Edit, Write, Glob, Grep) – about 13,000 fewer tokens per request, '
         + 'so more of the model’s context is left for your code. CLAUDE.md, MCP servers and your settings stay; skills and web search are off. Only used with local models.', schalter);
       z.classList.add('cli-tweak');
-    } else {
+    } else if (cliDesigns.themes[id]) {
       const was = { codex: ['Syntax theme', 'Same as /theme in Codex – colours for code and diffs'], opencode: ['Theme', 'Same as /theme in OpenCode'], qwen: ['Theme', 'Same as /theme in Qwen Code'] }[id];
       zeile(was[0], was[1] + ' – only in Glowline’s tabs · applies to new tabs',
         auswahlCli(id, 'theme', [...eigen, ...cliDesigns.themes[id]], v.theme || '', (n) => name + ' theme: ' + n + ' (new tabs)'));
@@ -560,6 +566,20 @@ function zeichneClis(box) {
     const sa = SA_ARTEN.find((x) => x[0] === (v.subagenten || 'chip'));
     const z = zeile('Subagents', sa[2] + (id === 'codex' ? ' · Codex itself has no subagents yet' : ''), saAuswahl(id));
     z.classList.add('sa-zeile');
+    // Bubble oben am Bildschirm: pro Werkzeug an/aus (die Einstellung unter General gilt fuer alle)
+    const bs = elem('label', 'schalter');
+    const bh = elem('input');
+    bh.type = 'checkbox';
+    bh.checked = v.blase !== false;
+    bh.addEventListener('change', () => {
+      setzeCli(id, { blase: bh.checked });
+      hinweis(name + (bh.checked ? ': the bubble shows up when you’re in another app' : ': no bubble'));
+      zeichneEinstellungen();
+    });
+    bs.append(bh, elem('span'));
+    const bz = zeile('Bubble', 'When you’re in another app, a drop at the top of the screen shows what ' + name + ' is doing and asks when it needs your OK'
+      + (cfg.blase === 'aus' ? ' · turned off for all tools under General' : ''), bs);
+    bz.classList.add('blase-zeile');
   }
 }
 // /theme in Glowline Code aendert das Design auch hier
@@ -2072,3 +2092,9 @@ function leisteEinpassen() {
   window.addEventListener('resize', bald);
   bald();
 }
+
+// Klick auf die Bubble oben am Bildschirm: Glowline kommt nach vorne – hier noch den passenden Bereich zeigen
+window.api.onBlaseOeffnen((tab) => {
+  if (tab === 'chat') zeigeWorkspace();
+  else if (sitzung && sitzung.kennung === tab) zeigeTerminal();
+});

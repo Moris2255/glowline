@@ -1061,9 +1061,12 @@ async function agentWeiter(L, args, r, K, aufgabe) {
 }
 function hinweisZeile(t) { drucke(f(C.dunkel, '  ⎿ ') + f(C.gelb, t)); }
 // Nachfragen (Freigabe, Plan bauen?): Kasten ueber der Eingabe, Tasten oder ↑↓ + Enter
+// im Glowline-Tab erscheint die Frage auch in der Bubble oben am Bildschirm (Antwort kommt als Taste zurueck)
+const meldeFrage = (fr) => { if (process.env.GLOWLINE_TAB) anfrage('POST', '/frage', { tab: process.env.GLOWLINE_TAB, frage: fr }).catch(() => {}); };
 function frage(titel, optionen, lauf = null, mehr = {}) {
   return new Promise((ok) => {
-    S.frage = { titel, optionen, wahl: 0, lauf, info: mehr.info || '', warn: !!mehr.warn, ok: (t) => { if (S.frage && S.frage.ok) { S.frage = null; bald(); ok(t); } } };
+    S.frage = { titel, optionen, wahl: 0, lauf, info: mehr.info || '', warn: !!mehr.warn, ok: (t) => { if (S.frage && S.frage.ok) { S.frage = null; meldeFrage(null); bald(); ok(t); } } };
+    meldeFrage({ titel, info: mehr.info || '', optionen: optionen.map((o) => ({ text: o.text, taste: o.taste })) });
     bald();
   });
 }
