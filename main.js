@@ -190,10 +190,12 @@ function chatZiel(modellId) {
   return { b, w, model };
 }
 
+// Glowline Code im Tab: seine Anfragen laufen unter der Kennung des Tabs ueber den Mess-Proxy -> die Leiste unten misst mit
+const messTab = new (require('async_hooks').AsyncLocalStorage)();
 // Eine Chat-Antwort ueber den Proxy streamen (OpenAI- oder Anthropic-Format). beiTeil bekommt {text, denken} beim Mitschreiben.
 async function streameChat({ b, w, model }, system, msgs, { signal, ohneDenken = false, maxTokens = 8192, beiTeil, werkzeuge } = {}) {
   const anthropic = w && w.format === 'anthropic';
-  const url = `http://127.0.0.1:${cfg.port}/s/chat/${b}` + (anthropic ? '/v1/messages' : '/v1/chat/completions');
+  const url = `http://127.0.0.1:${cfg.port}/s/${messTab.getStore() || 'chat'}/${b}` + (anthropic ? '/v1/messages' : '/v1/chat/completions');
   const body = anthropic
     ? { model, max_tokens: maxTokens, stream: true, ...(system ? { system } : {}), messages: msgs }
     : { model, stream: true, stream_options: { include_usage: true }, ...(ohneDenken ? { reasoning_effort: 'none' } : {}), ...(werkzeuge && werkzeuge.length ? { tools: werkzeuge } : {}), messages: [...(system ? [{ role: 'system', content: system }] : []), ...msgs] };
@@ -733,7 +735,7 @@ async function baueBefehl(tool, modellId, tab, aufgabe) {
     // ueber eine .cmd wie gl.cmd: direkt gestartet bekommt die Glowline-exe (Fensterprogramm) keine Konsole im Tab
     const cmd = path.join(app.getPath('userData'), 'gl-tab.cmd');
     fs.writeFileSync(cmd, terminal.cmdDatei(process.execPath, cliPfad(), path.join(app.getPath('userData'), 'terminal.json')));
-    return { file: 'cmd.exe', args: ['/d', '/c', cmd, '--eingebettet'], env };
+    return { file: 'cmd.exe', args: ['/d', '/c', cmd, '--eingebettet'], env: { ...env, GLOWLINE_TAB: tab } };
   }
   if (INSTALL[tool]) {
     exe = await findeProgramm(INSTALL[tool].exe || tool, pfad);
@@ -2042,6 +2044,10 @@ async function testLauf(ordner) {
         if (/HELLO/.test(u)) return sse(r, nachU === 0 ? null : nachU === 1 ? toolA('bash', { command: 'Write-Output glowline-ok' }) : textA('Done – created hello.js.'));
         if (/TEXTTOOL/.test(u)) return sse(r, nachU === 0 ? textA('<tool_call>{"name": "read", "arguments": {"path": "hello.js"}}</tool_call>') : textA('The file prints hi.'));
         if (/PLANME/.test(u)) return sse(r, textA('1. Add a function\n2. Test it'));
+        if (/reply was empty/.test(u)) return sse(r, textA('recovered after empty'));
+        if (/LEERTEST/.test(u)) return sse(r, textA(''));
+        if (/^Goal check/.test(u)) return sse(r, textA(anfragen.filter((x) => x.messages.some((m) => m.role === 'user' && /^Goal check/.test(m.content))).length >= 2 ? 'GOAL DONE – goal.txt exists.' : 'still working'));
+        if (/GOALTEST/.test(u)) return sse(r, nachU === 0 ? toolA('write', { path: 'goal.txt', content: 'x\n' }) : textA('first part done'));
         return sse(r, textA('ok'));
       });
       await new Promise((ok) => fake.listen(0, '127.0.0.1', ok));
@@ -2075,6 +2081,8 @@ async function testLauf(ordner) {
       e.fertig = /Done – created hello\.js/.test(t) && /glowline-ok/.test(t);
       const erste = anfragen.find((x) => x.messages.some((m) => m.role === 'user' && /HELLO/.test(m.content)));
       e.werkzeuge = erste ? (erste.tools || []).map((x) => x.function.name).join() : '-';
+      // die Leiste unten misst gl im Tab (Anfragen laufen unter der Kennung des Tabs, nicht 'chat')
+      e.leiste = await js(`(() => { const m = stats.get(sitzung.kennung); return !!(m && m.letzte && m.letzte.status === 'ok' && /testcoder/.test(m.model)); })()`);
       e.system = !!erste && /Glowline Code, a coding agent/.test(erste.messages[0].content);
       await bild('ga-fertig');
       // 2) /undo nimmt die neue Datei wieder weg
@@ -2117,6 +2125,17 @@ async function testLauf(ordner) {
       await tipp('/status\r');
       t = await warteAuf(/Changes\s+2 files/);
       e.status = /Mode\s+auto/.test(t) && /Changes\s+2 files/.test(t);
+      // leere Antwort: gl stoesst an statt aufzuhoeren
+      await tipp('LEERTEST\r');
+      t = await warteAuf(/recovered after empty/);
+      e.leer = /empty answer – asking it to go on/.test(t) && /recovered after empty/.test(t);
+      // /goal: arbeitet nach der ersten Antwort weiter, bis das Modell GOAL DONE meldet
+      await tipp('/goal goal.txt exists\r'); await warte(300);
+      await tipp('GOALTEST\r');
+      t = await warteAuf(/Goal reached/, 30000);
+      e.ziel = /Goal not confirmed yet/.test(t) && /still working/.test(t) && /✓ Goal reached: goal\.txt exists/.test(t) && fs.existsSync(path.join(dir, 'goal.txt'))
+        && anfragen.some((x) => /goal\.txt exists\nKeep working with your tools/.test(String(x.messages[0].content)));
+      await bild('ga-ziel');
       await tipp('/theme dracula\r');
       t = await warteAuf(/Theme: Dracula/);
       e.theme = /Theme: Dracula/.test(t) && cfg.clis.glowline.design === 'dracula';
@@ -2136,7 +2155,7 @@ async function testLauf(ordner) {
       cfg.backends.ollama = altOllama;
       fake.close();
       await js(`starteSitzung({ tool: 'shell' }); 1`); await warte(800);
-      const ok = e.theme && e.strom && e.rahmen && e.edit && e.diffBefehl && e.mention && e.mentionEin && e.status && e.review && e.start && e.modell && e.diff && e.frageWrite && e.frageBash && e.fertig && e.werkzeuge === 'read,edit,write,list,grep,bash,todo' && e.system
+      const ok = e.leiste && e.leer && e.ziel && e.theme && e.strom && e.rahmen && e.edit && e.diffBefehl && e.mention && e.mentionEin && e.status && e.review && e.start && e.modell && e.diff && e.frageWrite && e.frageBash && e.fertig && e.werkzeuge === 'read,edit,write,list,grep,bash,todo' && e.system
         && e.undo && e.textWerkzeug && e.plan && e.planWerkzeuge === 'read,list,grep,todo' && e.subagents && e.compact && e.resume;
       console.log('GL AGENT', ok ? 'ok' : 'FEHLT', JSON.stringify(e));
       if (!ok) console.log('GL AGENT SCHIRM', JSON.stringify(t.split('\n').filter((x) => x.trim()).slice(-40)));
@@ -3761,7 +3780,7 @@ const cliPfad = () => path.join(__dirname.replace(/app\.asar$/, 'app.asar.unpack
 const terminalErlaubt = (f) => typeof f === 'string' && !!f && (studio.inAusgabe(f) || freigegeben.has(path.resolve(f))) && fs.existsSync(f);
 function terminalStarten() {
   terminal.init({
-    chatSenden, chatStopp: (id) => { const ac = chats.get(id); if (ac) ac.abort(); },
+    chatSenden: (a, aus) => messTab.run(/^t\d+$/.test(String(a.tab || '')) ? a.tab : 'chat', () => chatSenden(a, aus)), chatStopp: (id) => { const ac = chats.get(id); if (ac) ac.abort(); },
     hoerer: sendeHoerer, proxy: () => proxy, gpu: () => gpu(), modelle: () => modellListe(true), cfg: () => cfg,
     erlaubt: terminalErlaubt, freigeben: (f) => freigegeben.add(path.resolve(f)), vorschau: terminalVorschau,
     kopieren: (t) => clipboard.writeText(t), autostart, statistik: () => statistik.stand(),

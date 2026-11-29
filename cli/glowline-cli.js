@@ -329,7 +329,7 @@ const BEFEHLE = [
   { n: 'review', arg: 'focus', info: 'review the changes for bugs (only looks, changes nothing)' },
   { n: 'status', info: 'model, mode, folder, rules, context and changes at a glance' },
   { n: 'theme', arg: 'name', info: 'change the colours of Glowline Code (no name: list)' },
-  { n: 'goal', arg: 'text | off', info: 'keep every answer focused on a goal' },
+  { n: 'goal', arg: 'text | off', info: 'keep working until a goal is reached' },
   { n: 'model', arg: 'name', info: 'use one model for everything (no name: list)' },
   { n: 'auto', info: 'let Cowork pick the model again' },
   { n: 'effort', arg: 'low | medium | high', info: 'fast model, Auto or always the reasoning model' },
@@ -941,7 +941,7 @@ function schritt(L, args, leise = false) {
     let ende = false, letztes = null;
     const aus = (r) => { if (!ende) { ende = true; fertig(r); } };
     if (L && !leise) { L.strom = null; L.textZu = false; }
-    anfrage('POST', '/chat', args, { strom: true }).then(({ res, req }) => {
+    anfrage('POST', '/chat', process.env.GLOWLINE_TAB ? { ...args, tab: process.env.GLOWLINE_TAB } : args, { strom: true }).then(({ res, req }) => {
       if (L) L.req = req;
       let puffer = '';
       res.setEncoding('utf8');
@@ -978,7 +978,7 @@ function schritt(L, args, leise = false) {
 const HAUPT = () => ({ av: S.av, todo: S.todo });
 const WNAME = { read: 'Read', edit: 'Edit', write: 'Write', list: 'List', grep: 'Search', bash: 'Run', todo: 'Update todos' };
 function agentArgs(L, K) {
-  const basis = { cwd: process.cwd(), modus: S.modus, regeln: A.projektRegeln(process.cwd()), todo: K.todo, zusatz: [S.ziel ? `The user's goal for this session: ${S.ziel}` : '', K.zusatz].filter(Boolean).join('\n') };
+  const basis = { cwd: process.cwd(), modus: S.modus, regeln: A.projektRegeln(process.cwd()), todo: K.todo, zusatz: [S.ziel ? `The user's goal for this session: ${S.ziel}\n${ZIEL_REGEL}` : '', K.zusatz].filter(Boolean).join('\n') };
   const ohne = A.systemPrompt({ ...basis, ohneWerkzeuge: true });
   const nurLesen = S.modus === 'plan' || S.modus === 'lesen' || !!(L && L.nurLesen);
   return L && L.ohneWerkzeuge ? { system: ohne, systemOhne: ohne, werkzeuge: [], nachrichten: K.av }
@@ -995,8 +995,22 @@ function textAbschliessen(L) {
   L.textZu = false;
   L.tokensVorher = L.tokens || 0;
 }
+// /goal: der Agent arbeitet weiter, bis das Ziel erreicht ist (wie /goal in Claude Code) – mit Obergrenzen gegen Endlosschleifen
+const ZIEL_RUNDEN = 20;
+const ZIEL_REGEL = 'Keep working with your tools until this goal is fully reached and checked. Only when it is, start your final reply with "GOAL DONE" and a short summary.';
+const zielPruefen = (z) => `Goal check – the goal is: ${z}\nIs it fully reached and checked (files done, checks and tests run and passing)? If yes, reply with "GOAL DONE" and a short summary. If not, keep working on it now with your tools – don't ask me anything.`;
+const LEER_WEITER = 'Your last reply was empty. Continue with the task: use your tools for the next step, or if everything is finished, give the final summary.';
+const zielErreicht = (t) => /^\W*GOAL (DONE|REACHED)\b/i.test(String(t || '').trim());
 async function agentWeiter(L, args, r, K, aufgabe) {
-  let schritte = 0;
+  let schritte = 0, leer = 0, zielRunden = 0;
+  const mitZiel = () => !!S.ziel && K.av === S.av && S.modus !== 'plan' && S.modus !== 'lesen';
+  const naechster = async (inhalt, zeile) => {
+    textAbschliessen(L);
+    if (zeile) hinweisZeile(zeile);
+    K.av.push({ role: 'user', content: inhalt });
+    await kompaktierenWennNoetig(L, K);
+    return schritt(L, { ...args, agenten: undefined, agent: { ...agentArgs(L, K), weiter: true, modell: L.modell } });
+  };
   while (!r.fehler && !L.gestoppt) {
     const p = r.p || {};
     if (p.subagenten) return codeSubagenten(L, args, p, aufgabe);
@@ -1011,12 +1025,24 @@ async function agentWeiter(L, args, r, K, aufgabe) {
     let txt = L.roh != null && L.roh !== '' ? L.roh : String(p.text || '');
     if (!calls.length) { const t = A.ausText(txt); if (t.calls.length) { calls = t.calls; txt = t.text; } }
     L.antwort.text = txt.replace(/<tool_call>[\s\S]*$/, '').trim() ? L.antwort.text : '';
+    // leere Antwort (lokale Modelle hoeren manchmal mitten in der Arbeit einfach auf): nicht als "fertig" werten, zweimal anstossen
+    if (!calls.length && !txt.trim() && leer < 2) {
+      leer++;
+      r = await naechster(LEER_WEITER, 'The model sent an empty answer – asking it to go on');
+      continue;
+    }
     K.av.push({ role: 'assistant', content: txt, ...(calls.length ? { tool_calls: calls.map((x) => ({ id: x.id, type: 'function', function: { name: x.name, arguments: JSON.stringify(x.args) } })) } : {}) });
     if (!calls.length) {
       // Planmodus: fertiger Plan -> fragen, ob gebaut werden soll
       if (S.modus === 'plan' && K.av === S.av && txt.trim()) L.planFragen = true;
+      if (mitZiel()) {
+        if (zielErreicht(txt)) { textAbschliessen(L); hinweisZeile('✓ Goal reached: ' + S.ziel); S.ziel = ''; return r; }
+        if (zielRunden < ZIEL_RUNDEN) { zielRunden++; leer = 0; r = await naechster(zielPruefen(S.ziel), `Goal not confirmed yet – checking and working on (${zielRunden}/${ZIEL_RUNDEN})`); continue; }
+        hinweisZeile(`Stopped after ${ZIEL_RUNDEN} goal checks – type “continue” to go on`);
+      }
       return r;
     }
+    leer = 0;
     textAbschliessen(L);
     L.werkzeuge = (L.werkzeuge || 0) + calls.length;
     for (const [k, x] of calls.entries()) {
@@ -1025,7 +1051,9 @@ async function agentWeiter(L, args, r, K, aufgabe) {
       K.av.push({ role: 'tool', tool_call_id: x.id, content: erg });
     }
     if (L.gestoppt) return { fehler: 'stopped' };
-    if (++schritte >= MAX_SCHRITTE) { hinweisZeile(`Paused after ${MAX_SCHRITTE} steps – type “continue” to go on`); return { p: { fertig: true } }; }
+    // mit /goal laeuft er laenger am Stueck (man ist ja oft weg), sonst Pause nach MAX_SCHRITTE
+    const grenze = mitZiel() ? MAX_SCHRITTE * 5 : MAX_SCHRITTE;
+    if (++schritte >= grenze) { hinweisZeile(`Paused after ${grenze} steps – type “continue” to go on`); return { p: { fertig: true } }; }
     await kompaktierenWennNoetig(L, K);
     r = await schritt(L, { ...args, agenten: undefined, agent: { ...agentArgs(L, K), weiter: true, modell: L.modell } });
   }
@@ -1798,7 +1826,7 @@ async function befehlOderSenden(text) {
       senden(rest, { datei: true, ohneMedium: true, anzeige: t });
       break;
     case 'goal':
-      if (!rest) { lokal([f(C.leise, S.ziel ? '  Current goal: ' + S.ziel + ' – /goal off clears it' : '  No goal set. Example: /goal learn Python basics')]); break; }
+      if (!rest) { lokal([f(C.leise, S.ziel ? '  Current goal: ' + S.ziel + ' – /goal off clears it' : '  No goal set. Example: /goal all checks in test.js pass – the agent then keeps working until it is reached')]); break; }
       S.ziel = /^(off|aus|clear|none)$/i.test(rest) ? '' : rest.slice(0, 300);
       hinweis(S.ziel ? 'Goal set' : 'Goal cleared');
       break;

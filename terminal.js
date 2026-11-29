@@ -68,8 +68,9 @@ async function anfrage(req, res, schluessel, port) {
       const hoer = (kanal, p) => {
         if (kanal === 'studio' && p && vorgang && p.vorgang === vorgang && !p.fertig) schreib({ studio: { prozent: p.prozent, text: p.text } });
       };
+      const tab = /^t\d+$/.test(String(a.tab || '')) ? a.tab : 'chat'; // gl im Tab: Messungen unter der Kennung des Tabs
       const stat = (s) => {
-        if (!s || s.tab !== 'chat') return;
+        if (!s || s.tab !== tab) return;
         if (s.phase === 'erstes') schreib({ stat: { ttft: s.ttft } });
         else if (s.phase === 'lauf') schreib({ stat: { tps: s.tps, tokens: s.tokens } });
         else if (s.phase === 'ende' && s.status === 'ok') schreib({ stat: { tps: s.tps, tokens: s.ausgabe, ttft: s.ttft, kontext: s.eingabe, prefill: s.prefill || 0 } });
