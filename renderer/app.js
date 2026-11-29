@@ -1275,6 +1275,7 @@ function zeichneModelle() {
 }
 
 function zeichneFavoriten() {
+  zeichneKetteMini(true);
   const box = $('#m-liste');
   if (!liste) { box.innerHTML = '<div class="m-leer">Loading models…</div>'; return; }
   box.innerHTML = '';

@@ -109,7 +109,7 @@ class Kette {
       ms = ra > 0 ? ra * 1000 : tag ? bisMorgen() : MIN;
       ganz = tag; // Tageslimit gilt fuers Konto, nicht nur fuer ein Modell
       grund = tag ? 'daily limit reached' : 'limit reached';
-    } else if (status === 402) { ms = 6 * STUNDE; ganz = true; grund = 'no credits left'; }
+    } else if (status === 402) { ms = 6 * STUNDE; ganz = true; grund = /subscription|no_api_budget|plan/i.test(t) ? 'no plan active – activate the free plan in the provider console' : 'no credits left'; }
     else if (status === 401 || status === 403 || (status === 400 && schluesselFalsch)) { ms = STUNDE; ganz = true; grund = 'key not accepted'; }
     else if (status === 404 && /data policy|privacy|guardrail/i.test(t)) { ms = STUNDE; ganz = true; grund = 'free models are off in your OpenRouter privacy settings'; }
     else if (status === 404) { ms = 24 * STUNDE; grund = 'model not available'; }

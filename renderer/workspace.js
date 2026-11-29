@@ -957,75 +957,176 @@ const KONTEN = [
 
 // Cloud-Kette: Gratis-Cloud-Modelle der Reihe nach – erreicht einer sein Limit, geht dieselbe Anfrage
 // (mit dem ganzen Gespraech) an den naechsten. Im Modell-Menue heisst sie „Cloud chain“.
-const KETTE_MODI = [['aus', 'Off'], ['cloud-lokal', 'Cloud first, then local'], ['nur-cloud', 'Only cloud']];
+const KETTE_MODI = [['aus', 'Off'], ['cloud-lokal', 'Cloud → local'], ['nur-cloud', 'Only cloud']];
+let ketteStand = null; // zuletzt geholter Zustand (das kleine Feld im Modell-Menue zeichnet sofort damit)
+let kettePaid = false; // kostenpflichtige Anbieter aufgeklappt
+let ketteSchluessel = ''; // Anbieter, bei dem gerade das Schluessel-Feld offen ist
 async function ketteSetzen(patch, text) {
   Object.assign(cfg, await window.api.setConfig({ kette: patch }));
   liste = await window.api.models().catch(() => liste);
   if (text) hinweis(text);
-  zeichneKonten();
+  if (bibOffen() && !$('#bib-konten').classList.contains('versteckt')) zeichneKonten();
+  if (!$('#modelle').classList.contains('versteckt')) zeichneKetteMini(true);
+}
+const ketteModusText = (m) => m === 'aus' ? 'Cloud chain off' : 'Cloud chain on – pick “Cloud chain” as the model';
+// kurzer Status eines Anbieters: [Text, Klasse, Tooltip]
+function ketteStatusVon(a) {
+  if (a.sperre) {
+    const rest = Math.max(1, Math.round((a.sperre.bis - Date.now()) / 60000));
+    return ['⏸ ' + (rest < 60 ? rest + ' min' : Math.round(rest / 60) + ' h'), 'pause', a.sperre.grund];
+  }
+  if (!a.schluessel) return ['no key', '', a.gratis ? 'Free with an account – add a key' : 'Paid – needs a key'];
+  if (!a.an) return ['off', '', 'Switched off'];
+  if (!a.modelle.length) return ['no model', 'pause', 'No fitting model found for this key'];
+  return ['ready', 'an', 'Uses ' + a.modelle.map((m) => m.replace(/:free$/, '')).join(', ')];
+}
+// Off / Cloud → local / Only cloud als drei Knoepfe nebeneinander
+function ketteModusKnoepfe(modus) {
+  const w = elem('div', 'kette-modi');
+  for (const [v, n] of KETTE_MODI) {
+    const b = elem('button', v === modus ? 'an' : '', n);
+    b.dataset.modus = v;
+    b.addEventListener('click', (e) => { e.stopPropagation(); if (v !== modus) ketteSetzen({ modus: v }, ketteModusText(v)); });
+    w.appendChild(b);
+  }
+  return w;
 }
 async function zeichneKette(box) {
   const k = await window.api.ketteStatus().catch(() => null);
   if (!k) return;
+  ketteStand = k;
   const an = k.modus !== 'aus';
-  gruppe(box, 'Cloud chain – free cloud models, one after another');
-  const kopf = elem('div', 'konto kette-kopf');
+  gruppe(box, 'Cloud chain');
+  const kopf = elem('div', 'kette-kopf');
   const t = elem('div', 'k-text');
-  t.append(elem('b', null, 'Use cloud models'), elem('small', null, 'Pick “Cloud chain” as the model in any tab – Glowline Code, Cowork, Claude Code, OpenCode, Qwen Code. '
-    + 'When a provider hits its limit, Glowline sends the same request with the whole conversation to the next one.'));
-  const w = elem('select');
-  for (const [v, n] of KETTE_MODI) { const o = elem('option', null, n); o.value = v; w.appendChild(o); }
-  w.value = k.modus;
-  w.addEventListener('change', () => ketteSetzen({ modus: w.value }, w.value === 'aus' ? 'Cloud chain off' : 'Cloud chain on – pick “Cloud chain” as the model (bottom right)'));
-  kopf.append(t, elem('span', 'k-status' + (an ? ' an' : ''), an ? '✓ on' : 'off'), w);
+  t.append(elem('b', null, 'Free cloud models, one after another'),
+    elem('small', null, 'When one provider hits its limit, the next one gets the same request with the whole conversation. Pick “Cloud chain” as the model in any tab.'));
+  kopf.append(t, ketteModusKnoepfe(k.modus));
   box.appendChild(kopf);
   if (!an) return;
+  const liste2 = elem('div', 'kette-liste');
   const ids = k.anbieter.map((a) => a.id);
-  k.anbieter.forEach((a, i) => {
-    const z = elem('div', 'konto kette-zeile' + (a.an ? '' : ' aus'));
+  const bezahltAn = k.anbieter.some((a) => !a.gratis && a.an);
+  const sichtbar = k.anbieter.filter((a) => a.gratis || a.an || kettePaid || bezahltAn);
+  sichtbar.forEach((a, i) => {
+    const z = elem('div', 'kette-zeile' + (a.an ? '' : ' aus'));
     z.dataset.anbieter = a.id;
-    const t2 = elem('div', 'k-text');
-    const unter = !a.schluessel ? (a.gratis ? 'Free with an account – add the key under API keys below' : 'Paid – needs an API key below')
-      : !a.an ? 'Switched off' : a.modelle.length ? 'Uses ' + a.modelle.map((m) => m.replace(/:free$/, '')).join(', ') : 'No fitting model found';
-    t2.append(elem('b', null, `${i + 1}. ${a.name}${a.gratis ? ' · free tier' : ' · paid'}`), elem('small', null, unter));
-    const rest = a.sperre ? Math.max(1, Math.round((a.sperre.bis - Date.now()) / 60000)) : 0;
-    const st = elem('span', 'k-status' + (a.schluessel && a.an && !a.sperre ? ' an' : ''),
-      a.sperre ? `⏸ ${a.sperre.grund}, back in ${rest < 60 ? rest + ' min' : Math.round(rest / 60) + ' h'}` : !a.schluessel ? 'no key' : a.an ? '✓ ready' : 'off');
-    const aktion = elem('div', 'k-aktion');
-    const schalter = elem('label', 'schalter');
+    const schalter = elem('label', 'schalter klein');
     const h = elem('input');
     h.type = 'checkbox';
     h.checked = a.an;
+    h.title = a.an ? 'Leave out of the chain' : 'Use in the chain';
     h.addEventListener('change', () => ketteSetzen({ an: { [a.id]: h.checked } }, a.name + (h.checked ? ' is in the cloud chain' : ' left out of the cloud chain')));
     schalter.append(h, elem('span'));
+    const name = elem('div', 'k-name');
+    name.append(elem('b', null, `${i + 1}. ${a.name}`), elem('small', null, a.gratis ? 'free' : 'paid'));
+    const [st, kl, tip] = ketteStatusVon(a);
+    const status = elem('span', 'k-pille ' + kl, st);
+    status.title = tip;
+    const modelle = elem('small', 'k-modelle', a.schluessel && a.modelle.length ? a.modelle.map((m) => m.replace(/:free$/, '').replace(/^[^/]+\//, '')).join(' · ') : '');
+    modelle.title = a.modelle.join('\n');
+    const aktion = elem('div', 'k-aktion');
+    if (!a.schluessel) {
+      const b = elem('button', 'm-knopf k-schluessel', 'Add key');
+      b.addEventListener('click', () => { ketteSchluessel = ketteSchluessel === a.id ? '' : a.id; zeichneKonten(); });
+      aktion.appendChild(b);
+    }
     const hoch = elem('button', 'm-knopf k-pfeil', '↑');
     const runter = elem('button', 'm-knopf k-pfeil', '↓');
     hoch.title = 'Earlier in the chain';
     runter.title = 'Later in the chain';
     hoch.disabled = i === 0;
-    runter.disabled = i === ids.length - 1;
-    const tausche = (j) => { const r = [...ids]; [r[i], r[j]] = [r[j], r[i]]; ketteSetzen({ reihenfolge: r }); };
+    runter.disabled = i === sichtbar.length - 1;
+    // mit dem sichtbaren Nachbarn tauschen (zugeklappte bezahlte Anbieter bleiben, wo sie sind)
+    const tausche = (j) => { const r = [...ids]; const x = r.indexOf(a.id), y = r.indexOf(sichtbar[j].id); [r[x], r[y]] = [r[y], r[x]]; ketteSetzen({ reihenfolge: r }); };
     hoch.addEventListener('click', () => tausche(i - 1));
     runter.addEventListener('click', () => tausche(i + 1));
-    aktion.append(schalter, hoch, runter);
-    if (!a.schluessel) { const l = elem('button', 'k-link', 'Get a key ↗'); l.addEventListener('click', () => window.api.link(a.link)); aktion.appendChild(l); }
-    z.append(t2, st, aktion);
-    box.appendChild(z);
+    aktion.append(hoch, runter);
+    z.append(schalter, name, modelle, status, aktion);
+    liste2.appendChild(z);
+    // Schluessel direkt hier eintragen – nicht erst unten bei den API-Keys suchen
+    if (ketteSchluessel === a.id && !a.schluessel) {
+      const f = elem('div', 'kette-key');
+      const eingabe = elem('input');
+      eingabe.type = 'password';
+      eingabe.placeholder = 'Paste your ' + a.name + ' key…';
+      eingabe.spellcheck = false;
+      const speichern = elem('button', 'm-knopf', 'Save');
+      const fertig = async () => {
+        if (!eingabe.value.trim()) return;
+        try { await window.api.kontoSetzen(a.id, eingabe.value.trim()); hinweis(a.name + ' key saved'); liste = await window.api.models(); ketteSchluessel = ''; } catch (e) { hinweis(fehlerText(e)); }
+        zeichneKonten();
+      };
+      speichern.addEventListener('click', fertig);
+      eingabe.addEventListener('keydown', (e) => { if (e.key === 'Enter') fertig(); });
+      const l = elem('button', 'k-link', 'Get a key ↗');
+      l.addEventListener('click', () => window.api.link(a.link));
+      f.append(eingabe, speichern, l);
+      liste2.appendChild(f);
+      setTimeout(() => eingabe.focus(), 0);
+    }
   });
+  if (!bezahltAn) {
+    const n = k.anbieter.filter((a) => !a.gratis).map((a) => a.name.replace(/ API$/, ''));
+    const b = elem('button', 'kette-mehr', kettePaid ? '− Hide paid providers' : '+ Paid providers (' + n.join(', ') + ')');
+    b.addEventListener('click', () => { kettePaid = !kettePaid; zeichneKonten(); });
+    liste2.appendChild(b);
+  }
   if (k.modus === 'cloud-lokal') {
-    const z = elem('div', 'konto kette-zeile kette-lokal');
-    const t3 = elem('div', 'k-text');
-    t3.append(elem('b', null, `${ids.length + 1}. Local model`), elem('small', null, 'Last stop when every cloud provider is at its limit'));
+    const z = elem('div', 'kette-zeile kette-lokal');
+    const name = elem('div', 'k-name');
+    name.append(elem('b', null, 'Then local'), elem('small', null, 'when every cloud provider is at its limit'));
     const sel = elem('select');
     const lokal = liste ? [...liste.ollama.models, ...liste.lmstudio.models] : [];
     for (const [v, n] of [['', 'Auto (your current local model)'], ...lokal.map((m) => [m.id, m.name])]) { const o = elem('option', null, n); o.value = v; sel.appendChild(o); }
     sel.value = lokal.some((m) => m.id === k.lokal) ? k.lokal : '';
     sel.addEventListener('change', () => ketteSetzen({ lokal: sel.value }, 'Cloud chain ends with ' + (sel.value ? sel.value.replace(/^[a-z]+,/, '') : 'your current local model')));
-    z.append(t3, elem('span', 'k-status an', '✓'), sel);
-    box.appendChild(z);
+    z.append(elem('span', 'k-lokal-punkt', '⌂'), name, sel);
+    liste2.appendChild(z);
   }
-  box.appendChild(elem('div', 'm-fuss kette-hinweis', 'Heads-up: free tiers may store what you send and use it to train their models – don’t send passwords or private data through the chain. '
-    + 'Paid providers stay off until you switch them on. Claude Code only uses providers that speak its format (OpenRouter, Anthropic) – the rest is skipped there.'));
+  box.appendChild(liste2);
+  box.appendChild(elem('div', 'm-fuss kette-hinweis', 'Free tiers may store what you send and use it for training – no passwords or private data. Claude Code only uses OpenRouter and Anthropic in the chain.'));
+}
+
+// Kleines Feld oben im Modell-Menue: Kette an/aus, wer bereit ist, ein Klick zum Benutzen
+async function zeichneKetteMini(neuHolen) {
+  const box = $('#m-kette');
+  if (!box) return;
+  const zeichne = (k) => {
+    box.innerHTML = '';
+    const modus = (k && k.modus) || (cfg.kette && cfg.kette.modus) || 'aus';
+    const kopf = elem('div', 'mk-kopf');
+    const titel = elem('span', 'mk-titel', '☁ Cloud chain');
+    const zahn = elem('button', 'mk-mehr', '⚙');
+    zahn.title = 'Cloud chain settings – order, keys, local model';
+    zahn.addEventListener('click', (e) => { e.stopPropagation(); schliesseMenues(); oeffneBib('konten'); });
+    const drin = aktuellesModell() === 'kette,auto';
+    const nutzen = elem('button', 'm-knopf mk-nutzen' + (drin ? ' aktuell' : ''), drin ? '✓ in use' : 'Use');
+    nutzen.title = 'Use the cloud chain as the model here';
+    nutzen.addEventListener('click', (e) => { e.stopPropagation(); if (!drin) waehleModell('kette,auto'); });
+    kopf.append(titel, ketteModusKnoepfe(modus));
+    if (modus !== 'aus') kopf.appendChild(nutzen);
+    kopf.appendChild(zahn);
+    box.appendChild(kopf);
+    if (modus === 'aus') return;
+    const reihe = elem('div', 'mk-reihe');
+    const dabei = k ? k.anbieter.filter((a) => a.an) : [];
+    for (const a of dabei) {
+      const [st, kl, tip] = ketteStatusVon(a);
+      const c = elem('span', 'mk-anbieter ' + kl, a.name.replace(/^Google /, '').replace(/ API$/, '').replace(/ \(Grok\)$/, ''));
+      c.title = a.name + ': ' + st + ' – ' + tip;
+      reihe.appendChild(c);
+    }
+    if (modus === 'cloud-lokal') reihe.appendChild(elem('span', 'mk-anbieter an', 'local'));
+    if (!k) reihe.appendChild(elem('span', 'mk-leise', 'checking…'));
+    else if (!dabei.some((a) => a.schluessel)) reihe.appendChild(elem('span', 'mk-leise', 'no keys yet – ⚙'));
+    box.appendChild(reihe);
+  };
+  zeichne(ketteStand);
+  if (neuHolen || !ketteStand) {
+    const k = await window.api.ketteStatus().catch(() => null);
+    if (k) { ketteStand = k; if (!$('#modelle').classList.contains('versteckt')) zeichne(k); }
+  }
 }
 
 async function zeichneKonten() {

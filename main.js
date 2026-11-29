@@ -2607,11 +2607,24 @@ async function testLauf(ordner) {
       cfg.kette = { modus: 'cloud-lokal' };
       await js(`oeffneBib('konten')`);
       await warte(1500);
-      e.seite = await js(`document.querySelectorAll('#konten-liste .kette-zeile[data-anbieter]').length + '|' + document.querySelectorAll('#konten-liste .kette-zeile.aus').length + '|' + !!document.querySelector('.kette-lokal') + '|' + document.querySelector('.kette-kopf select').value`);
+      const zeilen = () => js(`document.querySelectorAll('#konten-liste .kette-zeile[data-anbieter]').length + '|' + document.querySelectorAll('#konten-liste .kette-zeile.aus').length + '|' + !!document.querySelector('.kette-lokal') + '|' + document.querySelector('.kette-kopf .kette-modi .an').dataset.modus`);
+      e.zu = await zeilen(); // bezahlte zugeklappt
+      await js(`document.querySelector('.kette-mehr').click()`); await warte(1200);
+      e.seite = await zeilen();
+      await js(`kettePaid = false; document.querySelector('.kette-zeile[data-anbieter="groq"] .k-schluessel')?.click()`); await warte(1200);
+      e.keyFeld = await js(`!!document.querySelector('.kette-key input')`);
       await bild('kette');
+      await js(`ketteSchluessel = ''; zeichneKonten()`); await warte(1200);
       await js(`document.querySelectorAll('.kette-zeile[data-anbieter] .k-pfeil')[1].click()`); // OpenRouter nach unten
       await warte(800);
       e.reihenfolge = (cfg.kette.reihenfolge || []).slice(0, 2).join(',') === 'gemini,openrouter';
+      // Modell-Menue: Feld mit Modus-Knoepfen + Anbietern; Klick auf „Only cloud“ stellt um
+      await js(`schliesseBib(); $('#modell-chip').click()`); await warte(1500);
+      e.mini = await js(`document.querySelectorAll('#m-kette .kette-modi button').length + '|' + document.querySelectorAll('#m-kette .mk-anbieter').length + '|' + !!document.querySelector('#m-kette .mk-nutzen')`);
+      await bild('kette-menue');
+      await js(`document.querySelector('#m-kette [data-modus="nur-cloud"]').click()`); await warte(1200);
+      e.miniModus = cfg.kette.modus === 'nur-cloud' && await js(`document.querySelector('#m-kette .kette-modi .an').dataset.modus === 'nur-cloud' && !$('#modelle').classList.contains('versteckt')`);
+      await js(`schliesseMenues()`);
       const st = await kette.zustand();
       e.zustand = st.anbieter[0].id === 'gemini' && st.anbieter.find((a) => a.id === 'openai').an === false;
       // Claude Code bekommt "kette,auto" als Modell und den Proxy als Ziel
@@ -2635,7 +2648,7 @@ async function testLauf(ordner) {
       cfg.kette = vorher; kette.melden = altMelden; speichereConfig();
       fake.close();
       const ok = e.erste === '200|hi from b' && e.kontext && e.hinweis1 && e.zweite === '200|hi from c' && e.aGesperrt && e.hinweis2 && e.dritte === '200|hi from c'
-        && e.ohneNeuenHinweis && e.vierte === '200|hi from c' && e.vierte2 === '200|hi from c' && e.fehler400 && e.tageslimit && e.schluessel400 && e.ohneNone && e.get && e.alleWeg && e.ausListe && e.ausAntwort && e.anListe && e.seite === '8|4|true|cloud-lokal' && e.reihenfolge && e.zustand && e.claude;
+        && e.ohneNeuenHinweis && e.vierte === '200|hi from c' && e.vierte2 === '200|hi from c' && e.fehler400 && e.tageslimit && e.schluessel400 && e.ohneNone && e.get && e.alleWeg && e.ausListe && e.ausAntwort && e.anListe && e.zu === '4|0|true|cloud-lokal' && e.seite === '8|4|true|cloud-lokal' && e.keyFeld && e.reihenfolge && /^3\|[1-9]\d*\|true$/.test(e.mini) && e.miniModus && e.zustand && e.claude;
       console.log('KETTE', ok ? 'ok' : 'FEHLT', JSON.stringify(e));
     }
     if (was.includes('leertaste')) {
