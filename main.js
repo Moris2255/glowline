@@ -1034,6 +1034,8 @@ ipcMain.handle('apps:speichern', (_e, o) => apps.speichere(o || {}));
 ipcMain.handle('apps:start', (_e, id) => apps.start(id));
 ipcMain.handle('apps:stop', async (_e, id) => { await apps.stop(id); return apps.status(id); });
 ipcMain.handle('apps:entfernen', (_e, id) => apps.entfernen(id));
+ipcMain.handle('apps:pruefen', (_e, abstand) => apps.pruefeAlle(+abstand || 0).then((l) => l.map((a) => a.id)));
+ipcMain.handle('apps:aktualisieren', (_e, id, erzwingen) => apps.aktualisiere(id, { erzwingen: !!erzwingen }));
 ipcMain.on('apps:extern', (_e, id) => { const a = apps.hol(id); if (a && a.port) shell.openExternal(`http://localhost:${a.port}`); });
 ipcMain.handle('auto:rollen', async (_e, neu) => ({ rollen: await autoChat.rollen(!!neu), namen: autoChat.NAME }));
 ipcMain.handle('auto:setzen', (_e, rolle, id) => {
@@ -1795,7 +1797,7 @@ async function testLauf(ordner) {
     }
     if (was.includes('einfuegen')) {
       // Strg+V in Eingabefeldern, im Cowork-Chat und in der eingebetteten App-Ansicht (Zwischenablage danach wiederherstellen)
-      const alt = clipboard.readText();
+      const alt = await clipboard.readText(); // in dieser Electron-Version asynchron
       const strgV = async (wc) => { wc.focus(); for (const type of ['keyDown', 'keyUp']) wc.sendInputEvent({ type, keyCode: 'V', modifiers: ['control'] }); await warte(400); };
       clipboard.writeText('https://github.com/test/einfuegen');
       await js(`oeffneEinstellungen('apps')`); await warte(900);
@@ -1825,7 +1827,6 @@ async function testLauf(ordner) {
       if (gast) { await gast.executeJavaScript(`document.getElementById('x').focus()`); await strgV(gast); app = await gast.executeJavaScript(`document.getElementById('x').value`); rechtsApp = await klickAuf(gast, '#x', true); }
       await js(`document.querySelector('#apps').classList.add('versteckt'); zeigeTerminal()`); await warte(400);
       const rechtsTerm = await klickAuf(win.webContents, '.xterm-screen');
-      console.log('EINFUEGEN ablage-vorher ' + typeof alt);
       if (typeof alt === 'string' && alt) clipboard.writeText(alt);
       const ziel = 'https://github.com/test/einfuegen', menue = 'Cut (off),Copy (off),Paste,Select all';
       console.log('EINFUEGEN', feld === ziel && chat === ziel && app === ziel && rechts === menue && rechtsApp === menue && rechtsTerm === 'kein Menue' ? 'ok' : 'FEHLT');
@@ -1856,6 +1857,58 @@ async function testLauf(ordner) {
       await js(`document.querySelector('#up-spaeter').click(); zeigeUpdate(${JSON.stringify({ ...upd, neu: null, bereit: false })}); 1`);
       console.log('UPDATE FRAGT', frage1 === 'Restart now' && waehrend && frage2 === 'Restart now' ? 'ok' : 'FEHLT ' + JSON.stringify({ frage1, waehrend, frage2 }));
       console.log('DL KNOPF', punkt && /^downloads true/.test(tab) && zeile === 'downloads' ? 'ok' : 'FEHLT ' + JSON.stringify({ punkt, tab, zeile }));
+    }
+    if (was.includes('appupdate')) {
+      // App-Updates: lokales "GitHub" (file://), Klon wie beim Hinzufuegen, neue Version erkennen und holen
+      const { execFileSync } = require('child_process');
+      const g = (cwd, ...args) => execFileSync('git', ['-c', 'user.name=test', '-c', 'user.email=test@example.invalid', ...args], { cwd, windowsHide: true, stdio: 'pipe' }).toString().trim();
+      const ur = path.join(process.env.GLOWLINE_TEST, 'ursprung-upd');
+      fs.rmSync(ur, { recursive: true, force: true }); fs.mkdirSync(ur, { recursive: true });
+      const schreib = (port, dep) => {
+        fs.writeFileSync(path.join(ur, 'package.json'), JSON.stringify({ name: 'upd', scripts: { start: 'node server.js' }, dependencies: dep ? { leer: '1.0.0' } : {} }));
+        fs.writeFileSync(path.join(ur, 'README.md'), `Open http://localhost:${port}`);
+        fs.writeFileSync(path.join(ur, 'server.js'), `// v ${port}`);
+      };
+      schreib(41001, false);
+      g(ur, 'init', '-q'); g(ur, 'add', '-A'); g(ur, 'commit', '-q', '-m', 'Erste Version');
+      const ziel = path.join(app.getPath('userData'), 'apps', 'upd');
+      fs.rmSync(ziel, { recursive: true, force: true });
+      g(process.env.GLOWLINE_TEST, 'clone', '-q', '--depth', '1', 'file:///' + ur.replace(/\\/g, '/'), ziel);
+      const v = apps.analysiere(ziel);
+      const e = apps.speichere({ name: 'Upd', quelle: 'https://github.com/test/upd', ordner: ziel, install: v.install, start: v.start, port: v.port });
+      cfg.apps.find((x) => x.id === e.id).eingerichtet = true;
+      const p1 = await apps.pruefeUpdate(e.id);
+      // neue Version: anderer Port + neue Abhaengigkeit
+      schreib(41002, true); g(ur, 'add', '-A'); g(ur, 'commit', '-q', '-m', 'Neue Version mit Port 41002');
+      const p2 = await apps.pruefeUpdate(e.id);
+      await js(`oeffneEinstellungen('apps')`); await warte(1200);
+      const karteVor = await js(`(() => { const k = document.querySelector('#bib-apps-inhalt [data-app="${e.id}"]'); return !!k && !!k.querySelector('.app-karte-kopf .app-update') && k.querySelectorAll('.app-karte-reihe button').length === 2; })()`);
+      await bild('apps-update');
+      // lokal geaenderte Datei: nicht einfach ueberschreiben
+      fs.writeFileSync(path.join(ziel, 'server.js'), '// von Hand geaendert');
+      const lokal = await apps.aktualisiere(e.id);
+      // eigener Start-Befehl bleibt, erratener Port zieht nach
+      cfg.apps.find((x) => x.id === e.id).start = 'node server.js --mein';
+      const r = await apps.aktualisiere(e.id, { erzwingen: true });
+      const nach = apps.hol(e.id);
+      const inhaltNeu = fs.readFileSync(path.join(ziel, 'README.md'), 'utf8').includes('41002');
+      // noch eine Version, diesmal ueber den Knopf auf der Karte
+      fs.appendFileSync(path.join(ur, 'README.md'), '\nmore'); g(ur, 'commit', '-q', '-am', 'Dritte Version');
+      await apps.pruefeUpdate(e.id);
+      await js(`appsStartseite()`); await warte(800);
+      await js(`document.querySelector('#bib-apps-inhalt [data-app="${e.id}"] .app-update').click()`);
+      let klick = false;
+      for (let i = 0; i < 30 && !klick; i++) { await warte(300); klick = fs.readFileSync(path.join(ziel, 'README.md'), 'utf8').includes('more') && !apps.hol(e.id).updateDa; }
+      await warte(800);
+      const karteNach = await js(`(() => { const k = document.querySelector('#bib-apps-inhalt [data-app="${e.id}"]'); return !!k && !k.querySelector('.app-update'); })()`);
+      const schon = await apps.aktualisiere(e.id);
+      await js(`schliesseBib()`);
+      await apps.entfernen(e.id);
+      const ok = p1.ok && !p1.neu && p2.ok && p2.neu && p2.titel === 'Neue Version mit Port 41002' && karteVor
+        && !lokal.ok && lokal.grund === 'lokale-aenderungen' && lokal.dateien === 1
+        && r.ok && r.neuInstall && nach.port === 41002 && nach.start === 'node server.js --mein' && !nach.eingerichtet && !nach.updateDa && inhaltNeu
+        && klick && karteNach && schon.ok && schon.schon;
+      console.log('APP UPDATE', ok ? 'ok' : 'FEHLT', JSON.stringify({ p1, p2: { neu: p2.neu, titel: p2.titel }, karteVor, lokal, r, port: nach.port, start: nach.start, eingerichtet: nach.eingerichtet, inhaltNeu, klick, karteNach, schon }));
     }
     if (was.includes('apps')) {
       // Erraten womit ein Projekt startet (Node/Python/Go/statisch) + GitHub-Link pruefen
@@ -3382,6 +3435,8 @@ if (!process.env.GLOWLINE_TEST && !app.requestSingleInstanceLock()) {
     }
     artex.init({ cfg: () => cfg, setCfg: speichereConfig, userData: app.getPath('userData') });
     apps.init({ cfg: () => cfg, setCfg: speichereConfig, userData: app.getPath('userData') });
+    // Einmal am Tag still nachsehen, ob eigene Apps eine neue Version auf GitHub haben – nur Hinweis, nichts wird geaendert
+    if (!gt) setTimeout(() => apps.pruefeAlle(20 * 3600e3).then((l) => { if (l.length) sende('apps-updates', l.map((a) => a.name)); }).catch(() => {}), 45000);
     gedaechtnis.init(app.getPath('userData'), (id, text, archiv) => sende('gedaechtnis', { id, text, archiv }), () => {
       const v = cfg.arbeitsgedaechtnis; // aus | notiz | 256k | 512k | 1m | 1.5m (alt: true/an = 256k)
       return v === 'notiz' || v === 'aus' || v === false ? 0 : gedaechtnis.GROESSEN[v] || 256000;

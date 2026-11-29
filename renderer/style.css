@@ -811,6 +811,8 @@ body.link-app #bib-express { display: none !important; }
 .app-pin { font-size: 12px; padding: 5px 10px; border: 1px solid var(--linie); border-radius: 8px; color: var(--leise); background: transparent; }
 .app-pin:hover { color: var(--text); border-color: var(--leise); }
 .app-pin.an { color: #fbbf24; border-color: rgba(251, 191, 36, .5); }
+.app-marke.app-update { color: #fbbf24; border-color: rgba(251, 191, 36, .5); background: transparent; cursor: pointer; }
+.app-marke.app-update:hover:not(:disabled) { border-color: #fbbf24; }
 .app-marke { margin-left: auto; font-size: 11px; color: var(--sehrleise); border: 1px solid var(--linie); border-radius: 20px; padding: 1px 8px; }
 .app-marke:empty { display: none; }
 .app-marke.an { color: var(--akzent); border-color: color-mix(in srgb, var(--akzent) 45%, var(--linie)); }

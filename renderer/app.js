@@ -702,7 +702,7 @@ async function appsStartseite() {
       const k = elem('div', 'apps-teil'); k.append(elem('b', null, titel)); if (info) k.append(elem('small', null, info));
       const r = elem('div', 'apps-raster'); box.append(k, r); return r;
     };
-    const karte = (r, { name, text, quelle, knopf, los, attr, marke, pin }) => {
+    const karte = (r, { name, text, quelle, knopf, los, attr, marke, pin, app }) => {
       const k = elem('div', 'app-karte');
       if (attr) k.dataset[attr[0]] = attr[1];
       const kopf = elem('div', 'app-karte-kopf'); kopf.append(elem('b', null, name));
@@ -719,6 +719,13 @@ async function appsStartseite() {
         p.addEventListener('click', () => { setzeImMenue(pin, !imMenue(pin)); zeige(); });
         zeige(); reihe.append(p);
       }
+      if (app && app.updateDa) {
+        // Neue Version auf GitHub: Abzeichen oben rechts wird zum Update-Knopf (Karte bleibt gleich hoch)
+        const u = elem('button', 'app-marke app-update', '↻ Update');
+        u.title = 'A new version is on GitHub – click to get it' + (app.updateText ? '\n\nLatest change: ' + app.updateText : '');
+        u.addEventListener('click', () => appUpdate(app, u));
+        if (marke) marke.replaceWith(u); else kopf.append(u);
+      }
       k.append(reihe);
       r.append(k);
       return k;
@@ -727,23 +734,51 @@ async function appsStartseite() {
     for (const e of APPS_EMPFOHLEN) {
       const eigen = e.art !== 'artex' && appsL.find((a) => a.quelle === e.quelle);
       const marke = elem('span', 'app-marke');
-      karte(empf, { name: e.name, text: e.text, quelle: e.quelle, attr: ['empf', e.id], marke, pin: e.art === 'artex' ? 'artex' : eigen ? eigen.id : null,
+      karte(empf, { name: e.name, text: e.text, quelle: e.quelle, attr: ['empf', e.id], marke, app: eigen || null, pin: e.art === 'artex' ? 'artex' : eigen ? eigen.id : null,
         knopf: e.art === 'artex' || eigen ? 'Open' : 'Add',
         los: () => e.art === 'artex' ? (schliesseBib(), zeigeArtex()) : eigen ? appAnzeigen(eigen.id) : appAddPanel(e.quelle) });
       if (e.art === 'artex') window.api.artexStatus().then((st) => { marke.textContent = st.laeuft ? 'running' : st.installiert ? 'installed' : 'not installed'; marke.classList.toggle('an', !!st.installiert); }).catch(() => {});
-      else if (eigen) { marke.textContent = 'added'; marke.classList.add('an'); }
+      else if (eigen && !eigen.updateDa) { marke.textContent = 'added'; marke.classList.add('an'); }
     }
     const meine = teil('My apps', 'your own projects from a GitHub link – at your own risk');
     for (const a of appsL) {
       if (APPS_EMPFOHLEN.some((e) => e.quelle === a.quelle)) continue;
-      karte(meine, { name: a.name, quelle: a.quelle, knopf: 'Open', attr: ['app', a.id], los: () => appAnzeigen(a.id), pin: a.id });
+      karte(meine, { name: a.name, quelle: a.quelle, knopf: 'Open', attr: ['app', a.id], los: () => appAnzeigen(a.id), pin: a.id, app: a });
     }
     const neu = elem('button', 'app-karte app-karte-neu');
     neu.append(elem('b', null, '+ Add app'), elem('small', null, 'paste a GitHub link'));
     neu.addEventListener('click', () => appAddPanel());
     meine.append(neu);
   });
+  // beim Oeffnen der Seite im Hintergrund nach neuen Versionen sehen (je App hoechstens alle 10 Minuten)
+  if (!appsPruefLaeuft && appsL.some((a) => Date.now() - (a.updateGeprueft || 0) > 600e3)) {
+    appsPruefLaeuft = true;
+    const vorher = appsL.map((a) => a.id + ':' + !!a.updateDa).join();
+    window.api.appsPruefen(600e3).catch(() => {}).then(async () => {
+      appsPruefLaeuft = false;
+      const l = await window.api.appsListe().catch(() => []);
+      // nur neu zeichnen, wenn sich etwas geaendert hat und gerade die Uebersicht zu sehen ist
+      if (nr === appsSeiteNr && l.map((a) => a.id + ':' + !!a.updateDa).join() !== vorher && bibOffen() && bibTab === 'apps') appsStartseite();
+    });
+  }
 }
+let appsPruefLaeuft = false;
+// Neue Version einer App holen (Knopf auf der Karte)
+async function appUpdate(a, knopf, erzwingen) {
+  knopf.disabled = true; knopf.textContent = 'Updating…';
+  const r = await window.api.appsAktualisieren(a.id, !!erzwingen).catch(() => ({ ok: false }));
+  if (!r.ok && r.grund === 'lokale-aenderungen') {
+    if (confirm(`${a.name} has ${r.dateien} changed file${r.dateien === 1 ? '' : 's'} (for example from an agent). Updating replaces them with the new version from GitHub. Update anyway?`)) return appUpdate(a, knopf, true);
+    knopf.disabled = false; knopf.textContent = '↻ Update';
+    return;
+  }
+  if (!r.ok) hinweis(r.grund === 'offline' ? 'Could not reach GitHub – check your connection' : 'Update failed');
+  else hinweis(r.schon ? a.name + ' is already up to date' : a.name + ' updated' + (r.gestartet ? ' and restarted' : '') + (r.neuInstall ? ' – new parts are installed on the next start' : ''));
+  if (r.ok && r.gestartet && appAktiv === a.id) { try { $('#apps-view').src = AX_LEER; } catch {} appsAktualisieren(); }
+  if (bibOffen() && bibTab === 'apps') appsStartseite();
+}
+// Hinweis nach dem taeglichen Pruefen im Hintergrund
+window.api.onAppsUpdates((namen) => { if (namen && namen.length) hinweis((namen.length === 1 ? 'Update for ' + namen[0] : namen.length + ' app updates') + ' – ⚙ Settings → Apps'); });
 
 function appsLeer(bauen) {
   const box = $('#apps-leer');

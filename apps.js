@@ -4,7 +4,8 @@
 const fs = require('fs');
 const path = require('path');
 const http = require('http');
-const { spawn } = require('child_process');
+const crypto = require('crypto');
+const { spawn, execFile } = require('child_process');
 
 let holeConfig = () => ({}), setzeConfig = () => {}, WDIR = '';
 const prozesse = new Map(); // id -> ChildProcess (laufend)
@@ -196,4 +197,64 @@ function beimBeenden() {
   for (const [id, p] of prozesse) { if (p && p.pid) { lauf('taskkill', ['/pid', String(p.pid), '/t', '/f'], { los: true }); } prozesse.delete(id); }
 }
 
-module.exports = { init, liste, hol, klonen, analysiere, speichere, entfernen, start, stop, status, beimBeenden, githubTeile, sichererName, freierOrdner, imOrdner, WDIR: () => WDIR };
+// ---------- Updates: neue Version der App von GitHub holen ----------
+// git mit Ausgabe (null = Fehler, z. B. offline)
+function git(args, cwd, ms = 60000) {
+  return new Promise((loese) => {
+    try { execFile('git', args, { cwd, windowsHide: true, timeout: ms }, (err, out) => loese(err ? null : String(out).trim())); } catch { loese(null); }
+  });
+}
+// Felder einer App merken, ohne die anderen anzufassen
+function merke(id, felder) { const apps = liste(); const x = apps.find((a) => a.id === id); if (x) { Object.assign(x, felder); sichere(apps); } }
+// Fingerabdruck der Dateien, die bestimmen, was installiert wird – aendert er sich, laeuft der Install beim naechsten Start neu
+const INSTALL_DATEIEN = ['package.json', 'package-lock.json', 'pnpm-lock.yaml', 'yarn.lock', 'requirements.txt', 'pyproject.toml', 'go.mod', 'go.sum'];
+function installStempel(ordner) { const h = crypto.createHash('sha1'); for (const f of INSTALL_DATEIEN) h.update(f + '\0' + liesDatei(ordner, f) + '\0'); return h.digest('hex'); }
+// Hat GitHub eine neuere Version? (holt nur, aendert noch nichts am Ordner)
+async function pruefeUpdate(id) {
+  const a = hol(id);
+  if (!a || !a.ordner || !imOrdner(a.ordner) || !fs.existsSync(path.join(a.ordner, '.git'))) return { ok: false, grund: 'kein-git' };
+  if (await git(['fetch', '--depth', '1', 'origin', 'HEAD'], a.ordner, 120000) === null) return { ok: false, grund: 'offline' };
+  const lokal = await git(['rev-parse', 'HEAD'], a.ordner), fern = await git(['rev-parse', 'FETCH_HEAD'], a.ordner);
+  if (!lokal || !fern) return { ok: false, grund: 'git-fehler' };
+  const neu = lokal !== fern;
+  const titel = neu ? (await git(['log', '-1', '--format=%s', 'FETCH_HEAD'], a.ordner)) || '' : '';
+  merke(id, { updateDa: neu, updateText: titel.slice(0, 200), updateGeprueft: Date.now() });
+  return { ok: true, neu, titel };
+}
+// Neue Version holen. Laeuft die App (von Glowline gestartet), wird sie gestoppt und danach wieder gestartet.
+// Von Hand geaenderte Dateien (z. B. durch einen Agenten) werden nur mit erzwingen ueberschrieben.
+async function aktualisiere(id, { erzwingen = false } = {}) {
+  const p = await pruefeUpdate(id);
+  if (!p.ok) return p;
+  if (!p.neu) return { ok: true, schon: true };
+  const a = hol(id);
+  const geaendert = await git(['status', '--porcelain', '--untracked-files=no'], a.ordner);
+  if (geaendert === null) return { ok: false, grund: 'git-fehler' };
+  if (geaendert && !erzwingen) return { ok: false, grund: 'lokale-aenderungen', dateien: geaendert.split('\n').length };
+  const stempel = installStempel(a.ordner), altVorschlag = analysiere(a.ordner);
+  const lief = prozesse.has(id);
+  if (lief) await stop(id);
+  if (await git(['reset', '--hard', 'FETCH_HEAD'], a.ordner, 120000) === null) {
+    if (lief) await start(id);
+    return { ok: false, grund: 'git-fehler' };
+  }
+  const neuInstall = installStempel(a.ordner) !== stempel;
+  // Start/Install/Port selbst nachziehen – aber nur, was der Nutzer nicht von Hand geaendert hatte
+  const neuVorschlag = analysiere(a.ordner), felder = {};
+  for (const k of ['install', 'start', 'port']) if (a[k] === altVorschlag[k] && neuVorschlag[k] && neuVorschlag[k] !== a[k]) felder[k] = neuVorschlag[k];
+  merke(id, { ...felder, updateDa: false, updateText: '', aktualisiert: Date.now(), eingerichtet: neuInstall || felder.install ? false : a.eingerichtet });
+  const gestartet = lief ? (await start(id)).ok : false;
+  return { ok: true, titel: p.titel, neuInstall, lief, gestartet, geaendert: Object.keys(felder) };
+}
+// Alle Apps nacheinander pruefen (hoechstens alle `abstand` ms je App); Rueckgabe: Apps mit neuer Version
+async function pruefeAlle(abstand = 0) {
+  const da = [];
+  for (const a of liste()) {
+    if (abstand && Date.now() - (a.updateGeprueft || 0) < abstand) { if (a.updateDa) da.push(a); continue; }
+    const r = await pruefeUpdate(a.id);
+    if (r.ok && r.neu) da.push(hol(a.id));
+  }
+  return da;
+}
+
+module.exports = { init, liste, hol, klonen, analysiere, speichere, entfernen, start, stop, status, beimBeenden, pruefeUpdate, aktualisiere, pruefeAlle, githubTeile, sichererName, freierOrdner, imOrdner, WDIR: () => WDIR };

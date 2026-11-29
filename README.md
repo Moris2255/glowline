@@ -204,6 +204,7 @@ Besides ARTEX, you can add your own local web tools. **⚙ Settings → Apps** s
 - **Or let an agent set it up.** The button opens the cloned folder in a terminal with your agent (e.g. Claude Code) and asks it to read the README, install and start the project – handy for trickier repos.
 - Once it answers on its port, the app shows up embedded, just like ARTEX, with **Start / Stop / ⟳ / Browser ↗**. Pick between your apps with the dropdown, or **Remove** one (that also deletes its files).
 - **Edit** lets you change an app's name, commands or port later – e.g. to fill in the port an agent found for it.
+- **Updates:** when an app has a new version on GitHub, its card in **⚙ Settings → Apps** shows a yellow **↻ Update** badge (hover it for the latest change). Glowline checks when you open that page and once a day in the background, and then only shows a short hint – nothing changes until you click. An update stops the app if Glowline started it, gets the new version, re-installs only if its dependencies changed, follows a new port or start command (unless you set your own) and starts it again. If files in the app folder were changed by hand or by an agent, Glowline asks before overwriting them.
 - The embedded page is sandboxed and limited to its own `localhost` port; other links open in your browser. Apps Glowline started are stopped when you quit.
 - **Only add and run projects you trust** – this runs code from the internet on your PC.
 
