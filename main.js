@@ -1102,7 +1102,7 @@ ipcMain.handle('pty:spawn', async (_e, o) => {
   speichereConfig();
   return { id, tab, cwd, fehlt };
 });
-ipcMain.on('pty:write', (_e, id, d) => { const p = ptys.get(id); if (p) { p.write(d); blase.eingabe('t' + id); } });
+ipcMain.on('pty:write', (_e, id, d) => { const p = ptys.get(id); if (p) { p.write(d); blase.eingabe('t' + id, d); } });
 ipcMain.on('pty:resize', (_e, id, c, r) => { const p = ptys.get(id); if (p && c > 0 && r > 0) try { p.resize(c, r); } catch {} });
 // ganzen Baum beenden: manche Werkzeuge (z. B. Cline) laufen sonst nach dem Wechsel im Hintergrund weiter
 function ptyWeg(p) {
@@ -2334,6 +2334,9 @@ async function testLauf(ordner) {
       e.frage = z.art + '|' + z.titel + '|' + z.info;
       e.frageDom = await bj(`document.getElementById('b').className + '|' + document.querySelector('.name').textContent + '|' + [...document.querySelectorAll('button.wahl')].map((x) => x.textContent).join(',')`);
       await bildB('blase-frage');
+      // Glowline verlassen: das Terminal meldet „Fokus weg“ (ESC[O) – die Frage muss bleiben
+      await js(`window.api.write(sitzung.id, '\\x1b[O'); window.api.write(sitzung.id, '\\x1b[I'); 1`); await warte(500);
+      e.fokusMeldung = blase.anzeige().art === 'frage';
       await bj(`document.querySelector('button.wahl.haupt').click(); 1`); await warte(500);
       e.antwort = !!blase.letzteAntwort && blase.letzteAntwort.taste === '\r' && blase.letzteAntwort.tab === k && blase.anzeige().art !== 'frage';
       // Haupt-Agent antwortet ohne Werkzeug: fertig
@@ -2342,6 +2345,10 @@ async function testLauf(ordner) {
       z = blase.anzeige();
       e.fertig = z.art + '|' + z.titel;
       await bildB('blase-fertig');
+      // Klick auf den Tropfen („click to open“) holt Glowline nach vorne
+      blase.geoeffnet = null;
+      await bj(`document.getElementById('b').click(); 1`); await warte(400);
+      e.oeffnen = blase.geoeffnet === k;
       // in Glowline selbst: keine Bubble
       blase.fokusTest = true; blase.aendern();
       e.fokus = JSON.parse(blase.letzte).art === 'weg';
@@ -2376,12 +2383,14 @@ async function testLauf(ordner) {
       // Vorschau-Knopf spielt den Ablauf auch, wenn Glowline vorne ist
       blase.fokusTest = true; blase.vorschau(); await warte(300);
       e.vorschau = JSON.parse(blase.letzte).art === 'arbeitet';
-      blase.demoEnde(); delete blase.fokusTest;
+      blase.geoeffnet = null; blase.klick({ aktion: 'oeffnen', tab: 'demo' });
+      e.vorschauOeffnen = blase.geoeffnet === '' && !blase.demo;
+      delete blase.fokusTest;
       cfg.backends.ollama = altOllama;
       fake.close();
       const ok = e.denkt === 'arbeitet|Claude Code|thinking…' && e.werkzeug === 'arbeitet|▸ Read  src/game.js' && e.dom === 'arbeitet zeigt|Claude Code|▸ Read  src/game.js' && e.sichtbar
         && e.frage === 'frage|Do you want to proceed?|Run the tests' && e.frageDom === 'frage zeigt|Glowline needs your opinion|Deny,Allow' && e.antwort
-        && e.fertig === 'fertig|Claude Code is done' && e.fokus && e.nurFragen && e.immer && e.aus && e.cliAus && e.cliAn && e.cliZeile && e.einst && e.vorschau;
+        && e.fertig === 'fertig|Claude Code is done' && e.fokusMeldung && e.oeffnen && e.vorschauOeffnen && e.fokus && e.nurFragen && e.immer && e.aus && e.cliAus && e.cliAn && e.cliZeile && e.einst && e.vorschau;
       console.log('BLASE', ok ? 'ok' : 'FEHLT', JSON.stringify(e));
     }
     if (was.includes('hfsuche')) {

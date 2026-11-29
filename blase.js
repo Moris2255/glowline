@@ -3,6 +3,7 @@
 // (Freigabe direkt mit der Maus), und sagt Bescheid, wenn er fertig ist. In Glowline selbst: nichts.
 const { BrowserWindow, screen, ipcMain } = require('electron');
 const path = require('path');
+const { execFile } = require('child_process');
 const { fadenInfo } = require('./agentsicht');
 
 const NAMEN = { claude: 'Claude Code', codex: 'Codex', opencode: 'OpenCode', qwen: 'Qwen Code', glowline: 'Glowline Code', shell: 'Terminal', chat: 'Glowline' };
@@ -111,10 +112,13 @@ class Blase {
       this.aendern();
     } else if (T.frage && T.frage.quelle === 'schirm') { T.frage = null; this.aendern(); }
   }
-  // Nutzer tippt im Terminal: offene Frage ist damit beantwortet
-  eingabe(tab) {
+  // Nutzer tippt im Terminal: offene Frage ist damit beantwortet.
+  // Nicht mitzaehlen: was das Terminal von selbst schickt – Fokus rein/raus (ESC[I / ESC[O, z. B. Claude Code und Codex
+  // wollen das wissen, also genau beim Verlassen von Glowline) und Maus-Meldungen
+  eingabe(tab, d) {
     const T = this.tabs.get(tab);
     if (!T) return;
+    if (typeof d === 'string' && !d.replace(/\x1b\[[IO]/g, '').replace(/\x1b\[<[\d;]+[mM]/g, '').replace(/\x1b\[M[\s\S]{3}/g, '')) return;
     T.puffer = '';
     if (T.frage) { T.frage = null; this.aendern(); }
   }
@@ -209,7 +213,8 @@ class Blase {
     return this.w;
   }
   klick(a) {
-    if (this.demo) { this.demoEnde(); return; }
+    // Vorschau: „Open“ und ein Klick auf den Tropfen holen Glowline genauso nach vorne
+    if (this.demo) { this.demoEnde(); if (a.aktion === 'oeffnen') this.oeffne(''); return; }
     if (a.aktion === 'antwort' && typeof a.taste === 'string') { this.antworte(String(a.tab), a.taste); return; }
     if (a.aktion === 'oeffnen') this.oeffne(String(a.tab || ''));
   }
@@ -221,9 +226,26 @@ class Blase {
     w.show();
     w.setAlwaysOnTop(true);
     w.focus();
+    w.moveTop();
     w.setAlwaysOnTop(false);
+    this.geoeffnet = tab;
     w.webContents.send('blase:oeffnen', tab);
     this.aendern();
+    // Windows laesst Programme im Hintergrund nicht einfach nach vorne (nur die Taskleiste blinkt) – dann nachhelfen
+    if (this.test || process.platform !== 'win32') return;
+    setTimeout(() => { if (!w.isDestroyed() && !w.isFocused()) this.nachVorne(w); }, 150);
+  }
+  // Fenster in den Vordergrund: kurzer Alt-Druck gibt das Recht dazu (bekannter Windows-Weg), dann SetForegroundWindow
+  nachVorne(w) {
+    try {
+      const b = w.getNativeWindowHandle();
+      const h = b.length >= 8 ? b.readBigUInt64LE(0).toString() : String(b.readUInt32LE(0));
+      const ps = `$t = Add-Type -Name V -Namespace Glowline -PassThru -MemberDefinition '[DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h); [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int c); [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr h); [DllImport("user32.dll")] public static extern void keybd_event(byte b, byte s, uint f, UIntPtr e);'; `
+        + `$h = [IntPtr]${h}; if ($t::IsIconic($h)) { [void]$t::ShowWindow($h, 9) }; $t::keybd_event(0x12, 0, 0, [UIntPtr]::Zero); [void]$t::SetForegroundWindow($h); $t::keybd_event(0x12, 0, 2, [UIntPtr]::Zero)`;
+      execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', ps], { windowsHide: true, timeout: 8000 }, () => {
+        if (!w.isDestroyed()) { w.focus(); this.aendern(); }
+      });
+    } catch {}
   }
   // ⚙ Settings → General → „Show me“: kurzer Durchlauf, auch wenn Glowline vorne ist
   vorschau() {
