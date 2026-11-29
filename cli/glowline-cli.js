@@ -1378,6 +1378,14 @@ async function codeSubagenten(L, args, p, aufgabe) {
   const zusammen = 'Subagents finished:\n' + ergebnisse.map((e, i) => `${i + 1}. **${e.titel}** – ${e.text}`).join('\n');
   S.av.push({ role: 'assistant', content: zusammen });
   L.antwort.text = zusammen;
+  // mit /goal: der Leiter prueft danach das Ganze und arbeitet selbst weiter, bis das Ziel erreicht ist
+  if (S.ziel && S.modus !== 'plan' && S.modus !== 'lesen') {
+    textAbschliessen(L);
+    hinweisZeile('Subagents done – checking the goal');
+    S.av.push({ role: 'user', content: zielPruefen(S.ziel) });
+    const r4 = await schritt(L, { ...args, agenten: undefined, agent: { ...agentArgs(L, HAUPT()), weiter: true, modell: p.arbeiter } });
+    return agentWeiter(L, args, r4, HAUPT(), aufgabe);
+  }
   return { p: { fertig: true } };
 }
 // Plan fertig: bauen lassen?

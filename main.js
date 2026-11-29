@@ -2136,6 +2136,11 @@ async function testLauf(ordner) {
       e.ziel = /Goal not confirmed yet/.test(t) && /still working/.test(t) && /✓ Goal reached: goal\.txt exists/.test(t) && fs.existsSync(path.join(dir, 'goal.txt'))
         && anfragen.some((x) => /goal\.txt exists\nKeep working with your tools/.test(String(x.messages[0].content)));
       await bild('ga-ziel');
+      // /goal + Subagents: nach den Subagents prueft der Leiter das Ziel (vorher war danach einfach Schluss)
+      await tipp('/goal sub files exist\r'); await warte(300);
+      await tipp('SUBZIEL use 2 subagents to build a and b\r');
+      t = await warteAuf(/Goal reached: sub files exist/, 30000);
+      e.subZiel = /Subagents done – checking the goal/.test(t) && /✓ Goal reached: sub files exist/.test(t);
       await tipp('/theme dracula\r');
       t = await warteAuf(/Theme: Dracula/);
       e.theme = /Theme: Dracula/.test(t) && cfg.clis.glowline.design === 'dracula';
@@ -2155,7 +2160,7 @@ async function testLauf(ordner) {
       cfg.backends.ollama = altOllama;
       fake.close();
       await js(`starteSitzung({ tool: 'shell' }); 1`); await warte(800);
-      const ok = e.leiste && e.leer && e.ziel && e.theme && e.strom && e.rahmen && e.edit && e.diffBefehl && e.mention && e.mentionEin && e.status && e.review && e.start && e.modell && e.diff && e.frageWrite && e.frageBash && e.fertig && e.werkzeuge === 'read,edit,write,list,grep,bash,todo' && e.system
+      const ok = e.leiste && e.leer && e.ziel && e.subZiel && e.theme && e.strom && e.rahmen && e.edit && e.diffBefehl && e.mention && e.mentionEin && e.status && e.review && e.start && e.modell && e.diff && e.frageWrite && e.frageBash && e.fertig && e.werkzeuge === 'read,edit,write,list,grep,bash,todo' && e.system
         && e.undo && e.textWerkzeug && e.plan && e.planWerkzeuge === 'read,list,grep,todo' && e.subagents && e.compact && e.resume;
       console.log('GL AGENT', ok ? 'ok' : 'FEHLT', JSON.stringify(e));
       if (!ok) console.log('GL AGENT SCHIRM', JSON.stringify(t.split('\n').filter((x) => x.trim()).slice(-40)));
