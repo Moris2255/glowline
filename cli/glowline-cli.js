@@ -8,6 +8,7 @@ const http = require('http');
 const tty = require('tty');
 const os = require('os');
 const { spawn } = require('child_process');
+const A = require('./agent.js'); // Werkzeuge des Coding-Agenten
 
 // ---------- Argumente ----------
 const argv = process.argv.slice(2);
@@ -234,7 +235,13 @@ const S = {
   zuletztModell: '', tps: null, gpu: null,
   ctrlC: 0, hinweis: '', hinweisBis: 0,
   letztes: null, // { art: 'medium'|'datei', pfad }
+  // Coding-Agent: Verlauf im OpenAI-Format (mit Werkzeug-Aufrufen), Modus, Aufgabenliste, Zwischenstaende fuer /undo
+  av: [], modus: 'ask', todo: [], staende: new A.Zwischenstaende(), erlaubt: new Set(), frage: null,
+  sid: Date.now().toString(36), titel: '',
 };
+const MODI = ['ask', 'auto', 'plan'];
+const MODUS_NAME = { ask: 'ask before changes', auto: 'auto: changes without asking', plan: 'plan mode', lesen: 'read-only' };
+const MAX_SCHRITTE = 60;
 const histDatei = () => path.join(path.dirname(apiDatei), 'terminal-eingaben.json');
 try { S.historie = JSON.parse(fs.readFileSync(histDatei(), 'utf8')).slice(-300); } catch {}
 function historieMerken(t) {
@@ -262,6 +269,15 @@ const BEFEHLE = [
   { n: 'mic', info: 'talk instead of typing: hold Space (sets up voice input once)' },
   { n: 'upscale', arg: 'path', info: 'upscale an image / video (drag it in) or the last one' },
   { n: 'file', arg: 'what', info: 'create a file in this folder' },
+  { n: 'mode', arg: 'ask | auto | plan | read-only', info: 'how freely Glowline Code changes files (Shift+Tab cycles)' },
+  { n: 'plan', arg: 'task', info: 'plan first – build after you approve the plan' },
+  { n: 'agents', arg: '2-4 task', info: 'split a coding task between subagents (each owns its files)' },
+  { n: 'undo', info: 'undo the file changes of the last message' },
+  { n: 'redo', info: 'bring back what /undo took away' },
+  { n: 'todo', info: 'show the task list' },
+  { n: 'compact', info: 'summarize the chat so far to free up memory' },
+  { n: 'resume', arg: 'number', info: 'continue an earlier session (no number: list)' },
+  { n: 'init', info: 'write AGENTS.md with notes about this project' },
   { n: 'goal', arg: 'text | off', info: 'keep every answer focused on a goal' },
   { n: 'model', arg: 'name', info: 'use one model for everything (no name: list)' },
   { n: 'auto', info: 'let Cowork pick the model again' },
@@ -336,10 +352,13 @@ function liveZeilen() {
       const art = { image: 'Creating image', video: 'Creating video', voice: 'Recording voice', upscale: 'Upscaling' }[a.medien.art] || 'Studio';
       was = `${sp} ${glanz(art + '…')}${a.medien.modell ? f(C.leise, ' · ' + a.medien.modell) : ''} ${f(C.leise, '· ' + (a.medien.status || 'Starting…'))}` + (a.medien.prozent != null ? ' ' + balken(a.medien.prozent) + f(C.leise, ' ' + Math.floor(a.medien.prozent) + '%') : '');
     } else if (a.datei && a.datei.status) was = `${sp} ${glanz('Writing file…')} ${f(C.leise, '· ' + a.datei.status)}`;
+    else if (S.frage) was = `${f(C.gelb, '?')} ${f(C.leise, 'Waiting for you')}`;
+    else if (a.werkzeug) was = `${sp} ${glanz(a.werkzeug + '…')}${a.werkzeugZeile ? f(C.dunkel, ' · ' + a.werkzeugZeile) : ''}`;
     else if (!a.text) was = `${sp} ${glanz(a.denken ? 'Thinking…' : 'Working…')}`;
     else was = `${sp} ${glanz('Writing…')}`;
     z.push('', kuerze(was + f(C.dunkel, ` ${sekunden(L.start)} · Esc to stop`), w));
   }
+  if (S.frage) z.push(...frageZeilen(w));
   if (S.wartend) z.push(kuerze(f(C.leise, '  ⏵ next: ') + f(C.text, S.wartend.replace(/\n/g, ' ')), w));
   const oben = z.splice(0);
   // Eingabe im Rahmen
@@ -429,6 +448,7 @@ function fusszeile(w, mitWerten) {
   // wie die Leiste im Fenster: [Wichtigkeit, Text] – wird es zu eng, fallen die unwichtigsten zuerst weg
   const g = S.gpu, wert = (zahlTxt, rest) => f(C.hell, zahlTxt) + f(C.leise, rest);
   const teile = [[9, f(C.hell, '⏵ ') + f(C.leise, modus)]];
+  if (S.modus !== 'ask') teile.push([10, f(S.modus === 'auto' ? C.gelb : C.code, S.modus === 'auto' ? '⏵⏵ auto' : S.modus === 'plan' ? '⏸ plan mode' : '◉ read-only') + f(C.dunkel, ' (shift+tab)')]);
   if (mitWerten && S.tps) teile.push([8, wert(Math.round(S.tps) + '', ' tok/s')]);
   if (mitWerten && S.ttft != null) teile.push([4, f(C.leise, 'first ') + wert(S.ttft.toFixed(1) + 's', '')]);
   if (mitWerten && S.ausgabe) teile.push([3, wert(kurzZahl(S.ausgabe), ' tok')]);
@@ -702,6 +722,13 @@ function senden(text, vorgabe = {}) {
   const voriges = istAuto ? [...v].reverse().find((n) => n.role === 'assistant' && !n.fehler && !n.lokal) : null;
   drucke(['', ...nutzerZeilen(vorgabe.anzeige || text, anhang)]);
   v.push({ role: 'user', content: text, anhang });
+  // Coding-Agent: alles ausser "/file" (das macht Cowork wie bisher)
+  const agentAn = !vorgabe.datei;
+  if (agentAn) {
+    S.av.push({ role: 'user', content: text + (anhang ? `\n[attached: ${anhang}]` : '') });
+    if (!S.titel) S.titel = text.replace(/\s+/g, ' ').slice(0, 70);
+    S.staende.beginne(text.slice(0, 60));
+  }
   const antwort = { role: 'assistant', content: '', text: '', denken: '', fertigZeilen: 0, st: { code: false }, teil: null, teilGedruckt: 0, kopf: false };
   const args = {
     model, system: [(info && info.chatSystem) || '', S.ziel ? `The user's goal for this conversation: ${S.ziel}\nKeep your answers focused on this goal.` : ''].filter(Boolean).join('\n\n'),
@@ -709,9 +736,11 @@ function senden(text, vorgabe = {}) {
     medien: mitStudio, anhang, letztesMedium: vorher, erzwinge, letzteDatei: letzteDatei(), datei: !!vorgabe.datei,
     auto: istAuto, vorigeRolle: voriges && voriges.rolle, rolle: vorgabe.rolle || (S.immerDenken ? 'denker' : S.immerSchnell ? 'schnell' : undefined),
     bildFrage: istAuto ? bildImGespraech(v.slice(0, -1)) : null, ordner: process.cwd(), gehirn: true,
+    agenten: vorgabe.agenten || undefined,
   };
   v.push(antwort);
-  const L = { antwort, start: Date.now(), req: null, gestoppt: false };
+  const L = { antwort, start: Date.now(), req: null, gestoppt: false, ac: new AbortController(), agent: agentAn, modusStart: S.modus };
+  if (agentAn) args.agent = agentArgs(L, HAUPT());
   S.laeuft = L;
   S.tps = null; S.ttft = null; S.ausgabe = 0; S.prefill = null;
   const tick = setInterval(bald, 90);
@@ -725,16 +754,36 @@ function senden(text, vorgabe = {}) {
       S.turnDauer = Date.now() - L.start;
       if (!fehler && S.tps && (L.tokens || 0) > 20) S.spitze = Math.max(S.spitze || 0, S.tps);
       S.sitzung.tokens += L.tokens || 0;
+      if (agentAn) { S.staende.schliesse(); sitzungSichern(); }
       abschliessen(L, fehler).then(() => {
         S.laeuft = null;
         bald();
         fertig();
+        if (L.planFragen && !fehler && S.modus === 'plan') planFragen();
         if (S.wartend) { const t = S.wartend; S.wartend = null; befehlOderSenden(t); }
       });
     };
-    L.stopp = () => { L.gestoppt = true; try { L.req && L.req.destroy(); } catch {} schluss('stopped'); };
+    L.stopp = () => {
+      L.gestoppt = true;
+      try { L.req && L.req.destroy(); } catch {}
+      try { L.ac.abort(); } catch {}
+      if (S.frage && S.frage.lauf === L) S.frage.ok('stopp');
+      schluss('stopped');
+    };
+    (async () => {
+      let r = await schritt(L, args);
+      if (agentAn && !L.gestoppt) r = await agentWeiter(L, args, r, HAUPT(), text);
+      schluss(r.fehler || null);
+    })().catch((e) => schluss(String((e && e.message) || e)));
+  });
+}
+// ein Aufruf an die App: streamt in L.antwort (leise: nur das Ergebnis, nichts zeigen)
+function schritt(L, args, leise = false) {
+  return new Promise((fertig) => {
+    let ende = false, letztes = null;
+    const aus = (r) => { if (!ende) { ende = true; fertig(r); } };
     anfrage('POST', '/chat', args, { strom: true }).then(({ res, req }) => {
-      L.req = req;
+      if (L) L.req = req;
       let puffer = '';
       res.setEncoding('utf8');
       res.on('data', (x) => {
@@ -745,20 +794,261 @@ function senden(text, vorgabe = {}) {
           puffer = puffer.slice(i + 1);
           let o;
           try { o = JSON.parse(z); } catch { continue; }
-          if (o.chat) { empfange(L, o.chat); if (o.chat.fertig) schluss(o.chat.fehler || null); }
-          else if (o.studio && antwort.medien) { if (o.studio.prozent != null) antwort.medien.prozent = o.studio.prozent; if (o.studio.text) antwort.medien.status = o.studio.text; }
+          if (o.chat) {
+            letztes = o.chat;
+            if (!leise && L) empfange(L, o.chat);
+            if (o.chat.fertig) aus({ p: o.chat, fehler: o.chat.fehler || null });
+          } else if (leise || !L) continue;
+          else if (o.studio && L.antwort.medien) { if (o.studio.prozent != null) L.antwort.medien.prozent = o.studio.prozent; if (o.studio.text) L.antwort.medien.status = o.studio.text; }
           else if (o.stat) {
             if (o.stat.tps) S.tps = o.stat.tps;
-            if (o.stat.tokens) L.tokens = S.ausgabe = o.stat.tokens;
+            if (o.stat.tokens) { L.tokens = (L.tokensVorher || 0) + o.stat.tokens; S.ausgabe = o.stat.tokens; }
             if (o.stat.ttft != null) S.ttft = o.stat.ttft;
             if (o.stat.kontext) S.kontext = o.stat.kontext;
             if (o.stat.prefill != null) S.prefill = o.stat.prefill;
           }
         }
       });
-      res.on('end', () => schluss(ende ? null : 'Glowline closed the connection'));
-      res.on('error', () => schluss(L.gestoppt ? 'stopped' : 'Connection lost'));
-    }).catch((e) => schluss('Glowline is not reachable: ' + e.message));
+      res.on('end', () => aus(letztes && letztes.fertig ? { p: letztes } : { fehler: L && L.gestoppt ? 'stopped' : 'Glowline closed the connection' }));
+      res.on('error', () => aus({ fehler: L && L.gestoppt ? 'stopped' : 'Connection lost' }));
+    }).catch((e) => aus({ fehler: 'Glowline is not reachable: ' + e.message }));
+  });
+}
+
+// ---------- Coding-Agent ----------
+const HAUPT = () => ({ av: S.av, todo: S.todo });
+const WNAME = { read: 'Read', edit: 'Edit', write: 'Write', list: 'List', grep: 'Search', bash: 'Run', todo: 'Update todos' };
+function agentArgs(L, K) {
+  const basis = { cwd: process.cwd(), modus: S.modus, regeln: A.projektRegeln(process.cwd()), todo: K.todo, zusatz: [S.ziel ? `The user's goal for this session: ${S.ziel}` : '', K.zusatz].filter(Boolean).join('\n') };
+  const ohne = A.systemPrompt({ ...basis, ohneWerkzeuge: true });
+  const nurLesen = S.modus === 'plan' || S.modus === 'lesen';
+  return L && L.ohneWerkzeuge ? { system: ohne, systemOhne: ohne, werkzeuge: [], nachrichten: K.av }
+    : { system: A.systemPrompt(basis), systemOhne: ohne, werkzeuge: A.schemas(nurLesen), nachrichten: K.av };
+}
+// Text des letzten Schritts fertig drucken, der naechste Schritt beginnt einen neuen Absatz
+function textAbschliessen(L) {
+  const a = L.antwort;
+  if (a.text) zeilenRaus(L, true);
+  if (a.st.code) drucke(f(C.dunkel, '  ╰─'));
+  if (a.text) a.gesamt = (a.gesamt ? a.gesamt + '\n\n' : '') + a.text;
+  a.text = ''; a.fertigZeilen = 0; a.teil = null; a.teilGedruckt = 0; a.st = { code: false }; a.erster = false; a.kopf = false; a.denken = '';
+  L.roh = '';
+  L.tokensVorher = L.tokens || 0;
+}
+async function agentWeiter(L, args, r, K, aufgabe) {
+  let schritte = 0;
+  while (!r.fehler && !L.gestoppt) {
+    const p = r.p || {};
+    if (p.subagenten) return codeSubagenten(L, args, p, aufgabe);
+    if (!p.agent) {
+      // Cowork hat geantwortet (Bild, Video, Bild anschauen …): als Text fuer den Agenten merken
+      K.av.push({ role: 'assistant', content: fuerModell({ ...L.antwort, content: L.antwort.text || '' }).content || '(done)' });
+      return r;
+    }
+    if (p.modell) L.modell = p.modell;
+    if (p.ohneWerkzeuge) L.ohneWerkzeuge = true;
+    let calls = (p.werkzeuge || []).map((x) => ({ id: x.id, name: x.name, args: A.argsLesen(x.args) }));
+    let txt = L.roh != null && L.roh !== '' ? L.roh : String(p.text || '');
+    if (!calls.length) { const t = A.ausText(txt); if (t.calls.length) { calls = t.calls; txt = t.text; } }
+    L.antwort.text = txt.replace(/<tool_call>[\s\S]*$/, '').trim() ? L.antwort.text : '';
+    K.av.push({ role: 'assistant', content: txt, ...(calls.length ? { tool_calls: calls.map((x) => ({ id: x.id, type: 'function', function: { name: x.name, arguments: JSON.stringify(x.args) } })) } : {}) });
+    if (!calls.length) {
+      // Planmodus: fertiger Plan -> fragen, ob gebaut werden soll
+      if (S.modus === 'plan' && K.av === S.av && txt.trim()) L.planFragen = true;
+      return r;
+    }
+    textAbschliessen(L);
+    L.werkzeuge = (L.werkzeuge || 0) + calls.length;
+    for (const x of calls) {
+      if (L.gestoppt) { K.av.push({ role: 'tool', tool_call_id: x.id, content: 'Stopped by the user.' }); continue; }
+      const erg = await werkzeugLauf(L, x, K);
+      K.av.push({ role: 'tool', tool_call_id: x.id, content: erg });
+    }
+    if (L.gestoppt) return { fehler: 'stopped' };
+    if (++schritte >= MAX_SCHRITTE) { hinweisZeile(`Paused after ${MAX_SCHRITTE} steps – type “continue” to go on`); return { p: { fertig: true } }; }
+    await kompaktierenWennNoetig(L, K);
+    r = await schritt(L, { ...args, agenten: undefined, agent: { ...agentArgs(L, K), weiter: true, modell: L.modell } });
+  }
+  return r;
+}
+function hinweisZeile(t) { drucke(f(C.dunkel, '  ⎿ ') + f(C.gelb, t)); }
+// Nachfragen (Freigabe, Plan bauen?): Auswahl ueber der Eingabe, Tasten oder ↑↓ + Enter
+function frage(titel, optionen, lauf = null) {
+  return new Promise((ok) => {
+    S.frage = { titel, optionen, wahl: 0, lauf, ok: (t) => { if (S.frage && S.frage.ok) { S.frage = null; bald(); ok(t); } } };
+    bald();
+  });
+}
+function frageZeilen(w) {
+  const fr = S.frage;
+  const r = ['', kuerze(f(C.hell + C.fett, '  ' + fr.titel), w)];
+  fr.optionen.forEach((o, i) => r.push(kuerze((i === fr.wahl ? f(C.hell, '  › ') : '    ') + f(i === fr.wahl ? C.hell : C.leise, `${o.taste}  ${o.text}`), w)));
+  r.push(f(C.dunkel, '  Enter to choose · Esc stops'));
+  return r;
+}
+function werkzeugKopf(name, arg) {
+  return kuerze(f(C.hell, '● ') + f(C.hell + C.fett, WNAME[name] || name) + (arg ? ' ' + f(C.leise, arg.replace(/\s+/g, ' ')) : ''), spalten() - 1);
+}
+const DIFF_PLUS = bgRgb(24, 56, 34), DIFF_MINUS = bgRgb(66, 26, 30);
+function diffAnzeige(d, max = 40) {
+  const w = spalten() - 1;
+  const r = [];
+  const nr = (n) => String(n == null ? '' : n).padStart(4);
+  for (const z of d.zeilen.slice(0, max)) {
+    if (z.art === '…') { r.push(f(C.dunkel, '         ⋮')); continue; }
+    const t = kuerze(`    ${nr(z.art === '-' ? z.alt : z.neu)} ${z.art === ' ' ? ' ' : z.art} ${String(z.text).replace(/\t/g, '  ')}`, w);
+    const bg = z.art === '+' ? DIFF_PLUS : z.art === '-' ? DIFF_MINUS : '';
+    r.push(bg ? bg + (z.art === '+' ? C.gruen : C.rot) + t + ' '.repeat(Math.max(0, w - breite(t))) + C.aus : f(C.leise, t));
+  }
+  if (d.zeilen.length > max) r.push(f(C.dunkel, `         … ${d.zeilen.length - max} more lines`));
+  return r;
+}
+function todoAnzeige(liste) {
+  if (!liste.length) return [f(C.dunkel, '    (no tasks)')];
+  return liste.map((t) => (t.status === 'done' ? f(C.dunkel, '    ☒ ' + (FARBE ? '\x1b[9m' : '') + t.text) : t.status === 'in_progress' ? f(C.hell, '    ◼ ' + t.text) : f(C.leise, '    ☐ ' + t.text)));
+}
+async function werkzeugLauf(L, x, K) {
+  const cwd = process.cwd();
+  const ctx = {
+    cwd, staende: S.staende, todo: K.todo, nurDateien: K.nurDateien, signal: L.ac.signal,
+    beiAusgabe: (t) => { const l = t.replace(/\x1b\[[0-9;?]*[A-Za-z]/g, '').trimEnd().split(/\r?\n/).pop() || ''; L.antwort.werkzeugZeile = l.slice(0, 200); },
+  };
+  const pl = A.plane(x.name, x.args, ctx);
+  const arg = x.name === 'bash' ? String(x.args.command || x.args.cmd || '') : pl.titel || '';
+  if (pl.fehler) {
+    drucke([werkzeugKopf(x.name, arg || A.rel(cwd, String(x.args.path || ''))), f(C.dunkel, '  ⎿ ') + f(C.rot, kuerze(pl.fehler, spalten() - 8))]);
+    return 'Error: ' + pl.fehler;
+  }
+  const nurLesen = S.modus === 'plan' || S.modus === 'lesen';
+  const aendert = pl.art === 'schreiben' || pl.art === 'befehl';
+  if (aendert && nurLesen) {
+    drucke([werkzeugKopf(x.name, arg), f(C.dunkel, '  ⎿ ') + f(C.gelb, `not in ${MODUS_NAME[S.modus]} – only looking`)]);
+    return `Not allowed in ${MODUS_NAME[S.modus]}: you can only read now. Describe the change in your plan instead.`;
+  }
+  // Kopf + Vorschau (Diff), dann ggf. fragen
+  const kopf = [werkzeugKopf(x.name, pl.neu ? arg + '  (new file)' : arg)];
+  if (pl.diff) kopf.push(...diffAnzeige(pl.diff));
+  drucke(kopf);
+  const fragen = aendert && ((S.modus === 'ask' && !S.erlaubt.has(pl.art)) || pl.ausserhalb || pl.gefaehrlich);
+  if (fragen) {
+    const was = pl.art === 'befehl' ? 'Run this command?' : pl.neu ? `Create ${pl.titel}?` : `Apply this change to ${pl.titel}?`;
+    const opt = [{ taste: 'y', text: 'Yes' }];
+    if (!pl.ausserhalb && !pl.gefaehrlich) opt.push({ taste: 'a', text: pl.art === 'befehl' ? 'Yes, and don\'t ask again for commands this session' : 'Yes, and don\'t ask again for file changes this session' });
+    opt.push({ taste: 'n', text: 'No – tell Glowline Code what to do instead' });
+    const antwort = await frage(pl.gefaehrlich ? '⚠ ' + was + ' (this command can delete or overwrite things)' : pl.ausserhalb ? was + ' (outside the project folder)' : was, opt, L);
+    if (antwort === 'stopp') return 'Stopped by the user.';
+    if (antwort === 'n') {
+      drucke(f(C.dunkel, '  ⎿ ') + f(C.gelb, 'Declined'));
+      return 'The user declined this. Don\'t try the same again – ask the user what to do instead, or take a different approach.';
+    }
+    if (antwort === 'a') S.erlaubt.add(pl.art);
+  }
+  L.antwort.werkzeug = x.name === 'bash' ? 'Running ' + arg.slice(0, 60) : (WNAME[x.name] || x.name) + (arg ? ' ' + arg.slice(0, 60) : '');
+  L.antwort.werkzeugZeile = '';
+  bald();
+  let erg;
+  try { erg = await pl.anwenden(); } catch (e) { erg = { ausgabe: 'Error: ' + e.message, fehler: true }; }
+  L.antwort.werkzeug = null;
+  const r = [];
+  if (erg.fehler) r.push(f(C.dunkel, '  ⎿ ') + f(C.rot, kuerze(erg.ausgabe, spalten() - 8)));
+  else if (x.name === 'edit' || x.name === 'write') {
+    const t = [pl.neu ? `Created · ${pl.diff.plus} ${pl.diff.plus === 1 ? 'line' : 'lines'}` : `+${pl.diff.plus} −${pl.diff.minus}`];
+    if (erg.format) t.push('formatted with ' + erg.format);
+    r.push(f(C.dunkel, '  ⎿ ') + f(C.leise, t.join(' · ')) + (erg.probleme ? f(C.gelb, ' · problems found – fixing') : ''));
+    if (erg.probleme) for (const z of erg.probleme.split('\n').slice(0, 3)) r.push(f(C.dunkel, '    ') + f(C.gelb, kuerze(z, spalten() - 6)));
+  } else if (x.name === 'bash') {
+    r.push(f(C.dunkel, '  ⎿ ') + f(erg.code === 0 ? C.leise : C.gelb, erg.anzeige || ''));
+    const z = String(erg.text || '').split('\n').filter((y) => y.trim());
+    for (const y of z.slice(-4)) r.push(f(C.dunkel, '    ' + kuerze(y, spalten() - 6)));
+  } else if (x.name === 'todo') r.push(...todoAnzeige(K.todo));
+  else r.push(f(C.dunkel, '  ⎿ ') + f(C.leise, erg.anzeige || 'done'));
+  drucke(r);
+  return erg.ausgabe;
+}
+// ---------- Kontext: alte Ergebnisse kuerzen, bei ~70 % zusammenfassen ----------
+function modellKontext(id) {
+  const m = id && info && info.modelle.find((y) => y.id === id);
+  if (m && m.ctx) return m.ctx;
+  const k = /(\d{2,3})k\b/i.exec(String(id || ''));
+  return k ? +k[1] * 1000 : 32768;
+}
+async function kompaktierenWennNoetig(L, K) {
+  A.altesKuerzen(K.av);
+  const jetzt = A.schaetzeTokens(K.av, agentArgs(L, K).system);
+  if (jetzt < modellKontext(L.modell) * 0.7) return;
+  await kompaktieren(L, K);
+}
+async function kompaktieren(L, K) {
+  drucke(f(C.dunkel, '  ✻ Compacting the conversation to free up memory…'));
+  // was gerade laeuft (letzter Schritt + Ergebnisse) bleibt ganz, der Rest wird zusammengefasst
+  let ab = K.av.length;
+  for (let i = K.av.length - 1; i >= 0; i--) if (K.av[i].role === 'assistant') { ab = i; break; }
+  const alt = K.av.slice(0, ab), rest = K.av.slice(ab);
+  if (alt.length < 2) return false;
+  const r = await schritt(null, { model: L.modell || S.fest || '', auto: false, nachrichten: [], agent: { weiter: true, modell: L.modell || S.fest || '', werkzeuge: [], system: 'You summarize coding sessions.', nachrichten: [...alt.map((m) => (m.role === 'tool' ? { role: 'user', content: '[tool result] ' + String(m.content).slice(0, 1500) } : { role: m.role, content: String(m.content || '') + (m.tool_calls ? ' [called tools: ' + m.tool_calls.map((t) => t.function.name + ' ' + t.function.arguments.slice(0, 120)).join(', ') + ']' : '') })), { role: 'user', content: A.ZUSAMMENFASSEN }] } }, true);
+  const text = r.p && !r.fehler ? String(r.p.text || '').trim() : '';
+  if (!text) { drucke(f(C.dunkel, '  ⎿ ') + f(C.gelb, 'Could not compact – ' + (r.fehler || 'empty summary'))); return false; }
+  K.av.splice(0, K.av.length, { role: 'user', content: 'Summary of our work so far (older messages were compacted):\n' + text }, { role: 'assistant', content: 'Got it – I continue from there.' }, ...rest);
+  drucke(f(C.dunkel, '  ⎿ ') + f(C.leise, `Compacted ${alt.length} messages into a summary`));
+  return true;
+}
+// ---------- Subagents fuer Code: Leiter teilt nach Dateien auf, jeder baut seinen Teil ----------
+async function codeSubagenten(L, args, p, aufgabe) {
+  const n = Math.max(2, Math.min(4, +p.subagenten || 2));
+  const cwd = process.cwd();
+  drucke(f(C.hell, '● ') + f(C.hell + C.fett, `Splitting the task between ${n} subagents`) + f(C.leise, ' · ' + modellName(p.leiter)));
+  const dateien = (await A.plane('list', {}, { cwd, todo: [] }).anwenden()).ausgabe.split('\n').slice(0, 150).join('\n');
+  L.antwort.werkzeug = 'Planning the parts';
+  const r = await schritt(L, { ...args, agenten: undefined, agent: { weiter: true, modell: p.leiter, werkzeuge: [], system: A.LEITER(n), nachrichten: [...S.av.slice(0, -1).filter((m) => m.role !== 'tool' && !m.tool_calls).slice(-6), { role: 'user', content: `Task: ${aufgabe}\n\nProject folder: ${cwd}\nFiles now:\n${dateien || '(empty folder)'}` }] } }, true);
+  L.antwort.werkzeug = null;
+  if (L.gestoppt) return { fehler: 'stopped' };
+  const teile = r.p && A.codePlanLesen(r.p.text, n, cwd);
+  L.modell = p.arbeiter;
+  if (!teile) {
+    hinweisZeile('Could not split the task – working on it alone');
+    const r2 = await schritt(L, { ...args, agenten: undefined, agent: { ...agentArgs(L, HAUPT()), weiter: true, modell: p.arbeiter } });
+    return agentWeiter(L, args, r2, HAUPT(), aufgabe);
+  }
+  drucke(teile.map((t, i) => f(C.dunkel, `  ${i === 0 ? '⎿' : ' '} `) + f(C.leise, `${i + 1}. ${t.titel}  `) + f(C.dunkel, t.dateien.map((d) => A.rel(cwd, d)).join(', '))));
+  const ergebnisse = [];
+  for (const [i, t] of teile.entries()) {
+    if (L.gestoppt) break;
+    drucke(['', f(C.gelb, '◆ ') + f(C.hell + C.fett, `Subagent ${i + 1}/${teile.length} · ${t.titel}`) + f(C.leise, ' · ' + modellName(p.arbeiter))]);
+    const andere = teile.filter((y) => y !== t).map((y) => `- ${y.titel}: ${y.dateien.map((d) => A.rel(cwd, d)).join(', ')}`).join('\n');
+    const K = {
+      av: [{ role: 'user', content: `You are subagent ${i + 1} of ${teile.length} in a team. The whole task: ${aufgabe}\n\nYOUR PART: ${t.aufgabe}\nYour files (only change these): ${t.dateien.map((d) => A.rel(cwd, d)).join(', ')}\nThe other parts (others build them – don't touch their files):\n${andere}\n${ergebnisse.length ? '\nAlready done by others:\n' + ergebnisse.map((e) => `- ${e.titel}: ${e.text}`).join('\n') + '\n' : ''}\nBuild your part now. When done, reply with 1-3 sentences: what you built and the names the others need.` }],
+      todo: [], nurDateien: new Set(t.dateien.map((d) => d.toLowerCase())),
+    };
+    let r3 = await schritt(L, { ...args, agenten: undefined, agent: { ...agentArgs(L, K), weiter: true, modell: p.arbeiter } });
+    r3 = await agentWeiter(L, args, r3, K, aufgabe);
+    const text = (L.antwort.text || '').trim();
+    textAbschliessen(L);
+    if (r3.fehler && r3.fehler !== 'stopped') hinweisZeile('Subagent failed: ' + r3.fehler);
+    ergebnisse.push({ titel: t.titel, text: text.slice(0, 600) || (r3.fehler ? 'failed' : 'done') });
+  }
+  if (L.gestoppt) return { fehler: 'stopped' };
+  const zusammen = 'Subagents finished:\n' + ergebnisse.map((e, i) => `${i + 1}. **${e.titel}** – ${e.text}`).join('\n');
+  S.av.push({ role: 'assistant', content: zusammen });
+  L.antwort.text = zusammen;
+  return { p: { fertig: true } };
+}
+// Plan fertig: bauen lassen?
+async function planFragen() {
+  const a = await frage('Build this plan?', [
+    { taste: 'y', text: 'Yes – ask before each change' },
+    { taste: 'a', text: 'Yes – build it automatically' },
+    { taste: 'n', text: 'No – keep planning' },
+  ]);
+  if (a !== 'y' && a !== 'a') return;
+  S.modus = a === 'a' ? 'auto' : 'ask';
+  hinweis('Mode: ' + MODUS_NAME[S.modus]);
+  senden('Go ahead and implement the plan.');
+}
+function sitzungSichern() {
+  if (!S.av.length) return;
+  A.sitzungSpeichern(path.dirname(apiDatei), {
+    id: S.sid, titel: S.titel || 'Session', cwd: process.cwd(), zeit: Date.now(), verlauf: S.av,
+    anzeige: S.verlauf.filter((n) => !n.lokal && !n.fehler).map((n) => ({ role: n.role, content: String(n.content || n.text || '').slice(0, 4000) })),
   });
 }
 
@@ -772,6 +1062,7 @@ function empfange(L, p) {
   if (p.modell) { a.modell = p.modell; S.zuletztModell = p.modell; }
   if (p.medien) a.medien = { ...(a.medien || {}), ...p.medien };
   if ('datei' in p) a.datei = p.datei ? { ...(a.datei || {}), ...p.datei } : null;
+  if (p.text != null && L.agent) { L.roh = p.text; p = { ...p, text: p.text.replace(/<tool_call>[\s\S]*$|```(?:json)?\s*\{\s*"(?:name|tool)"[\s\S]*$/, '') }; }
   if (p.text != null && !p.fertig) { a.text = p.text; zeilenRaus(L, false); }
   if (p.text != null && p.fertig) a.text = p.text;
   bald();
@@ -828,7 +1119,7 @@ async function abschliessen(L, fehler) {
   if (a.text) zeilenRaus(L, true);
   a.teil = null;
   if (a.st.code) { drucke(f(C.dunkel, '  ╰─')); a.st.code = false; }
-  a.content = a.text;
+  a.content = a.gesamt ? a.gesamt + (a.text ? '\n\n' + a.text : '') : a.text;
   const w = spalten() - 1;
   if (fehler) {
     if (fehler === 'stopped') { drucke([...antwortKopf(L), f(C.dunkel, '  ⎿ Stopped')]); if (!a.text) a.fehler = 'Stopped.'; }
@@ -858,8 +1149,8 @@ async function abschliessen(L, fehler) {
     drucke(r);
   }
   // kurze Statistik
-  if (!fehler && a.text && !(a.medien && a.medien.dateien)) {
-    const t = [modellName(a.modell || S.fest), a.rolle && ROLLE[a.rolle], sekunden(L.start), S.tps && a.text ? Math.round(S.tps) + ' tok/s' : ''].filter(Boolean);
+  if (!fehler && (a.text || L.werkzeuge) && !(a.medien && a.medien.dateien)) {
+    const t = [modellName(a.modell || L.modell || S.fest), a.rolle && ROLLE[a.rolle], L.werkzeuge ? L.werkzeuge + (L.werkzeuge === 1 ? ' tool' : ' tools') : '', sekunden(L.start), S.tps && a.text ? Math.round(S.tps) + ' tok/s' : ''].filter(Boolean);
     drucke(f(C.dunkel, '  ⎿ ' + t.join(' · ')));
     // mitgeschickte Notizen aus dem Obsidian-Vault
     if (a.notizen && a.notizen.length) drucke(f(C.dunkel, '  ◆ from your notes: ') + f(C.leise, a.notizen.map((x) => x.titel).join(', ')));
@@ -977,7 +1268,7 @@ async function befehlOderSenden(text) {
       const r = [f(C.hell + C.fett, '  Commands')];
       for (const x of BEFEHLE) r.push(kuerze('  ' + f(C.hell, ('/' + x.n + (x.arg ? ' ' + x.arg : '')).padEnd(24)) + f(C.leise, x.info), w));
       r.push('', f(C.hell + C.fett, '  Keys'));
-      for (const [k, i] of [['Enter', 'send'], ['Ctrl+J or \\ + Enter', 'new line'], ['Esc', 'stop the answer'], ['↑ ↓', 'earlier messages'], ['Tab', 'complete a command'], ['Ctrl+O', 'open the last image, video or file'], ['Hold Space', 'talk – release it and the text is typed in'], ['Ctrl+L', 'clear the screen'], ['Ctrl+C', 'stop / clear / exit']]) r.push('  ' + f(C.hell, k.padEnd(24)) + f(C.leise, i));
+      for (const [k, i] of [['Enter', 'send'], ['Shift+Tab', 'mode: ask → auto → plan'], ['y / a / n', 'answer a question (allow / always / no)'], ['Ctrl+J or \\ + Enter', 'new line'], ['Esc', 'stop the answer'], ['↑ ↓', 'earlier messages'], ['Tab', 'complete a command'], ['Ctrl+O', 'open the last image, video or file'], ['Hold Space', 'talk – release it and the text is typed in'], ['Ctrl+L', 'clear the screen'], ['Ctrl+C', 'stop / clear / exit']]) r.push('  ' + f(C.hell, k.padEnd(24)) + f(C.leise, i));
       r.push('', f(C.leise, '  Drag an image or video into the window to attach it (e.g. “upscale” or “what is in it?”).'), f(C.leise, '  Files you ask for are saved in this folder: ' + kurzPfad(process.cwd())));
       lokal(r);
       break;
@@ -985,18 +1276,90 @@ async function befehlOderSenden(text) {
     case 'clear':
       if (S.laeuft) S.laeuft.stopp();
       S.verlauf = []; S.ziel = ''; S.immerDenken = false; S.immerSchnell = false; S.letztes = null;
+      S.av = []; S.todo.length = 0; S.erlaubt.clear(); S.sid = Date.now().toString(36); S.titel = '';
       S.sitzung = { start: Date.now(), nachrichten: 0, tokens: 0 };
       out(neueSeite());
       zeigeKopf();
       hinweis('New chat');
       break;
     case 'exit': beenden(); break;
+    case 'mode': {
+      const x = { ask: 'ask', default: 'ask', normal: 'ask', auto: 'auto', yolo: 'auto', plan: 'plan', read: 'lesen', 'read-only': 'lesen', readonly: 'lesen', ro: 'lesen' }[rest.toLowerCase()];
+      if (!x) {
+        const r = [f(C.hell + C.fett, '  Mode') + f(C.leise, '  – now ') + f(C.hell, MODUS_NAME[S.modus])];
+        for (const [k, i] of [['ask', 'reads freely, asks before each file change or command (default)'], ['auto', 'changes files and runs commands without asking (risky commands still ask)'], ['plan', 'only looks and writes a plan – you approve before it builds'], ['read-only', 'only looks, never changes anything']]) r.push('  ' + f(C.hell, k.padEnd(12)) + f(C.leise, i));
+        r.push(f(C.dunkel, '  /mode ask | auto | plan | read-only  ·  Shift+Tab cycles ask → auto → plan'));
+        lokal(r);
+        break;
+      }
+      S.modus = x;
+      if (x !== 'auto') S.erlaubt.clear();
+      hinweis('Mode: ' + MODUS_NAME[x]);
+      break;
+    }
+    case 'plan':
+      S.modus = 'plan';
+      if (rest) senden(rest); else hinweis('Plan mode – Glowline Code only looks and plans. Now describe the task.');
+      break;
+    case 'agents': {
+      const m2 = /^([1-4])\s+([\s\S]+)$/.exec(rest);
+      if (!m2) { hinweis('Use: /agents 2 build a todo app with a page and a backend'); break; }
+      senden(m2[2], { agenten: +m2[1] });
+      break;
+    }
+    case 'undo': case 'redo': {
+      if (S.laeuft) { hinweis('Wait until the answer is done'); break; }
+      const u = b.n === 'undo' ? S.staende.undo() : S.staende.redo();
+      if (!u) { hinweis(b.n === 'undo' ? 'Nothing to undo' : 'Nothing to redo'); break; }
+      const r = [f(C.hell, '● ') + f(C.hell + C.fett, b.n === 'undo' ? 'Undone' : 'Redone') + f(C.leise, ' · ' + u.titel)];
+      for (const g of u.geaendert) r.push(f(C.dunkel, '  ⎿ ') + f(C.leise, `${g.was} ${A.rel(process.cwd(), g.pfad)}`));
+      lokal(r);
+      S.av.push({ role: 'user', content: `[I used /${b.n}: ${u.geaendert.map((g) => g.was + ' ' + A.rel(process.cwd(), g.pfad)).join(', ')}. Read the files again before you change them.]` }, { role: 'assistant', content: 'OK.' });
+      break;
+    }
+    case 'todo': lokal([f(C.hell + C.fett, '  Tasks'), ...todoAnzeige(S.todo)]); break;
+    case 'compact': {
+      if (S.laeuft) { hinweis('Wait until the answer is done'); break; }
+      if (S.av.length < 4) { hinweis('Nothing to compact yet'); break; }
+      S.av.push({ role: 'assistant', content: '' });
+      const ok = await kompaktieren({ modell: S.zuletztModell || S.fest }, HAUPT());
+      if (S.av.length && S.av[S.av.length - 1].role === 'assistant' && !S.av[S.av.length - 1].content) S.av.pop();
+      if (ok) sitzungSichern();
+      break;
+    }
+    case 'resume': {
+      const l = A.sitzungen(path.dirname(apiDatei));
+      const hier = l.filter((x) => x.cwd && x.cwd.toLowerCase() === process.cwd().toLowerCase());
+      const liste = [...hier, ...l.filter((x) => !hier.includes(x))].slice(0, 20);
+      if (!rest) {
+        const r = [f(C.hell + C.fett, '  Sessions') + f(C.leise, '  – /resume <number>')];
+        liste.forEach((x, i) => r.push(kuerze('  ' + f(C.dunkel, String(i + 1).padStart(3)) + ' ' + f(C.text, x.titel) + f(C.dunkel, `  ${kurzPfad(x.cwd || '')} · ${new Date(x.zeit).toLocaleString()} · ${x.n} msg`), w)));
+        if (!liste.length) r.push(f(C.leise, '  No saved sessions yet.'));
+        lokal(r);
+        break;
+      }
+      const x = liste[+rest - 1];
+      const j = x && A.sitzungLaden(path.dirname(apiDatei), x.id);
+      if (!j) { hinweis('No session ' + rest + ' – type /resume for the list'); break; }
+      if (S.laeuft) S.laeuft.stopp();
+      if (j.cwd && j.cwd.toLowerCase() !== process.cwd().toLowerCase() && fs.existsSync(j.cwd)) { try { process.chdir(j.cwd); } catch {} }
+      S.av = j.verlauf || []; S.sid = j.id; S.titel = j.titel; S.todo.length = 0;
+      S.verlauf = (j.anzeige || []).map((n) => ({ role: n.role, content: n.content, text: n.content }));
+      const r = [f(C.hell, '● ') + f(C.hell + C.fett, 'Resumed ') + f(C.text, j.titel) + f(C.leise, ' · ' + kurzPfad(process.cwd()))];
+      for (const n of (j.anzeige || []).slice(-4)) r.push(kuerze(f(C.dunkel, n.role === 'user' ? '  › ' : '  ● ') + f(n.role === 'user' ? C.text : C.leise, n.content.replace(/\s+/g, ' ')), w));
+      lokal(r);
+      break;
+    }
+    case 'init':
+      senden('Look at this project (list it and read the main files) and write a short AGENTS.md in the project folder with: what the project is, how to install, build, run and test it, the folder layout, and the code conventions you notice. Keep it under 60 lines. If AGENTS.md already exists, improve it.', { anzeige: '/init' });
+      break;
     case 'retry': {
       const v = S.verlauf;
       const i = v.map((n) => n.role).lastIndexOf('user');
       if (i < 0 || S.laeuft) { hinweis(S.laeuft ? 'Wait for the answer first' : 'Nothing to retry'); break; }
       const alt = v[i];
       v.splice(i);
+      { const k = S.av.map((n) => n.role).lastIndexOf('user'); if (k >= 0) S.av.splice(k); }
       senden(alt.content, { anhang: alt.anhang || null, ohneMedium: true });
       break;
     }
@@ -1139,6 +1502,7 @@ function oeffneLetztes() {
 const SP = { lauf: null, an: null, schreibt: false, pegel: [], uhr: null, pegelUhr: null };
 const SP_SCHNELL = 150; // ms – so schnell tippt niemand drei Leerzeichen hintereinander
 function leertaste(n) {
+  if (S.frage) return;
   const jetzt = Date.now();
   if (SP.an) { SP.an.abstand = (jetzt - SP.an.letzte) / n; SP.an.letzte = jetzt; loslassenPlanen(); return; }
   if (SP.schreibt) return; // der Text kommt gleich – bis dahin nichts dazwischen tippen
@@ -1231,7 +1595,7 @@ function absenden() {
   if (tr.length) {
     const b = tr[S.wahl] || tr[0];
     // Befehl mit Argument: erst vervollstaendigen, ohne Argument direkt ausfuehren
-    if (b.arg && !['model', 'upscale', 'goal', 'thinking', 'effort', 'autostart', 'update'].includes(b.n)) { S.eingabe = '/' + b.n + ' '; S.cursor = [...S.eingabe].length; bald(); return; }
+    if (b.arg && !['model', 'upscale', 'goal', 'thinking', 'effort', 'autostart', 'update', 'mode', 'resume', 'plan'].includes(b.n)) { S.eingabe = '/' + b.n + ' '; S.cursor = [...S.eingabe].length; bald(); return; }
     S.eingabe = '/' + b.n;
   }
   // "\" am Zeilenende + Enter = neue Zeile
@@ -1261,6 +1625,17 @@ function taste(k) {
   // beim Sprechen zaehlen nur Esc und Ctrl+C (abbrechen)
   if (SP.an) { if (k === '\x1b' || k === '\x03') sprechenAbbrechen(); bald(); return; }
   SP.lauf = null;
+  // Nachfrage offen: y/a/n, ↑↓ + Enter; Esc/Ctrl+C stoppt
+  if (S.frage) {
+    const fr = S.frage, n = fr.optionen.length;
+    if (k === '\x1b[A' || k === '\x1bOA') fr.wahl = (fr.wahl + n - 1) % n;
+    else if (k === '\x1b[B' || k === '\x1bOB' || k === '\t') fr.wahl = (fr.wahl + 1) % n;
+    else if (k === '\r') fr.ok(fr.optionen[fr.wahl].taste);
+    else if (k === '\x1b' || k === '\x03') { if (fr.lauf && S.laeuft === fr.lauf) S.laeuft.stopp(); else fr.ok('n'); }
+    else { const o = fr.optionen.find((y) => y.taste === k.toLowerCase() || String(fr.optionen.indexOf(y) + 1) === k); if (o) fr.ok(o.taste); }
+    bald();
+    return;
+  }
   const z = [...S.eingabe];
   const tr = befehlTreffer();
   if (k !== '\x03') S.ctrlC = 0;
@@ -1282,6 +1657,7 @@ function taste(k) {
     case '\x0b': S.eingabe = z.slice(0, S.cursor).join(''); break; // Ctrl+K
     case '\x17': { const i = wortGrenze(-1); z.splice(i, S.cursor - i); S.eingabe = z.join(''); S.cursor = i; break; } // Ctrl+W
     case '\x0f': oeffneLetztes(); break; // Ctrl+O
+    case '\x1b[Z': S.modus = MODI[(MODI.indexOf(S.modus) + 1) % MODI.length]; hinweis('Mode: ' + MODUS_NAME[S.modus] + (S.modus === 'plan' ? ' – Glowline Code only looks and plans' : ''), 2500); break; // Shift+Tab
     case '\x0c': out(neueSeite()); zeigeKopf(); break; // Ctrl+L
     case '\x1b':
       if (tr.length) { S.eingabe = ''; S.cursor = 0; }
@@ -1378,6 +1754,7 @@ function eingang(d) {
     einPuffer = einPuffer.slice(ch.length);
     if (ch.length === 1 && ch < ' ' && ch !== '\r' && ch !== '\n' && ch !== '\t' && ch !== '\x7f') { taste(ch); continue; }
     if (ch === '\r' || ch === '\n' || ch === '\t' || ch === '\x7f') { taste(ch); continue; }
+    if (S.frage) { taste(ch); bald(); continue; } // Nachfrage offen: y / a / n / 1-3 beantworten sie
     // mehrere normale Zeichen auf einmal einfuegen (schneller)
     let text = ch;
     while (einPuffer.length && !/^[\x00-\x1f\x7f]/.test(einPuffer)) { const c = String.fromCodePoint(einPuffer.codePointAt(0)); text += c; einPuffer = einPuffer.slice(c.length); }

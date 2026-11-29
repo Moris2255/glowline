@@ -182,12 +182,12 @@ function chatZiel(modellId) {
 }
 
 // Eine Chat-Antwort ueber den Proxy streamen (OpenAI- oder Anthropic-Format). beiTeil bekommt {text, denken} beim Mitschreiben.
-async function streameChat({ b, w, model }, system, msgs, { signal, ohneDenken = false, maxTokens = 8192, beiTeil } = {}) {
+async function streameChat({ b, w, model }, system, msgs, { signal, ohneDenken = false, maxTokens = 8192, beiTeil, werkzeuge } = {}) {
   const anthropic = w && w.format === 'anthropic';
   const url = `http://127.0.0.1:${cfg.port}/s/chat/${b}` + (anthropic ? '/v1/messages' : '/v1/chat/completions');
   const body = anthropic
     ? { model, max_tokens: maxTokens, stream: true, ...(system ? { system } : {}), messages: msgs }
-    : { model, stream: true, stream_options: { include_usage: true }, ...(ohneDenken ? { reasoning_effort: 'none' } : {}), messages: [...(system ? [{ role: 'system', content: system }] : []), ...msgs] };
+    : { model, stream: true, stream_options: { include_usage: true }, ...(ohneDenken ? { reasoning_effort: 'none' } : {}), ...(werkzeuge && werkzeuge.length ? { tools: werkzeuge } : {}), messages: [...(system ? [{ role: 'system', content: system }] : []), ...msgs] };
   const r = await fetch(url, {
     method: 'POST', signal,
     headers: { 'content-type': 'application/json', authorization: 'Bearer glowline', 'x-api-key': 'glowline', 'anthropic-version': '2023-06-01' },
@@ -201,6 +201,7 @@ async function streameChat({ b, w, model }, system, msgs, { signal, ohneDenken =
   }
   const dec = new TextDecoder();
   let puffer = '', text = '', denken = '';
+  const aufrufe = []; // Glowline Code: Werkzeug-Aufrufe (kommen in Stuecken)
   // manche Modelle schreiben ihr Denken als <think>...</think> in den Text
   const trenne = () => {
     const m = /^\s*<think>([\s\S]*?)(?:<\/think>\s*([\s\S]*))?$/.exec(text);
@@ -224,11 +225,44 @@ async function streameChat({ b, w, model }, system, msgs, { signal, ohneDenken =
         const dl = d.choices[0].delta || {};
         text += dl.content || '';
         denken += dl.reasoning_content || dl.reasoning || '';
+        for (const [k, tc] of (Array.isArray(dl.tool_calls) ? dl.tool_calls : []).entries()) {
+          const i = Number.isInteger(tc.index) ? tc.index : aufrufe.length ? (tc.id && aufrufe.every((x) => x.id !== tc.id) ? aufrufe.length : aufrufe.length - 1 + k) : 0;
+          const a = (aufrufe[i] = aufrufe[i] || { id: '', name: '', args: '' });
+          if (tc.id) a.id = tc.id;
+          if (tc.function && tc.function.name) a.name = a.name && a.name !== tc.function.name ? a.name + tc.function.name : tc.function.name;
+          if (tc.function && tc.function.arguments != null) a.args += typeof tc.function.arguments === 'string' ? tc.function.arguments : JSON.stringify(tc.function.arguments);
+        }
       }
     }
     if (beiTeil) beiTeil(trenne());
   }
-  return trenne();
+  const fertig = trenne();
+  if (werkzeuge) fertig.werkzeuge = aufrufe.filter((a) => a && a.name).map((a, i) => ({ id: a.id || 'call_' + i + '_' + Date.now().toString(36), name: a.name, args: a.args }));
+  return fertig;
+}
+
+// Glowline Code: ein Schritt des Coding-Agenten. Die Werkzeuge laufen im Terminal (Projektordner, Nachfragen),
+// hier nur das Modell: Nachrichten im OpenAI-Format inkl. Tool-Ergebnissen rein, Text + Tool-Calls raus.
+async function agentSchritt(ziel, agent, { signal, melde }) {
+  if (ziel.w && ziel.w.format === 'anthropic') throw new Error(`Glowline Code needs a local or OpenAI-compatible model for coding – ${ziel.w.name} models work in Claude Code. Pick another one with /model.`);
+  const msgs = (Array.isArray(agent.nachrichten) ? agent.nachrichten : []).filter((m) => m && /^(user|assistant|tool)$/.test(m.role)).map((m) => {
+    const x = { role: m.role, content: m.content == null ? '' : typeof m.content === 'string' ? m.content : m.content };
+    if (m.role === 'assistant' && Array.isArray(m.tool_calls) && m.tool_calls.length) x.tool_calls = m.tool_calls;
+    if (m.role === 'tool') x.tool_call_id = String(m.tool_call_id || '');
+    return x;
+  });
+  let zuletzt = 0;
+  const beiTeil = (t) => { if (Date.now() - zuletzt > 60) { zuletzt = Date.now(); melde(t); } };
+  const werkzeuge = Array.isArray(agent.werkzeuge) ? agent.werkzeuge : [];
+  try {
+    return await streameChat(ziel, String(agent.system || ''), msgs, { signal, beiTeil, werkzeuge, maxTokens: 16000 });
+  } catch (e) {
+    // Modell kann keine Werkzeuge (Ollama: "does not support tools"): ohne – gl liest die Aufrufe dann aus dem Text
+    if (!werkzeuge.length || !/support[s]? tools|tool use|tools? (is|are) not supported|function calling/i.test(e.message)) throw e;
+    const r = await streameChat(ziel, String(agent.systemOhne || agent.system || ''), msgs.map((m) => (m.role === 'tool' ? { role: 'user', content: `[tool result]\n${m.content}` } : m.tool_calls ? { role: 'assistant', content: m.content + '\n' + m.tool_calls.map((t) => `<tool_call>${JSON.stringify({ name: t.function.name, arguments: t.function.arguments })}</tool_call>`).join('\n') } : m)), { signal, beiTeil, werkzeuge: [], maxTokens: 16000 });
+    r.ohneWerkzeuge = true;
+    return r;
+  }
 }
 
 // Subagents: der Leiter teilt auf, die Agents arbeiten, der Leiter fuegt zusammen
@@ -258,7 +292,7 @@ async function subagentenLauf({ anzahl, msgs, system, frageText, fest, mitGehirn
 }
 
 // aus: wohin die Antwort geht (Fenster oder Terminal); ordner: Standardordner fuer Dateien (Terminal: aktueller Ordner)
-async function chatSenden({ id, model: modellId, system, nachrichten, medien, anhang, erzwinge, letztesMedium, auto: istAuto, bildFrage, vorigeRolle, rolle: vorgabeRolle, letzteDatei, datei: dateiErzwingen, ordner: standardOrdner, gehirn: mitGehirn, agenten: agentenWunsch }, aus = (p) => sende('chat', p)) {
+async function chatSenden({ id, model: modellId, system, nachrichten, medien, anhang, erzwinge, letztesMedium, auto: istAuto, bildFrage, vorigeRolle, rolle: vorgabeRolle, letzteDatei, datei: dateiErzwingen, ordner: standardOrdner, gehirn: mitGehirn, agenten: agentenWunsch, agent }, aus = (p) => sende('chat', p)) {
   const ac = new AbortController();
   chats.set(id, ac);
   const melde = (p) => aus({ id, ...p });
@@ -266,8 +300,25 @@ async function chatSenden({ id, model: modellId, system, nachrichten, medien, an
   try {
     const msgs = (Array.isArray(nachrichten) ? nachrichten : []).filter((m) => m && /^(user|assistant)$/.test(m.role)).map((m) => ({ role: m.role, content: String(m.content) }));
     const frageText = msgs.length ? msgs[msgs.length - 1].content : '';
+    // Glowline Code: weiterer Schritt derselben Aufgabe (nach Werkzeug-Ergebnissen) – gleiches Modell, kein Sortieren
+    if (agent && agent.weiter) {
+      const z = chatZiel(agent.modell || modellId);
+      if (!z.w) await Promise.race([studio.frei(), new Promise((ok) => setTimeout(ok, 1500))]);
+      const t = await agentSchritt(z, agent, { signal: ac.signal, melde });
+      melde({ ...t, agent: true, modell: agent.modell || modellId, fertig: true });
+      return;
+    }
     // Subagents: per /agents oder in der Nachricht gewuenscht ("starte 2 Subagents und bau …")
     const anzahl = agentenWunsch || (!anhang && !(erzwinge && erzwinge.art) && !dateiErzwingen && cfg.subagenten?.aus !== true ? subagenten.wunsch(frageText, (cfg.subagenten || {}).anzahl || 2) : 0);
+    if (anzahl && agent) {
+      // Glowline Code: gl verteilt die Arbeit selbst nach Dateien – hier nur, welche Modelle leiten und bauen
+      const ro = istAuto ? await autoChat.rollen() : null;
+      const sa = cfg.subagenten || {};
+      const rid = (r) => ro && ro[r] && ro[r].id;
+      const arbeiter = istAuto ? sa.modell || rid('coder') || modellId : modellId;
+      melde({ subagenten: +anzahl || 2, leiter: istAuto ? sa.leiter || rid('denker') || arbeiter : modellId, arbeiter, fertig: true });
+      return;
+    }
     if (anzahl) return await subagentenLauf({ anzahl: +anzahl || 0, msgs, system, frageText, fest: istAuto ? '' : modellId, mitGehirn, ac, melde });
     // Auto: Glowline sucht das Modell selbst aus (sortiert und schreibt Prompts mit dem schnellen Modell)
     const rollen = istAuto ? await autoChat.rollen() : null;
@@ -285,7 +336,7 @@ async function chatSenden({ id, model: modellId, system, nachrichten, medien, an
     }
     // "Erstelle auf meinem Desktop eine HTML-Datei mit …": das Coder-Modell schreibt, Glowline speichert
     let datei = null;
-    if (!bild && !(erzwinge && erzwinge.art) && (dateiErzwingen || dateien.WORTE.test(frageText) || (eigeneDatei(letzteDatei) && !erstellen.WORTE.test(frageText)))) {
+    if (!agent && !bild && !(erzwinge && erzwinge.art) && (dateiErzwingen || dateien.WORTE.test(frageText) || (eigeneDatei(letzteDatei) && !erstellen.WORTE.test(frageText)))) {
       datei = await dateien.pruefe({
         text: frageText, letzteDatei: eigeneDatei(letzteDatei), erzwinge: !!dateiErzwingen, standard: typeof standardOrdner === 'string' ? standardOrdner : null,
         frage: (sys, m, n) => erstellen.frage(String(modellId), sys, m, n, ac.signal),
@@ -293,6 +344,24 @@ async function chatSenden({ id, model: modellId, system, nachrichten, medien, an
     }
     // "Erstelle mir ein Bild von …": dann macht das Studio die Arbeit statt einer Textantwort
     if (!datei && medien && !bild && (await erstellen.versuche({ modell: String(modellId), nachrichten: msgs, ac, melde, anhang, erzwinge, letztesMedium }))) return;
+    if (agent && !bild && !(anhang && !(erzwinge && erzwinge.art))) {
+      // Auto: das Coder-Modell arbeitet (/think: Denker, /fast: schnelles)
+      if (istAuto) {
+        const rolle = autoChat.ROLLEN.includes(vorgabeRolle) && vorgabeRolle !== 'sehen' ? vorgabeRolle : 'coder';
+        autoRolle = rolle;
+        modellId = (rollen[rolle] && rollen[rolle].id) || (rollen.coder && rollen.coder.id) || modellId;
+        ({ b, w, model } = chatZiel(modellId));
+        melde({ rolle, modell: modellId });
+      }
+      if (mitGehirn) {
+        let k = null;
+        try { k = gehirn.kontext(frageText); } catch {}
+        if (k) { agent.system = [agent.system, k.text].filter(Boolean).join('\n\n'); melde({ notizen: k.notizen }); }
+      }
+      const t = await agentSchritt({ b, w, model }, agent, { signal: ac.signal, melde });
+      melde({ ...t, agent: true, modell: modellId, fertig: true });
+      return;
+    }
     let ohneDenken = false;
     if (istAuto) {
       if (anhang && !bild) bild = anhang; // das Studio wollte nichts damit machen: dann eben anschauen
@@ -1890,6 +1959,108 @@ async function testLauf(ordner) {
       const ok = kopfDa && ohneLeiste && ohneUpdate && modellOk && menue === 'glowline|true' && /Glowline Code/.test(titel);
       console.log('GL TAB', ok ? 'ok' : 'FEHLT', JSON.stringify({ kopfDa, ohneLeiste, ohneUpdate, modellId, modellOk, menue, titel }));
       if (!ok) console.log('GL TAB SCHIRM', JSON.stringify(text.split('\n').filter((x) => x.trim()).slice(-25)));
+    }
+    if (was.includes('glagent')) {
+      // Glowline Code als Coding-Agent gegen ein nachgebautes Modell: Werkzeuge, Freigabe, Diff, /undo, Text-Werkzeug,
+      // Planmodus, Subagents nach Dateien, /resume, /compact
+      const http = require('http');
+      const anfragen = [];
+      const sse = (r, teile) => { r.writeHead(200, { 'content-type': 'text/event-stream' }); for (const t of teile) r.write('data: ' + JSON.stringify(t) + '\n\n'); r.write('data: [DONE]\n\n'); r.end(); };
+      const textA = (t) => [{ choices: [{ index: 0, delta: { role: 'assistant', content: t } }] }, { choices: [{ index: 0, delta: {}, finish_reason: 'stop' }], usage: { prompt_tokens: 100, completion_tokens: 10 } }];
+      const toolA = (name, args) => [{ choices: [{ index: 0, delta: { role: 'assistant', content: '', tool_calls: [{ index: 0, id: 'c' + Date.now(), type: 'function', function: { name, arguments: JSON.stringify(args) } }] } }] }, { choices: [{ index: 0, delta: {}, finish_reason: 'tool_calls' }] }];
+      const fake = http.createServer(async (q, r) => {
+        let b = '';
+        for await (const x of q) b += x;
+        if (q.url.startsWith('/api/tags')) return r.end(JSON.stringify({ models: [{ name: 'testcoder:14b', model: 'testcoder:14b', size: 9e9, modified_at: new Date().toISOString(), details: { parameter_size: '14.8B', quantization_level: 'Q4_K_M', family: 'qwen2' } }] }));
+        if (q.url.startsWith('/api/show')) return r.end(JSON.stringify({ capabilities: ['completion', 'tools'], model_info: {}, details: { parameter_size: '14.8B' } }));
+        if (q.url.startsWith('/api/ps')) return r.end(JSON.stringify({ models: [] }));
+        if (!q.url.includes('/chat/completions')) return r.end('{}');
+        const j = JSON.parse(b);
+        anfragen.push(j);
+        const sys = String((j.messages.find((m) => m.role === 'system') || {}).content || '');
+        const msgs = j.messages.filter((m) => m.role !== 'system');
+        const lu = msgs.map((m) => m.role).lastIndexOf('user');
+        const ersteU = String((msgs.find((m) => m.role === 'user') || {}).content || '');
+        const nachU = msgs.slice(lu + 1).filter((m) => m.role === 'tool').length;
+        const u = String((msgs[lu] || {}).content || '');
+        if (/You lead/.test(sys)) return sse(r, textA('```json\n{"parts":[{"title":"Part A","files":["sub_a.js"],"task":"write a"},{"title":"Part B","files":["sub_b.js"],"task":"write b"}]}\n```'));
+        if (/summarize/i.test(sys)) return sse(r, textA('- goal: testing Glowline Code'));
+        const sm = /^You are subagent (\d)/.exec(ersteU);
+        if (sm) return sse(r, nachU ? textA('built part ' + sm[1]) : toolA('write', { path: sm[1] === '1' ? 'sub_a.js' : 'sub_b.js', content: 'module.exports = ' + sm[1] + ';\n' }));
+        if (/HELLO/.test(u)) return sse(r, nachU === 0 ? toolA('write', { path: 'hello.js', content: 'console.log("hi");\n' }) : nachU === 1 ? toolA('bash', { command: 'Write-Output glowline-ok' }) : textA('Done – created hello.js.'));
+        if (/TEXTTOOL/.test(u)) return sse(r, nachU === 0 ? textA('<tool_call>{"name": "read", "arguments": {"path": "hello.js"}}</tool_call>') : textA('The file prints hi.'));
+        if (/PLANME/.test(u)) return sse(r, textA('1. Add a function\n2. Test it'));
+        return sse(r, textA('ok'));
+      });
+      await new Promise((ok) => fake.listen(0, '127.0.0.1', ok));
+      const altOllama = cfg.backends.ollama;
+      cfg.backends.ollama = `http://127.0.0.1:${fake.address().port}`;
+      await modellListe(true).catch(() => {});
+      const dir = path.join(ordner, 'projekt');
+      fs.rmSync(dir, { recursive: true, force: true });
+      fs.mkdirSync(dir, { recursive: true });
+      const schirm = () => js(`(() => { const b = term.buffer.active, z = []; for (let i = 0; i < b.length; i++) { const l = b.getLine(i); if (l) z.push(l.translateToString(true)); } return z.join('\\n'); })()`);
+      const tipp = (t) => js(`window.api.write(sitzung.id, ${JSON.stringify(t)}); 1`);
+      const warteAuf = async (re, ms = 20000) => { for (let i = 0; i < ms / 250; i++) { const t = await schirm(); if (re.test(t)) return t; await warte(250); } return await schirm(); };
+      const e = {};
+      await js(`zeigeTerminal(); starteSitzung({ tool: 'glowline', cwd: ${JSON.stringify(dir)} }); 1`);
+      e.start = /Ask anything/.test(await warteAuf(/Ask anything/));
+      await tipp('/model testcoder\r');
+      e.modell = /Every message now goes to/.test(await warteAuf(/Every message now goes to/));
+      // 1) write + bash mit Freigabe
+      await tipp('HELLO please\r');
+      let t = await warteAuf(/Create hello\.js\?/);
+      e.diff = /console\.log\("hi"\)/.test(t) && /\(new file\)/.test(t);
+      e.frageWrite = /Create hello\.js\?/.test(t);
+      await bild('ga-frage');
+      await tipp('y');
+      t = await warteAuf(/Run this command\?/);
+      e.frageBash = /Run this command\?/.test(t) && fs.existsSync(path.join(dir, 'hello.js'));
+      await tipp('a');
+      t = await warteAuf(/Done – created hello\.js/);
+      e.fertig = /Done – created hello\.js/.test(t) && /glowline-ok/.test(t);
+      const erste = anfragen.find((x) => x.messages.some((m) => m.role === 'user' && /HELLO/.test(m.content)));
+      e.werkzeuge = erste ? (erste.tools || []).map((x) => x.function.name).join() : '-';
+      e.system = !!erste && /Glowline Code, a coding agent/.test(erste.messages[0].content);
+      await bild('ga-fertig');
+      // 2) /undo nimmt die neue Datei wieder weg
+      await tipp('/undo\r');
+      t = await warteAuf(/Undone/);
+      e.undo = /Undone/.test(t) && !fs.existsSync(path.join(dir, 'hello.js'));
+      // 3) Werkzeug-Aufruf als Text (Modell ohne saubere Tool-Calls)
+      await tipp('TEXTTOOL\r');
+      t = await warteAuf(/The file prints hi/);
+      e.textWerkzeug = /The file prints hi/.test(t) && /● Read/.test(t) && !/<tool_call>/.test(t);
+      // 4) Planmodus: Shift+Tab zweimal, nur lesende Werkzeuge, danach "Build this plan?"
+      await tipp('\x1b[Z'); await warte(300); await tipp('\x1b[Z'); await warte(300);
+      await tipp('PLANME\r');
+      t = await warteAuf(/Build this plan\?/);
+      e.plan = /Build this plan\?/.test(t);
+      const planA = anfragen.filter((x) => x.messages.some((m) => m.role === 'user' && /PLANME/.test(m.content))).pop();
+      e.planWerkzeuge = planA ? (planA.tools || []).map((x) => x.function.name).join() : '-';
+      await bild('ga-plan');
+      await tipp('n'); await warte(500);
+      // 5) Subagents nach Dateien (auto, ohne Nachfragen)
+      await tipp('/mode auto\r'); await warte(400);
+      await tipp('SUBTEST starte 2 subagents und baue a und b\r');
+      t = await warteAuf(/Subagents finished/, 30000);
+      e.subagents = /Subagents finished/.test(t) && fs.existsSync(path.join(dir, 'sub_a.js')) && fs.existsSync(path.join(dir, 'sub_b.js')) && /Subagent 2\/2/.test(t);
+      await bild('ga-subagents');
+      // 6) /compact + /resume
+      await tipp('/compact\r');
+      t = await warteAuf(/Compacted/);
+      e.compact = /Compacted/.test(t);
+      await tipp('/resume\r');
+      t = await warteAuf(/Sessions/);
+      e.resume = /HELLO please/.test(t);
+      cfg.backends.ollama = altOllama;
+      fake.close();
+      await js(`starteSitzung({ tool: 'shell' }); 1`); await warte(800);
+      const ok = e.start && e.modell && e.diff && e.frageWrite && e.frageBash && e.fertig && e.werkzeuge === 'read,edit,write,list,grep,bash,todo' && e.system
+        && e.undo && e.textWerkzeug && e.plan && e.planWerkzeuge === 'read,list,grep,todo' && e.subagents && e.compact && e.resume;
+      console.log('GL AGENT', ok ? 'ok' : 'FEHLT', JSON.stringify(e));
+      if (!ok) console.log('GL AGENT SCHIRM', JSON.stringify(t.split('\n').filter((x) => x.trim()).slice(-40)));
+      fs.writeFileSync(path.join(ordner, 'glagent.txt'), await schirm().catch(() => ''));
     }
     if (was.includes('klein')) {
       // Warnung bei zu kleinem Modell fuer Coding-Agenten (Groesse aus Ollama oder dem Namen, MoE "a1b" zaehlt aktiv)

@@ -117,6 +117,27 @@ Say hi to **Glim**, Glowline's mascot – a little firefly. When it flies, it le
 
 
 - Same Cowork as in the window: Auto picks the model, images / videos / voice / upscales are made by the Studio, follow-ups work.
+
+### A coding agent made for local models
+
+Glowline Code works **in the folder you start it in**, like Claude Code, Codex or OpenCode – but with a small, simple tool set that local models handle well:
+
+- **Tools:** `read` (files and folders), `edit` (replace text), `write` (new / whole files), `list` (glob like `src/**/*.ts`), `grep` (search), `bash` (PowerShell commands: tests, builds, git) and `todo` (a live task list).
+- **Diffs:** every change shows up as a coloured diff (green = new, red = removed) before it is written.
+- **Approval modes** – **Shift+Tab** cycles them, `/mode` lists them:
+  - *ask* (default): reads freely, asks before each file change or command – `y` yes, `a` yes and don't ask again this session, `n` no.
+  - *auto*: changes files and runs commands without asking. Risky commands (deleting folders, `git reset --hard`, force push …) and writes outside the project still ask.
+  - *plan*: only looks (read / list / grep) and writes a plan – then *“Build this plan?”* (ask before changes / automatically / keep planning). `/plan <task>` starts it directly.
+  - *read-only*: only looks, never changes anything.
+- **Clean code like OpenCode:** after every change Glowline formats the file with the formatter your project already uses (Prettier, Ruff/Black, gofmt, rustfmt) and checks it for errors (JS syntax, JSON, Python syntax, ESLint and TypeScript if the project has them). Problems go straight back to the model, which fixes them itself.
+- **`/undo` and `/redo`:** before every change the old file is saved – `/undo` takes back all file changes of the last message (new files are removed again), `/redo` brings them back. Works without git.
+- **Project rules:** `AGENTS.md`, `CLAUDE.md` or `GLOWLINE.md` in the project (or a parent folder) are followed automatically. `/init` writes an `AGENTS.md` for your project.
+- **Subagents that build:** *“start 2 subagents and build …”* or `/agents 2 <task>` – the reasoning model splits the task into parts that **own different files**, then each subagent builds its part one after another (local models don't fight over the graphics card). Each one may only change its own files.
+- **Rescues broken tool calls:** small models often write the tool call as text (`<tool_call>{…}</tool_call>` or a JSON block) instead of really calling it – Glowline recognises that and runs it anyway. Models without tool support get the tools as text.
+- **Memory stays small:** old tool outputs are shortened, and at ~70 % of the model's context the conversation is compacted into a summary (or with `/compact`) – no endless “autocompact” loops.
+- **Sessions:** every chat is saved – `/resume` lists them (this folder first), `/resume 3` continues one.
+- `/file …` still makes a single file the quick Cowork way; images, videos, voice and upscales still go to the Studio.
+
 - **Images and videos** show up as a small colour preview right in the terminal, plus a clickable path – **Ctrl+O** opens the last result.
 - **Upscale**: drag an image or video into the terminal (or type its path) and say *upscale*, or use `/upscale <path>`. Drag an image in and ask *“what is in it?”* to use the vision model.
 - **Files** you ask for (*“make an HTML jump game”*, `/file …`) are saved in the folder you started `gl` in.
