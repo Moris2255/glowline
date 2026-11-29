@@ -131,6 +131,7 @@ async function starteSitzung(neu) {
   const r = await window.api.spawn({ tool, model, cwd, cols: term.cols, rows: term.rows, aufgabe });
   sitzung = { id: r.id, kennung: r.tab, tool, model, cwd: r.cwd, beendet: false };
   if (r.fehlt) hinweis('Installing ' + WERKZEUG_NAME[r.fehlt] + ' – it starts by itself when done');
+  else if (model) warneKlein(model, tool);
   if (tool !== 'shell') { cfg.defaultTool = tool; if (model) cfg.defaultModel = model; }
   cfg.lastDir = r.cwd;
   const ordner = r.cwd.replace(/^C:\\Users\\[^\\]+/i, '~');
@@ -176,12 +177,12 @@ async function standardModell() {
   return m ? m.id : null;
 }
 
-function hinweis(text) {
+function hinweis(text, ms) {
   const h = $('#hinweis');
   h.textContent = text;
   h.classList.remove('versteckt');
   clearTimeout(hinweis.t);
-  hinweis.t = setTimeout(() => h.classList.add('versteckt'), 2600);
+  hinweis.t = setTimeout(() => h.classList.add('versteckt'), ms || 2600);
 }
 
 // ---------------- Tastatur ----------------
@@ -1025,6 +1026,42 @@ const sortiere = (a) => [...a].sort((x, y) => (y.loaded - x.loaded) || anzeigeNa
 const fav = () => cfg.favoriten || [];
 const wolkenModelle = () => (liste && liste.wolke ? Object.values(liste.wolke).flatMap((g) => g.models || []) : []);
 const alleModelle = () => (liste ? [...liste.ollama.models, ...liste.lmstudio.models, ...wolkenModelle()] : []);
+// ---------- Zu kleines Modell fuer Coding-Agenten ----------
+// Claude Code, Codex, OpenCode und Qwen Code schicken allein an Anleitung + Werkzeugen 20k+ Tokens. Modelle unter ~7B
+// (oder MoE mit unter 2B aktiv, z. B. "8b-a1b") fuellen den Kontext schnell, fassen schlecht zusammen und machen Tool-Fehler.
+const AGENT_WERKZEUGE = ['claude', 'codex', 'opencode', 'qwen'];
+function milliarden(t) {
+  const m = /(\d+(?:\.\d+)?)\s*([bm])\b/i.exec(String(t || ''));
+  return m ? +m[1] / (m[2].toLowerCase() === 'm' ? 1000 : 1) : null;
+}
+function modellGroesse(id) {
+  const m = alleModelle().find((x) => x.id === id);
+  if (!m || m.wolke || istWolkeId(id)) return null; // Cloud-Modelle sind gross genug
+  const name = String(m.name || id);
+  // Gesamtgroesse: aus Ollama (parameter_size), sonst aus dem Namen ("…-24B-…", ":1.7b")
+  const gesamt = milliarden(m.params) || milliarden((/(?:^|[-_:/ .])(\d+(?:\.\d+)?[bm])(?=$|[-_: .])/i.exec(name) || [])[1]);
+  // aktive Parameter bei MoE: "a1b", "A3B", "a2.5b"
+  const aktiv = milliarden((/(?:^|[-_:/ .])a(\d+(?:\.\d+)?b)(?=$|[-_: .])/i.exec(name) || [])[1]);
+  return gesamt ? { gesamt, aktiv } : null;
+}
+function zuKlein(id) {
+  const g = modellGroesse(id);
+  return !!g && (g.gesamt < 7 || (g.aktiv != null && g.aktiv < 2));
+}
+// besseres Modell vorschlagen: ein Coder, der gross genug ist (sonst das groesste lokale Modell)
+function besseresModell() {
+  const gut = alleModelle().filter((m) => !m.wolke && modellGroesse(m.id) && !zuKlein(m.id));
+  const coder = gut.filter((m) => /coder/i.test(m.name));
+  const l = (coder.length ? coder : gut).sort((a, b) => (+!fav().includes(a.id)) - (+!fav().includes(b.id)) || (b.size || 0) - (a.size || 0));
+  return l[0] || null;
+}
+function warneKlein(id, tool) {
+  if (!AGENT_WERKZEUGE.includes(tool) || !zuKlein(id)) return false;
+  const g = modellGroesse(id), b = besseresModell();
+  const wie = g.aktiv != null && g.aktiv < 2 && g.gesamt >= 7 ? `only uses ${g.aktiv}B at a time` : `has only ${g.gesamt}B parameters`;
+  hinweis(`⚠ ${modellAnzeige(id)} ${wie} – too small for ${WERKZEUG_NAME[tool]}: it fills its memory fast and makes mistakes. Pick a coder model` + (b ? ` like ${anzeigeName(b.name).name}` : ' (14B or more)'), 9000);
+  return true;
+}
 function modellAnzeige(id) {
   const m = istWolkeId(id) && alleModelle().find((x) => x.id === id);
   return m ? m.name : anzeigeName(id).name;
@@ -1057,7 +1094,7 @@ function waehleModell(id) {
     sitzung.model = id;
     cfg.defaultModel = id;
     window.api.setConfig({ defaultModel: id });
-    hinweis('Switched model: ' + modellAnzeige(id));
+    if (!warneKlein(id, sitzung.tool)) hinweis('Switched model: ' + modellAnzeige(id));
     zeichneLeiste();
   } else {
     starteSitzung({ model: id });

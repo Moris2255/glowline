@@ -1858,6 +1858,32 @@ async function testLauf(ordner) {
       console.log('UPDATE FRAGT', frage1 === 'Restart now' && waehrend && frage2 === 'Restart now' ? 'ok' : 'FEHLT ' + JSON.stringify({ frage1, waehrend, frage2 }));
       console.log('DL KNOPF', punkt && /^downloads true/.test(tab) && zeile === 'downloads' ? 'ok' : 'FEHLT ' + JSON.stringify({ punkt, tab, zeile }));
     }
+    if (was.includes('klein')) {
+      // Warnung bei zu kleinem Modell fuer Coding-Agenten (Groesse aus Ollama oder dem Namen, MoE "a1b" zaehlt aktiv)
+      const r = await js(`(() => {
+        liste = { ollama: { online: true, models: [
+          { id: 'ollama,lfm3:1.7b', name: 'lfm3:1.7b', params: '1.7B', size: 1.1e9 },
+          { id: 'ollama,lfm2.5:8b-a1b-q4_K_M', name: 'lfm2.5:8b-a1b-q4_K_M', params: '8.3B', size: 5.2e9 },
+          { id: 'ollama,kat-coder:35b', name: 'kat-coder:35b', params: '35.1B', size: 19e9 },
+          { id: 'ollama,hf.co/peculiar-ragdoll/Tiel-Coder-35B-A3B-GGUF:UD-IQ4_XS', name: 'hf.co/peculiar-ragdoll/Tiel-Coder-35B-A3B-GGUF:UD-IQ4_XS', size: 18e9 },
+          { id: 'ollama,gemma4-coder-uncensored:12b', name: 'gemma4-coder-uncensored:12b', params: '11.8B', size: 7.5e9 },
+          { id: 'ollama,lfm2.5:24b-128k', name: 'lfm2.5:24b-128k', params: '23.8B', size: 14e9 },
+          { id: 'ollama,hf.co/LiquidAI/LFM2.5-350M-GGUF:Q4_K_M', name: 'hf.co/LiquidAI/LFM2.5-350M-GGUF:Q4_K_M', size: 2e8 },
+        ] }, lmstudio: { online: false, models: [] }, wolke: {} };
+        const k = (n) => zuKlein('ollama,' + n);
+        const erg = { lfm17: k('lfm3:1.7b'), lfm8a1: k('lfm2.5:8b-a1b-q4_K_M'), kat: k('kat-coder:35b'), tiel: k('hf.co/peculiar-ragdoll/Tiel-Coder-35B-A3B-GGUF:UD-IQ4_XS'),
+          gemma12: k('gemma4-coder-uncensored:12b'), lfm24: k('lfm2.5:24b-128k'), m350: k('hf.co/LiquidAI/LFM2.5-350M-GGUF:Q4_K_M') };
+        erg.warnClaude = warneKlein('ollama,lfm3:1.7b', 'claude'); erg.text = document.querySelector('#hinweis').textContent;
+        erg.warnShell = warneKlein('ollama,lfm3:1.7b', 'shell'); erg.warnGut = warneKlein('ollama,kat-coder:35b', 'claude');
+        erg.warnA1 = warneKlein('ollama,lfm2.5:8b-a1b-q4_K_M', 'opencode'); erg.textA1 = document.querySelector('#hinweis').textContent;
+        return erg;
+      })()`);
+      await bild('klein');
+      const ok = r.lfm17 && r.lfm8a1 && !r.kat && !r.tiel && !r.gemma12 && !r.lfm24 && r.m350 && r.warnClaude && !r.warnShell && !r.warnGut && r.warnA1
+        && /has only 1\.7B parameters – too small for Claude Code/.test(r.text) && /only uses 1B at a time – too small for OpenCode/.test(r.textA1) && /like /.test(r.text);
+      console.log('KLEIN', ok ? 'ok' : 'FEHLT', JSON.stringify(r));
+      await js(`window.api.models().then((l) => { liste = l; }); 1`);
+    }
     if (was.includes('leertaste')) {
       // Leertaste in den Terminal-Tabs: kurz = Leerzeichen, gehalten = Aufnahme → Text eingefuegt, Esc bricht ab, aus = normal
       await js(`zeigeTerminal(); window.__lt = { getippt: [], eingefuegt: [] };
@@ -2339,7 +2365,7 @@ async function testLauf(ordner) {
         const [b0, h0] = win.getSize();
         const erg = [];
         for (const b of [1900, 1300, 1000, 700]) {
-          win.setSize(b, h0); await warte(500);
+          win.setSize(b, h0); await warte(b === 1900 ? 1500 : 500); // erster Schritt kommt direkt aus maximiert: Leiste braucht etwas laenger
           await js(`$('#update-chip').classList.remove('versteckt'); $('#update-text').textContent = 'Restart to update (9.9.9)'; $('#dl-chip').classList.remove('versteckt'); $('#dl-chip-text').textContent = '2 downloads · 45%'; 1`);
           await warte(400);
           erg.push(b + ':' + await js(`(() => { const w = $('#leiste .werte').getBoundingClientRect(), m = $('#modell-chip').getBoundingClientRect(), z = $('#einst-chip').getBoundingClientRect(); return (z.right <= w.right + 1 && m.width > 60 ? 'ok' : 'ab' + Math.round(m.right - w.right)) + '/' + document.querySelectorAll('#leiste .eng-weg').length; })()`));
