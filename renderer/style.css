@@ -849,3 +849,7 @@ body.link-app #bib-express { display: none !important; }
 #bib-apps-inhalt .apps-teil b { font-size: 11px; color: var(--leise); letter-spacing: .08em; }
 #bib-apps-inhalt .apps-teil { margin: 26px 0 12px; }
 #bib-apps-inhalt .cowork-info + .apps-teil { margin-top: 18px; }
+
+/* Scroll-Leisten ueberall dunkel (vorher hell, wo keine eigene Regel stand – z. B. im Update-Fenster) */
+:root { color-scheme: dark; }
+* { scrollbar-width: thin; scrollbar-color: var(--linie) transparent; }

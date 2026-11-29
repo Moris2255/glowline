@@ -1845,7 +1845,7 @@ async function testLauf(ordner) {
       const zeile = await js(`bibTab`);
       await js(`downloads.delete('test'); dlAktualisieren(); schliesseBib(); 1`);
       // Update: Klick auf "Update" wenn fertig geladen startet NICHT neu, sondern fragt erst (Fenster mit "Restart now")
-      const upd = { neu: '9.9.9', version: '6.0.0', modus: 'auto', laedt: false, geladen: 1, gesamt: 1, punkte: [] };
+      const upd = { neu: '9.9.9', version: '6.0.0', modus: 'auto', laedt: false, geladen: 1, gesamt: 1, punkte: Array.from({ length: 20 }, (_, i) => 'Change number ' + (i + 1) + ' with some longer text so the box scrolls') };
       await js(`cfg.updateGesehen = '9.9.9-bereit'; zeigeUpdate(${JSON.stringify({ ...upd, bereit: true })}); document.querySelector('#update-pop').classList.add('versteckt'); document.querySelector('#update-chip').click(); 1`); await warte(300);
       const frage1 = await js(`!document.querySelector('#update-pop').classList.contains('versteckt') && document.querySelector('#up-los').textContent`);
       await js(`document.querySelector('#up-spaeter').click(); updateGewollt = true; zeigeUpdate(${JSON.stringify({ ...upd, bereit: false, laedt: true })}); 1`); await warte(200);
