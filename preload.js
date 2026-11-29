@@ -23,6 +23,8 @@ contextBridge.exposeInMainWorld('api', {
   hfSearch: (q) => ipcRenderer.invoke('hf:search', q),
   tools: () => ipcRenderer.invoke('tools:check'),
   konten: () => ipcRenderer.invoke('konten:status'),
+  ketteStatus: () => ipcRenderer.invoke('kette:status'),
+  onKette: (cb) => ipcRenderer.on('kette', (_e, x) => cb(x)),
   kontoSetzen: (id, wert) => ipcRenderer.invoke('konten:setzen', id, wert),
   link: (url) => ipcRenderer.send('link:oeffnen', url),
   chat: (a) => ipcRenderer.send('chat:senden', a),

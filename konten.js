@@ -112,7 +112,12 @@ async function anbieterModelle(id) {
       .sort((a, b) => b.model.localeCompare(a.model));
   } else if (id === 'openrouter') {
     const r = await hole('https://openrouter.ai/api/v1/models', { authorization: 'Bearer ' + k });
-    liste = (r.data || []).map((m) => ({ model: m.id, name: m.name || m.id, ctx: m.context_length || null }));
+    // frei: kostet nichts (Cloud-Kette), werkzeuge: kann Tool-Aufrufe (brauchen Coding-Agents)
+    liste = (r.data || []).map((m) => ({
+      model: m.id, name: m.name || m.id, ctx: m.context_length || null,
+      frei: /:free$/.test(m.id) || (!!m.pricing && Number(m.pricing.prompt) === 0 && Number(m.pricing.completion) === 0 && !/^openrouter\//.test(m.id)),
+      werkzeuge: (m.supported_parameters || []).includes('tools'),
+    }));
   } else if (WOLKEN[id].einfach) {
     const r = await hole(WOLKEN[id].basis + '/v1/models', { authorization: 'Bearer ' + k });
     liste = (r.data || []).map((m) => String(m.id)).filter((m) => !NICHT_CHAT.test(m)).sort().map((m) => ({ model: m, name: m }));
@@ -148,4 +153,4 @@ async function wolkenListe() {
   return aus;
 }
 
-module.exports = { WOLKEN, SCHLUESSEL, schluessel, setzeSchluessel, status, ziel, wolkenListe };
+module.exports = { WOLKEN, SCHLUESSEL, schluessel, setzeSchluessel, status, ziel, wolkenListe, anbieterModelle };

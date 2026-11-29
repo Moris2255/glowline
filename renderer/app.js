@@ -32,7 +32,7 @@ let ansicht = 'terminal'; // terminal | chat | studio
 // ARTEX freigegeben (25.11. vom Nutzer getestet). Auf false = wieder gesperrt, Shift+Klick oeffnet es trotzdem.
 const ARTEX_FREI = true;
 const imChat = () => ansicht === 'chat' || ansicht === 'studio'; // Studio nutzt das Chat-Modell fuer den Prompt-Helfer
-const BACKEND_NAME = { ollama: 'Ollama', lmstudio: 'LM Studio', abo: 'Claude subscription', chatgpt: 'ChatGPT account', anthropic: 'Anthropic API', openai: 'OpenAI API', openrouter: 'OpenRouter', gemini: 'Google Gemini', deepseek: 'DeepSeek', groq: 'Groq', mistral: 'Mistral', xai: 'xAI' };
+const BACKEND_NAME = { kette: 'Cloud chain', ollama: 'Ollama', lmstudio: 'LM Studio', abo: 'Claude subscription', chatgpt: 'ChatGPT account', anthropic: 'Anthropic API', openai: 'OpenAI API', openrouter: 'OpenRouter', gemini: 'Google Gemini', deepseek: 'DeepSeek', groq: 'Groq', mistral: 'Mistral', xai: 'xAI' };
 const backendVon = (id) => (/^([a-z]+),/.exec(id || '') || [])[1] || 'ollama';
 const istWolkeId = (id) => /^(abo|chatgpt|anthropic|openai|openrouter|gemini|deepseek|groq|mistral|xai),/.test(id || '');
 const aktiveKennung = () => (imChat() ? 'chat' : sitzung && sitzung.kennung);
@@ -595,6 +595,9 @@ function zeichneClis(box) {
   }
 }
 // /theme in Glowline Code aendert das Design auch hier
+// Cloud-Kette: Bescheid geben, wenn ein anderer Anbieter antwortet (und warum)
+window.api.onKette((x) => hinweis('☁ Cloud chain: ' + (x.lokal ? 'answering with your local model ' + x.model : 'now ' + x.name + ' · ' + String(x.model).replace(/:free$/, ''))
+  + (x.grund ? ' – ' + x.grund : '')));
 window.api.onConfig((c) => { if (c && c.clis) cfg.clis = c.clis; if (einstOffen() && bibTab === 'clis') zeichneEinstellungen(); });
 const einstOffen = () => bibOffen() && !!EINST_SEITEN[bibTab];
 // bereich: allgemein | agenten | gehirn (liegt auf "Agents & tools") | apps | liste (= Werkzeugliste unten auf "Agents & tools")

@@ -32,6 +32,7 @@ const autoChat = require('./auto');
 const subagenten = require('./subagenten');
 const { Agentsicht } = require('./agentsicht');
 const { Blase } = require('./blase');
+const { Kette } = require('./kette');
 const { Readable } = require('stream');
 
 const HOME = os.homedir();
@@ -149,6 +150,12 @@ async function modellListe(mitWolke) {
   aus.ollama.installiert = aus.ollama.online || await ollamaInstalliert();
   aus.lmstudio.installiert = aus.lmstudio.online || (!(process.env.GLOWLINE_TEST && process.env.GLOWLINE_TEST_LM_FEHLT) && (fs.existsSync(path.join(HOME, '.lmstudio')) || fs.existsSync(path.join(la, 'Programs', 'LM Studio'))));
   aus.wolke = await wolke;
+  // Cloud-Kette als eigenes „Modell“ in jeder Liste, sobald sie an ist
+  const k = cfg.kette || {};
+  if (mitWolke && k.modus && k.modus !== 'aus') {
+    aus.wolke = { kette: { name: 'Cloud chain', verbunden: true, kette: true, models: [{ id: 'kette,auto', name: 'Cloud chain', model: 'auto', wolke: true, kette: true,
+      info: k.modus === 'nur-cloud' ? 'free cloud models, one after another' : 'free cloud models, then local' }] }, ...aus.wolke };
+  }
   return aus;
 }
 
@@ -188,7 +195,7 @@ function chatZiel(modellId) {
   const w = konten.WOLKEN[b];
   if (!model) throw new Error('No model selected');
   if (w && w.nurWerkzeug) throw new Error(`${w.name} works only inside ${WERKZEUG[w.nurWerkzeug]}. For chat, add an API key under Models → Accounts or pick a local model.`);
-  if (!w && studio.beschaeftigt().gpu) throw new Error('Studio is using the graphics card right now. Local chat works again when the job is done – cloud models work anytime.');
+  if (!w && b !== 'kette' && studio.beschaeftigt().gpu) throw new Error('Studio is using the graphics card right now. Local chat works again when the job is done – cloud models work anytime.');
   return { b, w, model };
 }
 
@@ -486,7 +493,7 @@ function lms(args) {
 
 async function modellLaden(id, laden) {
   const { backend, model } = teileModell(id);
-  if (istWolke(backend)) return 'ok';
+  if (istWolke(backend) || backend === 'kette') return 'ok';
   if (backend === 'lmstudio') return lms(laden ? ['load', model, '-y'] : ['unload', model]);
   const r = await fetch(cfg.backends.ollama + '/api/generate', {
     method: 'POST', headers: { 'content-type': 'application/json' },
@@ -1396,6 +1403,9 @@ ipcMain.on('datei:zeigen', (_e, f) => { const p = eigeneDatei(f); if (p) shell.s
 ipcMain.on('studio:zeigen', (_e, f) => { if (f && studio.inAusgabe(f)) shell.showItemInFolder(f); else if (!f) { fs.mkdirSync(studio.P().ausgabe, { recursive: true }); shell.openPath(studio.P().ausgabe); } });
 ipcMain.handle('studio:wegwerfen', async (_e, f) => { if (!studio.inAusgabe(f)) return false; await shell.trashItem(f); return true; });
 ipcMain.handle('config:get', () => cfg);
+// Cloud-Kette (Models → Accounts): Modell "kette,auto" springt bei Limits von Anbieter zu Anbieter
+const kette = new Kette({ cfg: () => cfg, lokale: async () => { const l = await modellListe(false); return [...l.ollama.models.filter((m) => m.loaded), ...l.ollama.models, ...l.lmstudio.models].map((m) => m.id); } });
+ipcMain.handle('kette:status', () => kette.zustand());
 ipcMain.handle('cli:designs', () => ({ gl: designs.GL, themes: designs.THEMES, modi: designs.MODI, modusFuer: designs.MODUS_FUER }));
 ipcMain.handle('einrichtung:system', () => einrichtung.system(true));
 ipcMain.handle('einrichtung:plan', (_e, wahl) => einrichtung.plan(wahl));
@@ -2520,6 +2530,79 @@ async function testLauf(ordner) {
         && e.modusClaude && e.modusCodex && e.modusQwen && e.modusOpencode && e.modusGl && e.modusFalsch && e.modusNormal
         && e.modusZeile === ',edits,auto,plan' && e.modusGespeichert && e.glModi === ',auto,plan';
       console.log('CLIS', ok ? 'ok' : 'FEHLT', JSON.stringify(e));
+    }
+    if (was.includes('kette')) {
+      // Cloud-Kette: Anbieter A am Limit (429) -> B antwortet; B faellt aus -> lokaler Notnagel C; alle weg -> 503
+      const e = {};
+      const http = require('http');
+      const zaehler = { a: 0, b: 0, c: 0 };
+      const fake = http.createServer((q, r) => {
+        const id = q.url.split('/')[1];
+        zaehler[id]++;
+        let body = '';
+        q.on('data', (d) => { body += d; });
+        q.on('end', () => {
+          try { e['modell_' + id] = JSON.parse(body).model; e['verlauf_' + id] = JSON.parse(body).messages.length; } catch {}
+          if (id === 'a') { r.writeHead(429, { 'content-type': 'application/json', 'retry-after': '120' }); return r.end('{"error":{"message":"rate limit"}}'); }
+          if (id === 'b' && zaehler.b > 1) { r.writeHead(500, { 'content-type': 'application/json' }); return r.end('{"error":{"message":"down"}}'); }
+          r.writeHead(200, { 'content-type': 'text/event-stream' });
+          r.end(`data: {"choices":[{"delta":{"content":"hi from ${id}"}}]}\n\ndata: [DONE]\n\n`);
+        });
+      });
+      await new Promise((ok) => fake.listen(0, '127.0.0.1', ok));
+      const fp = fake.address().port;
+      const hinweise = [];
+      const altMelden = kette.melden;
+      kette.melden = (x) => hinweise.push(x);
+      const vorher = cfg.kette;
+      kette.test = [
+        { backend: 'fa', model: 'm-a', name: 'Provider A', basis: `http://127.0.0.1:${fp}/a` },
+        { backend: 'fb', model: 'm-b', name: 'Provider B', basis: `http://127.0.0.1:${fp}/b` },
+        { backend: 'fc', model: 'm-c', name: 'local c', wolke: false, basis: `http://127.0.0.1:${fp}/c` },
+      ];
+      const frage = async () => {
+        const r = await fetch(`http://127.0.0.1:${cfg.port}/s/tK/kette/v1/chat/completions`, { method: 'POST', headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ model: 'auto', stream: true, messages: [{ role: 'user', content: 'one' }, { role: 'assistant', content: 'two' }, { role: 'user', content: 'three' }] }) });
+        return r.status + '|' + (await r.text()).replace(/[\s\S]*"content":"([^"]*)"[\s\S]*/, '$1');
+      };
+      e.erste = await frage();
+      e.kontext = e.verlauf_b === 3 && e.modell_b === 'm-b';
+      e.hinweis1 = hinweise.length === 1 && hinweise[0].name === 'Provider B' && /Provider A: limit reached/.test(hinweise[0].grund);
+      e.zweite = await frage();
+      e.aGesperrt = zaehler.a === 1; // A wird bis zum Reset uebersprungen
+      e.hinweis2 = hinweise.length === 2 && hinweise[1].lokal === true;
+      e.dritte = await frage();
+      e.ohneNeuenHinweis = hinweise.length === 2;
+      kette.test = [kette.test[0]];
+      e.alleWeg = (await frage()).startsWith('503|');
+      kette.test = null;
+      // Ein/Aus: „Cloud chain“ im Modell-Menue nur wenn an
+      cfg.kette = { modus: 'aus' };
+      e.ausListe = !(await modellListe(true)).wolke.kette;
+      e.ausAntwort = (await frage()).startsWith('503|');
+      cfg.kette = { modus: 'nur-cloud' };
+      const ml = await modellListe(true);
+      e.anListe = Object.keys(ml.wolke)[0] === 'kette' && ml.wolke.kette.models[0].id === 'kette,auto';
+      // Einstellungen: Models → Accounts zeigt die Kette mit allen Anbietern, kostenpflichtige aus
+      cfg.kette = { modus: 'cloud-lokal' };
+      await js(`oeffneBib('konten')`);
+      await warte(1500);
+      e.seite = await js(`document.querySelectorAll('#konten-liste .kette-zeile[data-anbieter]').length + '|' + document.querySelectorAll('#konten-liste .kette-zeile.aus').length + '|' + !!document.querySelector('.kette-lokal') + '|' + document.querySelector('.kette-kopf select').value`);
+      await bild('kette');
+      await js(`document.querySelectorAll('.kette-zeile[data-anbieter] .k-pfeil')[1].click()`); // OpenRouter nach unten
+      await warte(800);
+      e.reihenfolge = (cfg.kette.reihenfolge || []).slice(0, 2).join(',') === 'gemini,openrouter';
+      const st = await kette.zustand();
+      e.zustand = st.anbieter[0].id === 'gemini' && st.anbieter.find((a) => a.id === 'openai').an === false;
+      // Claude Code bekommt "kette,auto" als Modell und den Proxy als Ziel
+      const cl = await baueBefehl('claude', 'kette,auto', 'tabT', '');
+      e.claude = !!cl.fehlt || String(cl.args[cl.args.length - 1]).includes('kette,auto');
+      await js(`schliesseBib()`);
+      cfg.kette = vorher; kette.melden = altMelden; speichereConfig();
+      fake.close();
+      const ok = e.erste === '200|hi from b' && e.kontext && e.hinweis1 && e.zweite === '200|hi from c' && e.aGesperrt && e.hinweis2 && e.dritte === '200|hi from c'
+        && e.ohneNeuenHinweis && e.alleWeg && e.ausListe && e.ausAntwort && e.anListe && e.seite === '8|4|true|cloud-lokal' && e.reihenfolge && e.zustand && e.claude;
+      console.log('KETTE', ok ? 'ok' : 'FEHLT', JSON.stringify(e));
     }
     if (was.includes('leertaste')) {
       // Leertaste in den Terminal-Tabs: kurz = Leerzeichen, gehalten = Aufnahme → Text eingefuegt, Esc bricht ab, aus = normal
@@ -4117,6 +4200,8 @@ if (!process.env.GLOWLINE_TEST && !app.requestSingleInstanceLock()) {
     proxy.sicht = new Agentsicht((z) => sende('agenten', z)); // Subagents in jedem CLI im Tab sichtbar machen
     proxy.sicht.ereignis = (tab, x) => blase.agent(tab, x);
     proxy.blase = blase;
+    proxy.kette = kette;
+    kette.melden = (x) => sende('kette', x);
     try { await proxy.listen(cfg.port); } catch (e) {
       if (process.env.GLOWLINE_TEST) console.log('TEST PORT BELEGT', cfg.port, e.code);
       else dialog.showErrorBox('Glowline', `Port ${cfg.port} is already in use (${e.code}). Set a different "port" in config.json.`);

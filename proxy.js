@@ -13,7 +13,7 @@ const WEG_ANTWORT = new Set(['content-encoding', 'content-length', 'transfer-enc
 
 // Cloud-Anbieter nur mit Komma ("openai,gpt-5"), damit lokale Namen wie "openai/gpt-oss-20b" lokal bleiben
 const WOLKEN_IDS = ['abo', 'chatgpt', 'anthropic', 'openai', 'openrouter', 'gemini', 'deepseek', 'groq', 'mistral', 'xai'];
-const WOLKE = new RegExp(`^(${WOLKEN_IDS.join('|')}),(.+)$`);
+const WOLKE = new RegExp(`^(${WOLKEN_IDS.join('|')}|kette),(.+)$`);
 function teileModell(name) {
   const m = /^(ollama|lmstudio)[,/](.+)$/.exec(name) || WOLKE.exec(name);
   return m ? { backend: m[1], model: m[2] } : { backend: null, model: name };
@@ -78,15 +78,29 @@ class StatsProxy extends EventEmitter {
         delete json.thinking; delete json.reasoning; delete json.reasoning_effort; delete json.think;
       }
     }
-    const wolke = istWolke(backend) && this.wolke;
-    if (!wolke && !this.cfg.backends[backend]) backend = 'ollama';
+    // Cloud-Kette ("kette,auto"): Anbieter der Reihe nach, bei Limit/Fehler weiter zum naechsten (kette.js)
+    const kette = backend === 'kette' && this.kette;
+    const wolke = !kette && istWolke(backend) && this.wolke;
+    if (!kette && !wolke && !this.cfg.backends[backend]) backend = 'ollama';
 
-    if (!wolke && pfad === '/v1/messages/count_tokens') return this.zaehleTokens(req, res, backend, pfad + url.search, json);
+    if (!wolke && pfad === '/v1/messages/count_tokens') return this.zaehleTokens(req, res, kette ? 'ollama' : backend, pfad + url.search, json);
 
     const kopf = {};
     for (const [k, v] of Object.entries(req.headers)) if (!WEG_ANFRAGE.has(k)) kopf[k] = v;
+    let versuche = null;
+    if (kette) {
+      versuche = json && req.method === 'POST' ? await this.kette.kandidaten(pfad) : [];
+      if (!versuche.length) {
+        res.writeHead(503, { 'content-type': 'application/json' });
+        const an = this.kette.einst().modus !== 'aus';
+        res.end(JSON.stringify({ type: 'error', error: { type: 'overloaded_error', message: an
+          ? 'Glowline cloud chain: every provider is at its limit or has no key right now – add keys under Models → Accounts or wait a bit'
+          : 'Glowline cloud chain is off – turn it on under Models → Accounts' } }));
+        return;
+      }
+    }
     // Cloud: der Schluessel kommt erst hier dazu (Platzhalter "glowline" wird ersetzt)
-    const ziel = wolke ? this.wolke(backend, pfad, kopf) + url.search : this.cfg.backends[backend] + pfad + url.search;
+    const zielFuer = (b, k) => (wolke || (kette && istWolke(b)) ? this.wolke(b, pfad, k) : this.cfg.backends[b] + pfad) + url.search;
 
     const ac = new AbortController();
     res.on('close', () => { if (!res.writableFinished) ac.abort(); });
@@ -98,16 +112,44 @@ class StatsProxy extends EventEmitter {
     if (st && this.blase) { try { this.blase.start(st, json, pfad); } catch {} }
 
     let oben;
-    try {
-      oben = await fetch(ziel, {
-        method: req.method,
-        headers: kopf,
-        body: req.method === 'GET' || req.method === 'HEAD' ? undefined : json ? JSON.stringify(json) : roh,
-        signal: ac.signal,
-      });
-    } catch (e) {
-      if (st) this.beende(st, 'fehler', `${backend} not reachable`);
-      throw new Error(`${backend} not reachable (${(e.cause && e.cause.code) || e.message})`);
+    for (let i = 0; ; i++) {
+      const v = versuche ? versuche[i] : null;
+      const kopfJetzt = { ...kopf };
+      const letzter = !versuche || i === versuche.length - 1;
+      let ziel;
+      try {
+        if (v) {
+          backend = v.backend; model = json.model = v.model;
+          if (st) { st.backend = backend; st.model = model; }
+          ziel = v.basis ? v.basis + pfad + url.search : zielFuer(backend, kopfJetzt);
+        } else ziel = zielFuer(backend, kopfJetzt);
+      } catch (e) {
+        if (!letzter) { this.kette.melde(tab, v, 401, null, ''); continue; }
+        throw e;
+      }
+      try {
+        oben = await fetch(ziel, {
+          method: req.method,
+          headers: kopfJetzt,
+          body: req.method === 'GET' || req.method === 'HEAD' ? undefined : json ? JSON.stringify(json) : roh,
+          signal: ac.signal,
+        });
+      } catch (e) {
+        if (v && !letzter && !ac.signal.aborted) { this.kette.melde(tab, v, 0, null, ''); continue; }
+        if (st) this.beende(st, 'fehler', `${backend} not reachable`);
+        throw new Error(`${backend} not reachable (${(e.cause && e.cause.code) || e.message})`);
+      }
+      if (v && !oben.ok) {
+        // Limit erreicht, Schluessel abgelehnt, Anbieter faellt aus …: naechsten Anbieter mit derselben Anfrage (= ganzer Kontext)
+        const text = await oben.text().catch(() => '');
+        if (this.kette.melde(tab, v, oben.status, oben.headers, text) && !letzter) continue;
+        res.writeHead(oben.status, { 'content-type': oben.headers.get('content-type') || 'application/json' });
+        res.end(text);
+        if (st) this.beende(st, 'fehler', fehlerText(text) || `HTTP ${oben.status}`);
+        return;
+      }
+      if (v) this.kette.erfolg(tab, v);
+      break;
     }
 
     const rk = {};

@@ -1,7 +1,7 @@
 {
   "name": "glowline",
   "productName": "Glowline",
-  "version": "7.3.0",
+  "version": "7.4.0",
   "description": "Glowline - local AI workspace: terminal, chat and studio for local models",
   "author": "Moris2255",
   "main": "main.js",
@@ -37,6 +37,7 @@
       "proxy.js",
       "agentsicht.js",
       "blase.js",
+      "kette.js",
       "blase-preload.js",
       "konten.js",
       "studio.js",

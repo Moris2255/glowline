@@ -932,3 +932,11 @@ body.link-app #bib-express { display: none !important; }
 .sa-mini.bl-tropfen .k { left: 15px; right: 15px; top: 7px; height: 9px; border-radius: 6px; background: var(--text); }
 /* ⚙ Settings → CLIs: Start-Modus „No questions“ leicht warnend */
 .modus-zeile.warn small { color: #e0b060; }
+/* Models → Accounts: Cloud-Kette */
+.kette-zeile.aus { opacity: .55; }
+.kette-zeile .k-aktion { justify-content: flex-start; }
+.k-pfeil { min-width: 30px; padding: 4px 8px; }
+.k-pfeil:disabled { opacity: .3; cursor: default; }
+.kette-hinweis { color: #e0b060; }
+.kette-kopf select, .kette-lokal select { justify-self: start; width: 260px; background: var(--bg); color: var(--text); border: 1px solid var(--linie); border-radius: 8px; padding: 6px 8px; font: 13px var(--sans); outline: none; cursor: pointer; }
+.kette-kopf select option, .kette-lokal select option { background: var(--bg2); }
