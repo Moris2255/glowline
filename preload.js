@@ -9,6 +9,7 @@ contextBridge.exposeInMainWorld('api', {
   onExit: (cb) => ipcRenderer.on('pty:exit', (_e, id, c) => cb(id, c)),
   onWerkzeugInstalliert: (cb) => ipcRenderer.on('werkzeug:installiert', (_e, id, tool) => cb(id, tool)),
   onStat: (cb) => ipcRenderer.on('stat', (_e, s) => cb(s)),
+  onAgenten: (cb) => ipcRenderer.on('agenten', (_e, s) => cb(s)),
   onZoom: (cb) => ipcRenderer.on('zoom', (_e, z) => cb(z)),
   onVollbild: (cb) => ipcRenderer.on('vollbild', (_e, an) => cb(an)),
   onStatus: (cb) => ipcRenderer.on('status', (_e, s) => cb(s)),

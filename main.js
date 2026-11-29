@@ -30,6 +30,7 @@ const apps = require('./apps');
 const LINK_APP = !!require('./package.json').glowlineLink || !!(process.env.GLOWLINE_TEST && process.env.GLOWLINE_TEST_LINKAPP);
 const autoChat = require('./auto');
 const subagenten = require('./subagenten');
+const { Agentsicht } = require('./agentsicht');
 const { Readable } = require('stream');
 
 const HOME = os.homedir();
@@ -2106,6 +2107,7 @@ async function testLauf(ordner) {
       await tipp('/mode auto\r'); await warte(400);
       await tipp('SUBTEST starte 2 subagents und baue a und b\r');
       t = await warteAuf(/Subagents finished/, 30000);
+      e.saGl = await js(`(() => { const z = saStand.get(sitzung.kennung); return !!z && z.subs.filter((x) => x.von === 2 && x.status === 'fertig').map((x) => x.titel).join() === 'write a,write b'; })()`);
       e.subagents = /Subagents finished/.test(t) && fs.existsSync(path.join(dir, 'sub_a.js')) && fs.existsSync(path.join(dir, 'sub_b.js')) && /Subagent 2\/2/.test(t);
       await bild('ga-subagents');
       // 5b) Aenderung mit Wort-Diff, /diff, @datei, /status, /review
@@ -2160,7 +2162,7 @@ async function testLauf(ordner) {
       cfg.backends.ollama = altOllama;
       fake.close();
       await js(`starteSitzung({ tool: 'shell' }); 1`); await warte(800);
-      const ok = e.leiste && e.leer && e.ziel && e.subZiel && e.theme && e.strom && e.rahmen && e.edit && e.diffBefehl && e.mention && e.mentionEin && e.status && e.review && e.start && e.modell && e.diff && e.frageWrite && e.frageBash && e.fertig && e.werkzeuge === 'read,edit,write,list,grep,bash,todo' && e.system
+      const ok = e.saGl && e.leiste && e.leer && e.ziel && e.subZiel && e.theme && e.strom && e.rahmen && e.edit && e.diffBefehl && e.mention && e.mentionEin && e.status && e.review && e.start && e.modell && e.diff && e.frageWrite && e.frageBash && e.fertig && e.werkzeuge === 'read,edit,write,list,grep,bash,todo' && e.system
         && e.undo && e.textWerkzeug && e.plan && e.planWerkzeuge === 'read,list,grep,todo' && e.subagents && e.compact && e.resume;
       console.log('GL AGENT', ok ? 'ok' : 'FEHLT', JSON.stringify(e));
       if (!ok) console.log('GL AGENT SCHIRM', JSON.stringify(t.split('\n').filter((x) => x.trim()).slice(-40)));
@@ -2191,6 +2193,75 @@ async function testLauf(ordner) {
         && /has only 1\.7B parameters – too small for Claude Code/.test(r.text) && /only uses 1B at a time – too small for OpenCode/.test(r.textA1) && /like /.test(r.text);
       console.log('KLEIN', ok ? 'ok' : 'FEHLT', JSON.stringify(r));
       await js(`window.api.models().then((l) => { liste = l; }); 1`);
+    }
+    if (was.includes('saview')) {
+      // Subagents im Fenster: der Proxy erkennt sie an den Anfragen (hier im Format von Claude Code) – Chip, Split, frei, aus
+      const http = require('http');
+      let frei = null;
+      const tor = new Promise((ok) => { frei = ok; });
+      const sse = async (r, ev, vorEnde) => {
+        r.writeHead(200, { 'content-type': 'text/event-stream' });
+        const schick = (e) => r.write('event: ' + e.type + '\ndata: ' + JSON.stringify(e) + '\n\n');
+        ev.forEach(schick);
+        if (vorEnde) await vorEnde;
+        schick({ type: 'message_delta', delta: { stop_reason: 'x' }, usage: { output_tokens: 20 } });
+        schick({ type: 'message_stop' });
+        r.end();
+      };
+      const text = (t) => [{ type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } }, { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: t } }, { type: 'content_block_stop', index: 0 }];
+      const tool = (name, input) => [{ type: 'content_block_start', index: 1, content_block: { type: 'tool_use', id: 't1', name, input: {} } }, { type: 'content_block_delta', index: 1, delta: { type: 'input_json_delta', partial_json: JSON.stringify(input) } }, { type: 'content_block_stop', index: 1 }];
+      const start = { type: 'message_start', message: { usage: { input_tokens: 50, output_tokens: 1 } } };
+      const fake = http.createServer(async (q, r) => {
+        let b = '';
+        for await (const x of q) b += x;
+        if (!q.url.includes('/v1/messages')) return r.end('{}');
+        const j = JSON.parse(b), erste = String(j.messages[0].content);
+        if (/^MAIN/.test(erste)) return sse(r, [start, ...text('Splitting the work.'), ...tool('Task', { description: 'two parts' })]);
+        if (j.messages.length === 1) return sse(r, [start, ...text('Looking at the code for: ' + erste), ...tool('Read', { file_path: /TODO/.test(erste) ? 'src/todo.js' : 'src/test.js' })], tor);
+        return sse(r, [start, ...text('Finished: ' + erste)]);
+      });
+      await new Promise((ok) => fake.listen(0, '127.0.0.1', ok));
+      const altOllama = cfg.backends.ollama;
+      cfg.backends.ollama = `http://127.0.0.1:${fake.address().port}`;
+      await js(`zeigeTerminal(); starteSitzung({ tool: 'shell' }); 1`); await warte(1500);
+      const k = await js('sitzung.kennung');
+      const post = (system, messages) => fetch(`http://127.0.0.1:${cfg.port}/s/${k}/ollama/v1/messages`, { method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ model: 'testcoder', stream: true, max_tokens: 100, system, tools: [{ name: 'Read', input_schema: { type: 'object' } }], messages }) }).then((x) => x.text());
+      const art = (a) => js(`cfg.clis = { ...(cfg.clis || {}), shell: { subagenten: '${a}' } }; zeichneSa(); 1`);
+      const e = {};
+      await post('You are the main agent', [{ role: 'user', content: 'MAIN build the game' }]);
+      const p1 = post('You are an agent for the CLI', [{ role: 'user', content: 'Find all TODO comments' }]);
+      const p2 = post('You are an agent for the CLI', [{ role: 'user', content: 'Write the unit tests' }]);
+      await warte(700);
+      await art('chip'); await warte(200);
+      e.chip = await js(`!saChip.classList.contains('versteckt') && saChip.textContent`);
+      await js(`saChip.click(); 1`); await warte(300);
+      e.pop = await js(`saPop.querySelectorAll('.sa-karte').length + '|' + [...saPop.querySelectorAll('.sa-titel')].map((x) => x.textContent).sort().join(',') + '|' + /▸ Read\\s+src\\/todo\\.js/.test(saPop.textContent)`);
+      await bild('sa-chip');
+      await art('split'); await warte(500);
+      e.split = await js(`document.querySelector('#terms').classList.contains('sa-split') + '|' + saSeite.querySelectorAll('.sa-karte').length + '|' + (el.getBoundingClientRect().width < document.querySelector('#terms').getBoundingClientRect().width * 0.55) + '|' + saPop.classList.contains('versteckt')`);
+      await bild('sa-split');
+      await art('frei'); await warte(500);
+      e.frei = await js(`saFrei.querySelectorAll('.sa-karte').length + '|' + [...saFrei.querySelectorAll('.sa-karte')].every((x) => x.style.left && x.style.width) + '|' + !document.querySelector('#terms').classList.contains('sa-split')`);
+      await bild('sa-frei');
+      await art('aus'); await warte(300);
+      e.aus = await js(`saChip.classList.contains('versteckt') && saSeite.classList.contains('versteckt') && saFrei.classList.contains('versteckt') && !saFrei.querySelector('.sa-karte')`);
+      frei();
+      await Promise.all([p1, p2]);
+      await post('You are an agent for the CLI', [{ role: 'user', content: 'Find all TODO comments' }, { role: 'assistant', content: 'x' }, { role: 'user', content: 'y' }]);
+      await post('You are an agent for the CLI', [{ role: 'user', content: 'Write the unit tests' }, { role: 'assistant', content: 'x' }, { role: 'user', content: 'y' }]);
+      await art('chip'); await warte(300);
+      e.fertig = await js(`saChip.textContent`);
+      e.weg = await js(`saEingabe.set(sitzung.kennung, Date.now() + 1); zeichneSa(); saChip.classList.contains('versteckt')`);
+      await js(`cfg.clis.shell = undefined; delete cfg.clis.shell; oeffneEinstellungen('clis')`); await warte(600);
+      e.einst = await js(`document.querySelectorAll('.cli-karte[data-cli="glowline"] .sa-wahl').length + '|' + (document.querySelector('.cli-karte[data-cli="glowline"] .sa-wahl.an') || {}).textContent`);
+      await bild('sa-einst');
+      await js(`schliesseBib(); 1`);
+      cfg.backends.ollama = altOllama;
+      fake.close();
+      const ok = /^2 subagents running/.test(e.chip) && e.pop === '2|Find all TODO comments,Write the unit tests|true' && e.split === 'true|2|true|true'
+        && e.frei === '2|true|true' && e.aus && /^2 subagents done/.test(e.fertig) && e.weg && e.einst === '4|Chip';
+      console.log('SA VIEW', ok ? 'ok' : 'FEHLT', JSON.stringify(e));
     }
     if (was.includes('hfsuche')) {
       // Download-Seite: neue Suche leert das rechts gewaehlte Modell der alten Suche
@@ -3858,6 +3929,7 @@ if (!process.env.GLOWLINE_TEST && !app.requestSingleInstanceLock()) {
     proxy = new StatsProxy(cfg);
     proxy.wolke = konten.ziel;
     proxy.on('stat', (s) => sende('stat', s));
+    proxy.sicht = new Agentsicht((z) => sende('agenten', z)); // Subagents in jedem CLI im Tab sichtbar machen
     try { await proxy.listen(cfg.port); } catch (e) {
       if (process.env.GLOWLINE_TEST) console.log('TEST PORT BELEGT', cfg.port, e.code);
       else dialog.showErrorBox('Glowline', `Port ${cfg.port} is already in use (${e.code}). Set a different "port" in config.json.`);

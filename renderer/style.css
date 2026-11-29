@@ -877,3 +877,53 @@ body.link-app #bib-express { display: none !important; }
 
 /* Leertaste halten im Terminal: kleine Anzeige unten in der Mitte */
 .lt-anzeige { position: absolute; left: 50%; bottom: 18px; transform: translateX(-50%); z-index: 20; background: var(--bg2); border: 1px solid color-mix(in srgb, var(--akzent) 45%, var(--linie)); color: var(--text); border-radius: 20px; padding: 6px 14px; font-size: 12.5px; pointer-events: none; white-space: nowrap; }
+
+/* ---------- Subagents im Terminal (renderer/agentsicht.js) ---------- */
+.sa-chip { position: absolute; right: 18px; bottom: 10px; z-index: 25; display: flex; align-items: center; gap: 8px; padding: 5px 12px; border-radius: 16px;
+  background: var(--bg2); border: 1px solid var(--linie); color: var(--leise); font-size: 12px; box-shadow: 0 4px 16px rgba(0, 0, 0, .35); }
+.sa-chip:hover { color: var(--text); border-color: var(--sehrleise); }
+.sa-chip.laeuft { color: var(--text); }
+.sa-pfeil { color: var(--sehrleise); font-size: 10px; }
+.sa-punkt { width: 7px; height: 7px; border-radius: 50%; background: var(--sehrleise); flex: none; }
+.sa-chip.laeuft .sa-punkt, .sa-karte[data-status="laeuft"] .sa-punkt, .sa-karte[data-status="werkzeug"] .sa-punkt { background: var(--akzent); animation: sa-puls 1.2s ease-in-out infinite; }
+.sa-karte[data-status="fertig"] .sa-punkt { background: #7fe3b2; }
+.sa-karte[data-status="fehler"] .sa-punkt { background: var(--rot); }
+@keyframes sa-puls { 50% { opacity: .3; } }
+.sa-pop { position: absolute; right: 18px; bottom: 46px; z-index: 30; width: min(640px, calc(100% - 40px)); max-height: 72%; overflow: auto; display: flex; flex-direction: column; gap: 8px;
+  padding: 10px; border-radius: 12px; background: var(--bg2); border: 1px solid var(--linie); box-shadow: 0 10px 32px rgba(0, 0, 0, .5); }
+.sa-pop .sa-karte { height: 230px; flex: none; }
+#terms.sa-split .term { right: calc(50% + 4px); }
+.sa-seite { position: absolute; top: 2px; right: 6px; bottom: 6px; left: calc(50% + 4px); z-index: 5; display: flex; flex-direction: column; gap: 6px; }
+.sa-seite .sa-karte { flex: 1; min-height: 0; }
+.sa-frei { position: absolute; inset: 0; z-index: 25; pointer-events: none; }
+.sa-frei .sa-karte { position: absolute; pointer-events: auto; resize: both; min-width: 220px; min-height: 120px; box-shadow: 0 10px 28px rgba(0, 0, 0, .5); }
+.sa-frei .sa-kopf { cursor: move; }
+.sa-karte { display: flex; flex-direction: column; overflow: hidden; border: 1px solid var(--linie); border-radius: 10px; background: var(--bg); }
+.sa-karte[data-status="geplant"] { opacity: .6; }
+.sa-kopf { flex: none; display: flex; align-items: center; gap: 8px; padding: 7px 10px; border-bottom: 1px solid var(--linie); background: var(--bg2); font-size: 12px; white-space: nowrap; }
+.sa-nr { color: var(--text); font-weight: 600; }
+.sa-titel { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--leise); }
+.sa-status { color: var(--leise); font-size: 11px; }
+.sa-mass { color: var(--sehrleise); font: 11px var(--mono); }
+.sa-inhalt { flex: 1; min-height: 0; overflow: auto; padding: 8px 10px; font: 12px/1.45 var(--mono); color: var(--text); user-select: text; }
+.sa-text { white-space: pre-wrap; word-break: break-word; margin: 2px 0 6px; }
+.sa-werkzeug { color: var(--leise); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin: 1px 0; }
+.sa-werkzeug b { color: var(--akzent); font-weight: 600; }
+.sa-leise { color: var(--sehrleise); }
+/* Auswahl in ⚙ Settings → CLIs mit kleinen Skizzen */
+.sa-zeile { flex-wrap: wrap; }
+.sa-wahlen { display: flex; gap: 6px; flex-wrap: wrap; }
+.sa-wahl { display: flex; flex-direction: column; align-items: center; gap: 5px; padding: 7px 8px 6px; border: 1px solid var(--linie); border-radius: 8px; font-size: 11.5px; color: var(--leise); min-width: 74px; }
+.sa-wahl:hover { color: var(--text); border-color: var(--sehrleise); }
+.sa-wahl.an { color: var(--text); border-color: var(--text); background: var(--bg3); }
+.sa-mini { position: relative; width: 54px; height: 34px; border: 1px solid var(--sehrleise); border-radius: 4px; background: var(--bg); }
+.sa-mini i { position: absolute; border-radius: 2px; }
+.sa-mini .m { inset: 3px; background: var(--bg3); }
+.sa-mini.split .m { right: 50%; }
+.sa-mini .s { background: var(--leise); }
+.sa-mini .s1 { left: calc(50% + 2px); right: 3px; top: 3px; bottom: calc(50% + 1px); }
+.sa-mini .s2 { left: calc(50% + 2px); right: 3px; top: calc(50% + 1px); bottom: 3px; }
+.sa-mini .f1 { width: 18px; height: 12px; right: 6px; top: 5px; border: 1px solid var(--bg); }
+.sa-mini .f2 { width: 18px; height: 12px; right: 14px; top: 14px; border: 1px solid var(--bg); }
+.sa-mini .p { width: 18px; height: 6px; right: 5px; bottom: 5px; border-radius: 3px; background: var(--leise); }
+.sa-mini.aus .m { opacity: .7; }

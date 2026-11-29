@@ -86,7 +86,7 @@ fit.fit = () => {
 term.onData((d) => {
   if (!sitzung) return;
   if (sitzung.beendet) { if (d === '\r') starteSitzung({}); return; }
-  if (d.includes('\r')) neueEingabe = true;
+  if (d.includes('\r')) { neueEingabe = true; saEingabe.set(sitzung.kennung, Date.now()); }
   window.api.write(sitzung.id, d);
 });
 term.onResize(({ cols, rows }) => { if (sitzung && !sitzung.beendet) window.api.resize(sitzung.id, cols, rows); });
@@ -557,6 +557,9 @@ function zeichneClis(box) {
       zeile(was[0], was[1] + ' – only in Glowline’s tabs · applies to new tabs',
         auswahlCli(id, 'theme', [...eigen, ...cliDesigns.themes[id]], v.theme || '', (n) => name + ' theme: ' + n + ' (new tabs)'));
     }
+    const sa = SA_ARTEN.find((x) => x[0] === (v.subagenten || 'chip'));
+    const z = zeile('Subagents', sa[2] + (id === 'codex' ? ' · Codex itself has no subagents yet' : ''), saAuswahl(id));
+    z.classList.add('sa-zeile');
   }
 }
 // /theme in Glowline Code aendert das Design auch hier
