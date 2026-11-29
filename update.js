@@ -72,11 +72,26 @@ async function pruefen() {
 }
 
 // Release Notes kurz: die Abschnitts-Ueberschriften (ohne "Download"), sonst die ersten Stichpunkte – ohne Markdown
+// "What's new" aus den Release Notes: je Abschnitt die Ueberschrift + die ersten Punkte darunter (eingerueckt, beginnen mit "  – ").
+// Tests/Download-Abschnitte interessieren beim Update nicht.
 function punkte(text) {
-  const z = String(text || '').split(/\r?\n/).map((x) => x.trim());
-  const ueber = z.filter((x) => /^#{2,3} /.test(x)).map((x) => x.replace(/^#+ */, '')).filter((x) => !/^downloads?$/i.test(x));
-  const liste = ueber.length ? ueber : z.filter((x) => /^[-*] /.test(x)).map((x) => x.replace(/^[-*] */, ''));
-  return liste.map((x) => x.replace(/\*\*|`/g, '').replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')).filter(Boolean).slice(0, 6);
+  const z = String(text || '').split(/\r?\n/);
+  const sauber = (x) => x.replace(/\*\*|`/g, '').replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').trim();
+  const kurz = (x, n) => (x.length > n ? x.slice(0, n - 1).replace(/\s+\S*$/, '') + '…' : x);
+  const teile = [];
+  let akt = null;
+  for (const roh of z) {
+    const x = roh.trim();
+    if (/^### /.test(x) || (/^## /.test(x) && !/^## Glowline \d/i.test(x))) {
+      const t = sauber(x.replace(/^#+ */, ''));
+      akt = /^(tests?|downloads?|testing)$/i.test(t) ? null : { t, p: [] };
+      if (akt) teile.push(akt);
+    } else if (akt && /^- /.test(roh) && !/:\s*$/.test(roh) && akt.p.length < 3) akt.p.push(kurz(sauber(x.replace(/^- */, '')), 150)); // nur Punkte der obersten Ebene
+  }
+  if (!teile.length) return z.map((x) => x.trim()).filter((x) => /^[-*] /.test(x)).map((x) => kurz(sauber(x.replace(/^[-*] */, '')), 150)).filter(Boolean).slice(0, 8);
+  const aus = [];
+  for (const t of teile.slice(0, 8)) { aus.push(t.t); for (const p of t.p) aus.push('  – ' + p); }
+  return aus.slice(0, 30);
 }
 
 async function laden() {
@@ -141,4 +156,4 @@ function beimBeenden() {
   if (modus() === 'auto' && st.bereit) installieren(false);
 }
 
-module.exports = { init, stand, pruefen, laden, abbrechen, jetzt, beimBeenden, neuer, aufraeumen };
+module.exports = { init, stand, pruefen, laden, abbrechen, jetzt, beimBeenden, neuer, aufraeumen, punkte };

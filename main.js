@@ -1959,16 +1959,20 @@ async function testLauf(ordner) {
       const zeile = await js(`bibTab`);
       await js(`downloads.delete('test'); dlAktualisieren(); schliesseBib(); 1`);
       // Update: Klick auf "Update" wenn fertig geladen startet NICHT neu, sondern fragt erst (Fenster mit "Restart now")
-      const upd = { neu: '9.9.9', version: '6.0.0', modus: 'auto', laedt: false, geladen: 1, gesamt: 1, punkte: Array.from({ length: 20 }, (_, i) => 'Change number ' + (i + 1) + ' with some longer text so the box scrolls') };
+      // "What's new" aus echten Release Notes: Ueberschrift + Details darunter, ohne den Tests-Abschnitt
+      const notizPunkte = update.punkte('## Glowline 9.9.9 – x\n\n### Download page: a new search clears the old model\n- When you search for something else, the sizes of the model from the last search disappear.\n- Lead-in:\n  - sub point\n\n### Tests\n- self-test hfsuche\n');
+      const upd = { neu: '9.9.9', version: '6.0.0', modus: 'auto', laedt: false, geladen: 1, gesamt: 1, punkte: [...notizPunkte, ...Array.from({ length: 20 }, (_, i) => 'Change number ' + (i + 1) + ' with some longer text so the box scrolls')] };
+      const notizOk = notizPunkte.length === 2 && notizPunkte[0] === 'Download page: a new search clears the old model' && /^ {2}– When you search/.test(notizPunkte[1]);
       await js(`cfg.updateGesehen = '9.9.9-bereit'; zeigeUpdate(${JSON.stringify({ ...upd, bereit: true })}); document.querySelector('#update-pop').classList.add('versteckt'); document.querySelector('#update-chip').click(); 1`); await warte(300);
       const frage1 = await js(`!document.querySelector('#update-pop').classList.contains('versteckt') && document.querySelector('#up-los').textContent`);
       await js(`document.querySelector('#up-spaeter').click(); updateGewollt = true; zeigeUpdate(${JSON.stringify({ ...upd, bereit: false, laedt: true })}); 1`); await warte(200);
       const waehrend = await js(`document.querySelector('#update-pop').classList.contains('versteckt')`);
       await js(`zeigeUpdate(${JSON.stringify({ ...upd, bereit: true })}); 1`); await warte(200);
       const frage2 = await js(`!document.querySelector('#update-pop').classList.contains('versteckt') && document.querySelector('#up-los').textContent`);
+      const detail = await js(`/•  Download page: a new search clears the old model\\n\\u2003\\u2003– When you search/.test(document.querySelector('#up-text').textContent)`);
       await bild('update-frage');
       await js(`document.querySelector('#up-spaeter').click(); zeigeUpdate(${JSON.stringify({ ...upd, neu: null, bereit: false })}); 1`);
-      console.log('UPDATE FRAGT', frage1 === 'Restart now' && waehrend && frage2 === 'Restart now' ? 'ok' : 'FEHLT ' + JSON.stringify({ frage1, waehrend, frage2 }));
+      console.log('UPDATE FRAGT', frage1 === 'Restart now' && waehrend && frage2 === 'Restart now' && notizOk && detail ? 'ok' : 'FEHLT ' + JSON.stringify({ frage1, waehrend, frage2, notizOk, detail, notizPunkte }));
       console.log('DL KNOPF', punkt && /^downloads true/.test(tab) && zeile === 'downloads' ? 'ok' : 'FEHLT ' + JSON.stringify({ punkt, tab, zeile }));
     }
     if (was.includes('gltab')) {
@@ -2163,6 +2167,23 @@ async function testLauf(ordner) {
         && /has only 1\.7B parameters – too small for Claude Code/.test(r.text) && /only uses 1B at a time – too small for OpenCode/.test(r.textA1) && /like /.test(r.text);
       console.log('KLEIN', ok ? 'ok' : 'FEHLT', JSON.stringify(r));
       await js(`window.api.models().then((l) => { liste = l; }); 1`);
+    }
+    if (was.includes('hfsuche')) {
+      // Download-Seite: neue Suche leert das rechts gewaehlte Modell der alten Suche
+      await js(`oeffneBib('laden')`);
+      await warte(500);
+      const r = await js(`(async () => {
+        hf = { q: 'deepseek', laedt: false, ergebnisse: [{ repo: 'a/DeepSeek-R1-GGUF', downloads: 5 }], fehler: null, repo: 'a/DeepSeek-R1-GGUF', dateien: [] };
+        const s = document.querySelector('#hf-suche'); s.value = 'deepseek'; zeichneLaden();
+        const vorher = document.querySelector('#hf-details').textContent;
+        s.value = 'qwen3 coder'; s.dispatchEvent(new Event('input'));
+        const neu = document.querySelector('#hf-details').textContent;
+        s.value = ''; s.dispatchEvent(new Event('input'));
+        const leer = document.querySelector('#hf-details').textContent;
+        return { vorher: /DeepSeek-R1/.test(vorher), neu: !/DeepSeek-R1/.test(neu), leer: !/DeepSeek-R1/.test(leer) };
+      })()`);
+      await bild('hfsuche');
+      console.log('HF SUCHE', r.vorher && r.neu && r.leer ? 'ok' : 'FEHLT', JSON.stringify(r));
     }
     if (was.includes('clis')) {
       // ⚙ Settings → CLIs: Themes landen nur in Glowlines Tabs, Claude Code getweakt fuer lokale Modelle, Designs fuer gl

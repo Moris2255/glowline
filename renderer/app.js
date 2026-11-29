@@ -1450,8 +1450,10 @@ const fehlerText = (e) => String(e.message || e).replace(/^Error invoking remote
 $('#hf-suche').addEventListener('input', () => {
   const q = $('#hf-suche').value.trim();
   clearTimeout(hfTimer);
-  if (q.length < 2) { hf = { ...hf, q: '', laedt: false, ergebnisse: null, fehler: null }; return zeichneLaden(); }
-  hf = { ...hf, q, laedt: true, fehler: null };
+  // neue Suche: das rechts gewaehlte Modell gehoert zur alten Suche – weg damit (sonst bleibt es stehen)
+  if (q === hf.q) return;
+  if (q.length < 2) { hf = { ...hf, q: '', laedt: false, ergebnisse: null, fehler: null, repo: null, dateien: null }; return zeichneLaden(); }
+  hf = { ...hf, q, laedt: true, fehler: null, repo: null, dateien: null };
   zeichneLaden();
   hfTimer = setTimeout(async () => {
     let ergebnisse = [], fehler = null;
@@ -1992,7 +1994,7 @@ function zeigeUpdate(s) {
   if (!zeigen) return;
   if (s.bereit && updateGewollt) { updateGewollt = false; updatePopup(s, true); } else updatePopup(s);
   $('#update-text').textContent = s.laedt ? `Update ${s.neu} · ${s.gesamt ? Math.floor((s.geladen / s.gesamt) * 100) : 0}%` : s.bereit ? `Restart to update (${s.neu})` : `Update ${s.neu}`;
-  chip.title = (s.fehler ? s.fehler + '\n\n' : '') + (s.bereit ? 'Downloaded and checked. Click to install – Glowline asks before it restarts. Or it installs by itself when you quit.' : 'Click to download Glowline ' + s.neu + ' – it asks you before it restarts') + ((s.punkte || []).length ? '\n\nWhat\'s new:\n' + s.punkte.map((p) => '• ' + p).join('\n') : '');
+  chip.title = (s.fehler ? s.fehler + '\n\n' : '') + (s.bereit ? 'Downloaded and checked. Click to install – Glowline asks before it restarts. Or it installs by itself when you quit.' : 'Click to download Glowline ' + s.neu + ' – it asks you before it restarts') + ((s.punkte || []).length ? '\n\nWhat\'s new:\n' + s.punkte.filter((p) => !p.startsWith('  ')).map((p) => '• ' + p).join('\n') : '');
 }
 // Pop-up "New update available": einmal pro Version (und nochmal, wenn es fertig geladen ist)
 let updateGewollt = false; // Nutzer hat "Update" geklickt: wenn es fertig geladen ist, Fenster zum Bestaetigen zeigen
@@ -2001,7 +2003,7 @@ function updatePopup(s, zwingen) {
   const merk = s.neu + (s.bereit ? '-bereit' : '');
   if (s.laedt || (!zwingen && (cfg.updateGesehen === merk || (cfg.updateGesehen === s.neu && !s.bereit)))) return;
   $('#up-titel').textContent = s.bereit ? `Glowline ${s.neu} is ready to install` : `New update available: Glowline ${s.neu}`;
-  const neu = (s.punkte || []).map((p) => '•  ' + p).join('\n');
+  const neu = (s.punkte || []).map((p) => (p.startsWith('  ') ? '\u2003\u2003' + p.trim() : '•  ' + p)).join('\n');
   $('#up-text').textContent = (neu ? 'What’s new:\n' + neu + '\n\n' : '') + (s.bereit ? 'Downloaded and checked. Glowline closes and restarts to install it – your chats and settings stay. Or click “Later”: it installs by itself next time you quit Glowline.' : 'You have ' + s.version + '. “Download” loads it in the background – Glowline asks you again before it restarts.');
   $('#up-los').textContent = s.bereit ? 'Restart now' : 'Download';
   pop.dataset.merk = merk;

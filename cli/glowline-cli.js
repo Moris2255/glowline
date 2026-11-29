@@ -1876,7 +1876,7 @@ async function updateBefehl() {
   if (S.laeuft) { hinweis('Wait for the answer first'); return; }
   lokal([
     f(C.hell + C.fett, '  Updating to Glowline ' + st.neu) + f(C.leise, ' · you have ' + st.version),
-    ...(st.punkte || []).map((z) => f(C.leise, '  • ') + f(C.text, z)),
+    ...(st.punkte || []).map((z) => (z.startsWith('  ') ? kuerze(f(C.dunkel, '      ') + f(C.leise, z.trim()), spalten() - 1) : f(C.leise, '  • ') + f(C.text, z))),
   ]);
   try { st = await anfrage('POST', '/update/laden'); } catch { hinweis('Glowline is not reachable'); return; }
   while (!st.bereit && !st.fehler) {
