@@ -254,6 +254,12 @@ class Zwischenstaende {
     }
     return { gegen, geaendert };
   }
+  // alle Dateien, die in dieser Sitzung geaendert wurden, mit ihrem Stand vor der ersten Aenderung (fuer /diff)
+  sitzung() {
+    const m = new Map();
+    for (const s of [...this.stapel, ...(this.offen ? [this.offen] : [])]) for (const [k, d] of s.dateien) if (!m.has(k)) m.set(k, d);
+    return [...m.values()];
+  }
   undo() {
     this.schliesse();
     const s = this.stapel.pop();

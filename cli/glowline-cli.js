@@ -9,6 +9,7 @@ const tty = require('tty');
 const os = require('os');
 const { spawn } = require('child_process');
 const A = require('./agent.js'); // Werkzeuge des Coding-Agenten
+const F = require('./farben.js'); // Syntax-Farben
 
 // ---------- Argumente ----------
 const argv = process.argv.slice(2);
@@ -55,6 +56,33 @@ const C = {
   nutzerBg: bgRgb(42, 42, 46),
 };
 const f = (farbe, s) => farbe + s + C.aus;
+// Syntax-Farben (Diffs, live geschriebene Dateien, Codebloecke)
+const SYN = {
+  kw: rgb(198, 160, 246), lit: rgb(232, 171, 115), num: rgb(232, 171, 115), str: rgb(158, 203, 128), kom: rgb(118, 116, 110),
+  fn: rgb(128, 176, 255), typ: rgb(230, 200, 128), tag: rgb(238, 124, 124), attr: rgb(232, 171, 115), key: rgb(132, 196, 236),
+  var: rgb(238, 124, 124), text: C.text, code: C.code,
+};
+const DIFF = { plus: bgRgb(22, 52, 32), plusStark: bgRgb(40, 96, 56), minus: bgRgb(62, 24, 28), minusStark: bgRgb(118, 40, 46) };
+// eingefaerbte Stuecke auf Breite w malen; von/bis = Bereich mit kraeftigerem Hintergrund (geaenderte Woerter im Diff)
+function malTeile(teile, w, bg = '', stark = '', von = -1, bis = -1) {
+  let r = '', b = 0, pos = 0, voll = false;
+  for (const x of teile) {
+    const farbe = SYN[x.art] || C.text;
+    let seg = '', segStark = null;
+    const raus = () => { if (seg) r += (segStark ? stark : bg) + farbe + seg; seg = ''; };
+    for (const ch of x.t) {
+      const cb = zb(ch.codePointAt(0));
+      if (b + cb > w) { voll = true; break; }
+      const st = pos >= von && pos < bis;
+      if (st !== segStark) { raus(); segStark = st; }
+      seg += ch; b += cb; pos += ch.length;
+    }
+    raus();
+    if (voll) break;
+  }
+  return { s: r, b, voll, pos };
+}
+function teileAb(teile, n) { const r = []; for (const x of teile) { if (n >= x.t.length) { n -= x.t.length; continue; } r.push(n ? { t: x.t.slice(n), art: x.art } : x); n = 0; } return r; }
 // eigene Nachricht: grauer Hintergrund auch hinter farbigen Stuecken (jedes C.aus setzt ihn sonst auf schwarz zurueck)
 const mitHintergrund = (s) => (FARBE ? s.split(C.aus).join(C.aus + C.nutzerBg) : s);
 
@@ -134,12 +162,16 @@ function mdZeile(zeile, st, w) {
   const zaun = /^\s*(```|~~~)\s*([\w+#.-]*)/.exec(zeile);
   if (zaun) {
     st.code = !st.code;
+    if (st.code) { st.spr = F.sprache(zaun[2]); st.hz = null; }
     return [st.code ? f(C.dunkel, E + '╭─ ' + (zaun[2] || 'code')) : f(C.dunkel, E + '╰─')];
   }
   if (st.code) {
+    const roh = zeile.replace(/\t/g, '  ');
+    let teile;
+    if (st.spr) { const x = F.faerbe(roh, st.spr, st.hz); st.hz = x.zustand; teile = x.teile; } else teile = [{ t: roh, art: 'code' }];
     const r = [];
-    let rest = zeile.replace(/\t/g, '  ');
-    do { const teil = kuerzeHart(rest, w - 6); r.push(f(C.dunkel, E + '│ ') + f(C.code, teil)); rest = rest.slice(teil.length); } while (rest.length);
+    let rest = teile;
+    do { const m = malTeile(rest, w - 6); r.push(f(C.dunkel, E + '│ ') + m.s + C.aus); rest = m.voll ? teileAb(rest, m.pos) : []; } while (rest.length);
     return r;
   }
   if (!zeile.trim()) return [''];
@@ -278,6 +310,9 @@ const BEFEHLE = [
   { n: 'compact', info: 'summarize the chat so far to free up memory' },
   { n: 'resume', arg: 'number', info: 'continue an earlier session (no number: list)' },
   { n: 'init', info: 'write AGENTS.md with notes about this project' },
+  { n: 'diff', info: 'all file changes of this session as a diff' },
+  { n: 'review', arg: 'focus', info: 'review the changes for bugs (only looks, changes nothing)' },
+  { n: 'status', info: 'model, mode, folder, rules, context and changes at a glance' },
   { n: 'goal', arg: 'text | off', info: 'keep every answer focused on a goal' },
   { n: 'model', arg: 'name', info: 'use one model for everything (no name: list)' },
   { n: 'auto', info: 'let Cowork pick the model again' },
@@ -356,7 +391,18 @@ function liveZeilen() {
     else if (a.werkzeug) was = `${sp} ${glanz(a.werkzeug + '…')}${a.werkzeugZeile ? f(C.dunkel, ' · ' + a.werkzeugZeile) : ''}`;
     else if (!a.text) was = `${sp} ${glanz(a.denken ? 'Thinking…' : 'Working…')}`;
     else was = `${sp} ${glanz('Writing…')}`;
+    if (L.strom && L.strom.vorschau && a.werkzeug && !S.frage) {
+      z.push('');
+      for (const v of L.strom.vorschau) { const t = v.replace(/\t/g, '  '); z.push(f(C.dunkel, '    ┊ ') + malTeile(L.strom.spr ? F.faerbe(t, L.strom.spr).teile : [{ t, art: 'text' }], w - 8).s + C.aus); }
+    }
     z.push('', kuerze(was + f(C.dunkel, ` ${sekunden(L.start)} · Esc to stop`), w));
+    // Aufgabenliste unter dem Status (wie bei Claude Code), solange sie nicht gerade darueber steht
+    const td = L.aktTodo || S.todo;
+    if (td && td.length && td.some((t) => t.status !== 'done') && L.todoGedruckt !== druckZaehler && !S.frage) {
+      const l = todoAnzeige(td).slice(0, 6);
+      if (td.length > 6) l.push(f(C.dunkel, `    … ${td.length - 6} more`));
+      z.push(...l.map((y) => kuerze(y, w)));
+    }
   }
   if (S.frage) z.push(...frageZeilen(w));
   if (S.wartend) z.push(kuerze(f(C.leise, '  ⏵ next: ') + f(C.text, S.wartend.replace(/\n/g, ' ')), w));
@@ -392,7 +438,11 @@ function liveZeilen() {
   z.push(f(C.dunkel, '╰' + '─'.repeat(w - 2) + '╯'));
   // Befehlsliste oder Fusszeile
   const tr = befehlTreffer();
-  if (tr.length) {
+  const dt = dateiTreffer();
+  if (dt.length) {
+    S.wahl = Math.min(S.wahl, dt.length - 1);
+    dt.forEach((p, i) => { const an = i === S.wahl; z.push(kuerze((an ? f(C.hell, '  › ') : '    ') + f(an ? C.hell : C.leise, '@' + p), w)); });
+  } else if (tr.length) {
     S.wahl = Math.min(S.wahl, tr.length - 1);
     const von2 = Math.max(0, S.wahl - 7);
     tr.slice(von2, von2 + 8).forEach((b, i) => {
@@ -440,6 +490,13 @@ function leiste(w) {
   const zeile = (i, farbe) => '  ' + sp.map((s) => { const t = i === 1 ? f(farbe, s[1]) : s[2]; return t + ' '.repeat(breiteVon(s) - breite(t)); }).join('   ');
   return [f(C.dunkel, '─'.repeat(w)), kuerze('  ' + kopf, w), zeile(1, C.dunkel), zeile(2)];
 }
+function bekannterKontext(id) {
+  if (!id) return 0;
+  const name = modellName(id);
+  const da = (S.geladen || []).find((x) => x.name === name);
+  const m = info && info.modelle.find((x) => x.id === id);
+  return (da && da.ctx) || (m && m.ctx) || 0;
+}
 function fusszeile(w, mitWerten) {
   const sprechen = sprechZeile(w);
   if (sprechen) return sprechen;
@@ -449,6 +506,10 @@ function fusszeile(w, mitWerten) {
   const g = S.gpu, wert = (zahlTxt, rest) => f(C.hell, zahlTxt) + f(C.leise, rest);
   const teile = [[9, f(C.hell, '⏵ ') + f(C.leise, modus)]];
   if (S.modus !== 'ask') teile.push([10, f(S.modus === 'auto' ? C.gelb : C.code, S.modus === 'auto' ? '⏵⏵ auto' : S.modus === 'plan' ? '⏸ plan mode' : '◉ read-only') + f(C.dunkel, ' (shift+tab)')]);
+  const kctx = bekannterKontext(S.fest || S.zuletztModell);
+  if (S.kontext && kctx && S.av.length) { const p = Math.min(100, Math.round((S.kontext / kctx) * 100)); teile.push([6, f(C.leise, 'context ') + f(p > 85 ? C.rot : p > 60 ? C.gelb : C.hell, p + '%')]); }
+  const offen = S.todo.filter((t) => t.status !== 'done').length;
+  if (S.todo.length && offen) teile.push([7, f(C.leise, '☐ ') + f(C.hell, S.todo.length - offen + '/' + S.todo.length) + f(C.leise, ' tasks')]);
   if (mitWerten && S.tps) teile.push([8, wert(Math.round(S.tps) + '', ' tok/s')]);
   if (mitWerten && S.ttft != null) teile.push([4, f(C.leise, 'first ') + wert(S.ttft.toFixed(1) + 's', '')]);
   if (mitWerten && S.ausgabe) teile.push([3, wert(kurzZahl(S.ausgabe), ' tok')]);
@@ -491,8 +552,10 @@ function malen() {
 }
 function bald() { if (!malenGeplant && !nurAusgabe) { malenGeplant = true; setImmediate(malen); } }
 // dauerhafte Ausgabe ueber dem Eingabebereich
+let druckZaehler = 0;
 function drucke(zeilen) {
   if (!Array.isArray(zeilen)) zeilen = [zeilen];
+  druckZaehler++;
   if (nurAusgabe) { out(zeilen.map((z) => (FARBE ? z : z.replace(ANSI, ''))).join('\n') + '\n'); return; }
   out('\x1b[?2026h\x1b[?25l' + liveLeeren() + zeilenSchreiben(zeilen) + liveZeichnen() + '\x1b[?25h\x1b[?2026l');
   bisher.push(...zeilen);
@@ -619,8 +682,8 @@ function kopf() {
     f(C.hell + C.fett, 'Glowline Code') + f(C.leise, ' ' + v),
     f(C.text, 'Cowork') + f(C.leise, [gpuName, vram].filter(Boolean).map((t) => ' · ' + t).join('')),
     f(C.leise, ordner),
-    '',
-    f(C.dunkel, '/help for all commands · drag in an image · Esc stops'),
+    kopfInfo(),
+    f(C.dunkel, '/help · @ mentions a file · Shift+Tab mode · Esc stops'),
   ];
   const text = roh.map((t) => (breite(t) > textBreite ? schneideFarbig(t, textBreite - 1) + f(C.dunkel, '…') : t));
   if (!FARBE) return ['', '  Glowline Code ' + v + ' · Cowork', '  ' + ordner, '  /help for all commands', ''];
@@ -636,6 +699,85 @@ function kopf() {
     ...bild.map((b, i) => rand('│') + ' ' + b + '   ' + text[i] + ' '.repeat(innen - 20 - breite(text[i])) + rand('│')),
     rand('╰' + '─'.repeat(innen) + '╯'),
   ];
+}
+
+function kopfInfo() {
+  const t = [];
+  try { const r = A.projektRegeln(process.cwd()); if (r.length) t.push(r.map((x) => path.basename(x.pfad)).join(' + ')); } catch {}
+  const b = gitZweig(process.cwd());
+  if (b) t.push('⎇ ' + b);
+  return t.length ? f(C.dunkel, t.join(' · ')) : '';
+}
+function gitZweig(cwd) {
+  let o = path.resolve(cwd);
+  for (let i = 0; i < 12; i++) {
+    try { const h = fs.readFileSync(path.join(o, '.git', 'HEAD'), 'utf8').trim(); const m = /^ref: refs\/heads\/(.+)$/.exec(h); return m ? m[1] : h.slice(0, 7); } catch {}
+    const u = path.dirname(o);
+    if (u === o) break;
+    o = u;
+  }
+  return '';
+}
+
+// ---------- @datei: Dateien im Projekt erwaehnen ----------
+const DATEI_CACHE = { cwd: '', zeit: 0, liste: [] };
+const NICHT_DURCHSUCHEN = new Set(['node_modules', '.git', 'dist', 'build', 'out', '.next', '__pycache__', '.venv', 'venv', 'target', '.cache', 'coverage', '.idea', '.vs', 'bin', 'obj', 'dist-link']);
+function projektDateien() {
+  const cwd = process.cwd();
+  if (DATEI_CACHE.cwd === cwd && Date.now() - DATEI_CACHE.zeit < 15000) return DATEI_CACHE.liste;
+  const r = [];
+  const lauf = (o, tiefe) => {
+    if (r.length > 4000 || tiefe > 8) return;
+    let e;
+    try { e = fs.readdirSync(o, { withFileTypes: true }); } catch { return; }
+    for (const x of e) {
+      if (x.isDirectory()) { if (!NICHT_DURCHSUCHEN.has(x.name) && !(x.name.startsWith('.') && x.name !== '.github')) lauf(path.join(o, x.name), tiefe + 1); }
+      else r.push(path.relative(cwd, path.join(o, x.name)).replace(/\\/g, '/'));
+    }
+  };
+  // im Home-Ordner oder auf einem ganzen Laufwerk nicht alles durchsuchen
+  if (cwd.toLowerCase() !== os.homedir().toLowerCase() && path.parse(cwd).root !== cwd) lauf(cwd, 0);
+  Object.assign(DATEI_CACHE, { cwd, zeit: Date.now(), liste: r });
+  return r;
+}
+function dateiTreffer() {
+  const m = /(?:^|\s)@([^\s@]*)$/.exec([...S.eingabe].slice(0, S.cursor).join(''));
+  if (!m) return [];
+  const q = m[1].toLowerCase();
+  const wert = (p) => {
+    const k = p.toLowerCase(), b = k.slice(k.lastIndexOf('/') + 1);
+    if (!q) return 1;
+    if (b.startsWith(q)) return 4;
+    if (b.includes(q)) return 3;
+    if (k.includes(q)) return 2;
+    let i = 0;
+    for (const ch of k) if (ch === q[i]) i++;
+    return i === q.length ? 1 : 0;
+  };
+  return projektDateien().map((p) => [wert(p), p]).filter((x) => x[0]).sort((a, b) => b[0] - a[0] || a[1].length - b[1].length).slice(0, 8).map((x) => x[1]);
+}
+function dateiEinsetzen(p) {
+  const z = [...S.eingabe];
+  const vor = z.slice(0, S.cursor).join('');
+  const m = /@([^\s@]*)$/.exec(vor);
+  if (!m) return;
+  const neu = vor.slice(0, m.index) + '@' + p + ' ';
+  S.eingabe = neu + z.slice(S.cursor).join('');
+  S.cursor = [...neu].length;
+  S.wahl = 0;
+}
+// erwaehnte Dateien gleich mitschicken (kleine ganz, grosse nur als Hinweis)
+function erwaehnt(text) {
+  const r = [];
+  for (const m of text.matchAll(/(?:^|\s)@([^\s@]+)/g)) {
+    const p = path.resolve(process.cwd(), m[1]);
+    try {
+      const st = fs.statSync(p);
+      if (!st.isFile()) continue;
+      r.push(st.size <= 12000 ? `\n\n[${m[1]}]\n\`\`\`\n${fs.readFileSync(p, 'utf8')}\n\`\`\`` : `\n\n[${m[1]} is large – read the parts you need with the read tool]`);
+    } catch {}
+  }
+  return r.join('');
 }
 
 // ---------- Senden ----------
@@ -725,7 +867,7 @@ function senden(text, vorgabe = {}) {
   // Coding-Agent: alles ausser "/file" (das macht Cowork wie bisher)
   const agentAn = !vorgabe.datei;
   if (agentAn) {
-    S.av.push({ role: 'user', content: text + (anhang ? `\n[attached: ${anhang}]` : '') });
+    S.av.push({ role: 'user', content: text + erwaehnt(text) + (anhang ? `\n[attached: ${anhang}]` : '') });
     if (!S.titel) S.titel = text.replace(/\s+/g, ' ').slice(0, 70);
     S.staende.beginne(text.slice(0, 60));
   }
@@ -739,7 +881,7 @@ function senden(text, vorgabe = {}) {
     agenten: vorgabe.agenten || undefined,
   };
   v.push(antwort);
-  const L = { antwort, start: Date.now(), req: null, gestoppt: false, ac: new AbortController(), agent: agentAn, modusStart: S.modus };
+  const L = { antwort, start: Date.now(), req: null, gestoppt: false, ac: new AbortController(), agent: agentAn, modusStart: S.modus, nurLesen: !!vorgabe.nurLesen };
   if (agentAn) args.agent = agentArgs(L, HAUPT());
   S.laeuft = L;
   S.tps = null; S.ttft = null; S.ausgabe = 0; S.prefill = null;
@@ -782,6 +924,7 @@ function schritt(L, args, leise = false) {
   return new Promise((fertig) => {
     let ende = false, letztes = null;
     const aus = (r) => { if (!ende) { ende = true; fertig(r); } };
+    if (L && !leise) { L.strom = null; L.textZu = false; }
     anfrage('POST', '/chat', args, { strom: true }).then(({ res, req }) => {
       if (L) L.req = req;
       let puffer = '';
@@ -821,7 +964,7 @@ const WNAME = { read: 'Read', edit: 'Edit', write: 'Write', list: 'List', grep: 
 function agentArgs(L, K) {
   const basis = { cwd: process.cwd(), modus: S.modus, regeln: A.projektRegeln(process.cwd()), todo: K.todo, zusatz: [S.ziel ? `The user's goal for this session: ${S.ziel}` : '', K.zusatz].filter(Boolean).join('\n') };
   const ohne = A.systemPrompt({ ...basis, ohneWerkzeuge: true });
-  const nurLesen = S.modus === 'plan' || S.modus === 'lesen';
+  const nurLesen = S.modus === 'plan' || S.modus === 'lesen' || !!(L && L.nurLesen);
   return L && L.ohneWerkzeuge ? { system: ohne, systemOhne: ohne, werkzeuge: [], nachrichten: K.av }
     : { system: A.systemPrompt(basis), systemOhne: ohne, werkzeuge: A.schemas(nurLesen), nachrichten: K.av };
 }
@@ -833,6 +976,7 @@ function textAbschliessen(L) {
   if (a.text) a.gesamt = (a.gesamt ? a.gesamt + '\n\n' : '') + a.text;
   a.text = ''; a.fertigZeilen = 0; a.teil = null; a.teilGedruckt = 0; a.st = { code: false }; a.erster = false; a.kopf = false; a.denken = '';
   L.roh = '';
+  L.textZu = false;
   L.tokensVorher = L.tokens || 0;
 }
 async function agentWeiter(L, args, r, K, aufgabe) {
@@ -859,9 +1003,9 @@ async function agentWeiter(L, args, r, K, aufgabe) {
     }
     textAbschliessen(L);
     L.werkzeuge = (L.werkzeuge || 0) + calls.length;
-    for (const x of calls) {
+    for (const [k, x] of calls.entries()) {
       if (L.gestoppt) { K.av.push({ role: 'tool', tool_call_id: x.id, content: 'Stopped by the user.' }); continue; }
-      const erg = await werkzeugLauf(L, x, K);
+      const erg = await werkzeugLauf(L, x, K, k);
       K.av.push({ role: 'tool', tool_call_id: x.id, content: erg });
     }
     if (L.gestoppt) return { fehler: 'stopped' };
@@ -872,33 +1016,98 @@ async function agentWeiter(L, args, r, K, aufgabe) {
   return r;
 }
 function hinweisZeile(t) { drucke(f(C.dunkel, '  ⎿ ') + f(C.gelb, t)); }
-// Nachfragen (Freigabe, Plan bauen?): Auswahl ueber der Eingabe, Tasten oder ↑↓ + Enter
-function frage(titel, optionen, lauf = null) {
+// Nachfragen (Freigabe, Plan bauen?): Kasten ueber der Eingabe, Tasten oder ↑↓ + Enter
+function frage(titel, optionen, lauf = null, mehr = {}) {
   return new Promise((ok) => {
-    S.frage = { titel, optionen, wahl: 0, lauf, ok: (t) => { if (S.frage && S.frage.ok) { S.frage = null; bald(); ok(t); } } };
+    S.frage = { titel, optionen, wahl: 0, lauf, info: mehr.info || '', warn: !!mehr.warn, ok: (t) => { if (S.frage && S.frage.ok) { S.frage = null; bald(); ok(t); } } };
     bald();
   });
 }
 function frageZeilen(w) {
   const fr = S.frage;
-  const r = ['', kuerze(f(C.hell + C.fett, '  ' + fr.titel), w)];
-  fr.optionen.forEach((o, i) => r.push(kuerze((i === fr.wahl ? f(C.hell, '  › ') : '    ') + f(i === fr.wahl ? C.hell : C.leise, `${o.taste}  ${o.text}`), w)));
-  r.push(f(C.dunkel, '  Enter to choose · Esc stops'));
+  const bw = Math.max(30, Math.min(w, 100));
+  const rc = fr.warn ? C.gelb : C.leise;
+  const innen = bw - 4;
+  const passe = (x) => (breite(x) > innen ? schneideFarbig(x, innen - 1) + f(C.dunkel, '…') : x);
+  const zeile = (x) => { x = passe(x); return f(rc, '│ ') + x + ' '.repeat(Math.max(0, innen - breite(x))) + f(rc, ' │'); };
+  const r = ['', f(rc, '╭' + '─'.repeat(bw - 2) + '╮'), zeile(f(C.hell + C.fett, fr.titel))];
+  if (fr.info) r.push(zeile(f(fr.warn ? C.gelb : C.leise, fr.info)));
+  r.push(zeile(''));
+  fr.optionen.forEach((o, i) => {
+    const an = i === fr.wahl;
+    r.push(zeile((an ? f(C.hell, '› ') : '  ') + f(an ? C.hell : C.leise, `${i + 1}. ${o.text}`) + f(C.dunkel, '  ' + o.taste)));
+  });
+  r.push(f(rc, '╰' + '─'.repeat(bw - 2) + '╯'));
+  r.push(f(C.dunkel, '  ↑↓ + Enter or ' + fr.optionen.map((o) => o.taste).join(' / ') + ' · Esc stops'));
   return r;
 }
-function werkzeugKopf(name, arg) {
-  return kuerze(f(C.hell, '● ') + f(C.hell + C.fett, WNAME[name] || name) + (arg ? ' ' + f(C.leise, arg.replace(/\s+/g, ' ')) : ''), spalten() - 1);
-}
-const DIFF_PLUS = bgRgb(24, 56, 34), DIFF_MINUS = bgRgb(66, 26, 30);
-function diffAnzeige(d, max = 40) {
+const PUNKT = { schreiben: C.gruen, befehl: C.code, lesen: C.leise, intern: C.leise };
+function werkzeugKopf(name, arg, farbe) {
+  const x = f(farbe || PUNKT[A.ART[name]] || C.hell, '● ') + f(C.hell + C.fett, WNAME[name] || name) + (arg ? ' ' + f(C.leise, String(arg).replace(/\s+/g, ' ')) : '');
   const w = spalten() - 1;
+  return breite(x) > w ? schneideFarbig(x, w - 1) + f(C.dunkel, '…') : x;
+}
+// eine Zeile einer neuen Datei: Nummer, gruener Strich, eingefaerbter Code
+function neueDateiZeile(nr, text, spr, st, w) {
+  const roh = String(text).replace(/\t/g, '  ');
+  const x = spr ? F.faerbe(roh, spr, st.hz) : { teile: [{ t: roh, art: 'text' }], zustand: null };
+  st.hz = x.zustand;
+  const m = malTeile(x.teile, w - 9);
+  return f(C.dunkel, String(nr).padStart(6) + ' ') + f(C.gruen, '│ ') + m.s + C.aus + (m.voll ? f(C.dunkel, '…') : '');
+}
+// geaenderte Zeile alt/neu: nur den Teil markieren, der sich wirklich unterscheidet
+function markiere(a, b) {
+  const x = a.text, y = b.text;
+  let p = 0;
+  while (p < x.length && p < y.length && x[p] === y[p]) p++;
+  let q = 0;
+  while (q < x.length - p && q < y.length - p && x[x.length - 1 - q] === y[y.length - 1 - q]) q++;
+  if (!p && !q) return;
+  if (x.length - p - q > x.length * 0.7 && y.length - p - q > y.length * 0.7) return;
+  a.von = p; a.bis = x.length - q; b.von = p; b.bis = y.length - q;
+}
+function diffAnzeige(d, pfad, max = 60) {
+  const w = spalten() - 1;
+  const spr = F.sprache(pfad);
+  if (d.zeilen.length && d.zeilen.every((z) => z.art === '+')) {
+    const st = { hz: null };
+    const r = d.zeilen.slice(0, max).map((z, i) => neueDateiZeile(z.neu || i + 1, z.text, spr, st, w));
+    if (d.zeilen.length > max) r.push(f(C.dunkel, `         … ${d.zeilen.length - max} more lines`));
+    return r;
+  }
+  const z = d.zeilen.slice(0, max).map((x) => ({ ...x, text: String(x.text).replace(/\t/g, '  ') }));
+  // in jedem Aenderungsblock erst die alten (−), dann die neuen (+) Zeilen
+  for (let i = 0; i < z.length;) {
+    if (z[i].art !== '+' && z[i].art !== '-') { i++; continue; }
+    let e = i;
+    while (e < z.length && (z[e].art === '+' || z[e].art === '-')) e++;
+    const block = z.slice(i, e);
+    z.splice(i, e - i, ...block.filter((x) => x.art === '-'), ...block.filter((x) => x.art === '+'));
+    i = e;
+  }
+  for (let i = 0; i < z.length;) {
+    if (z[i].art !== '-') { i++; continue; }
+    let a = i;
+    while (a < z.length && z[a].art === '-') a++;
+    let b = a;
+    while (b < z.length && z[b].art === '+') b++;
+    if (b - a === a - i) for (let k = 0; k < a - i; k++) markiere(z[i + k], z[a + k]);
+    i = Math.max(b, i + 1);
+  }
+  const stAlt = { hz: null }, stNeu = { hz: null };
   const r = [];
-  const nr = (n) => String(n == null ? '' : n).padStart(4);
-  for (const z of d.zeilen.slice(0, max)) {
-    if (z.art === '…') { r.push(f(C.dunkel, '         ⋮')); continue; }
-    const t = kuerze(`    ${nr(z.art === '-' ? z.alt : z.neu)} ${z.art === ' ' ? ' ' : z.art} ${String(z.text).replace(/\t/g, '  ')}`, w);
-    const bg = z.art === '+' ? DIFF_PLUS : z.art === '-' ? DIFF_MINUS : '';
-    r.push(bg ? bg + (z.art === '+' ? C.gruen : C.rot) + t + ' '.repeat(Math.max(0, w - breite(t))) + C.aus : f(C.leise, t));
+  for (const x of z) {
+    if (x.art === '…') { r.push(f(C.dunkel, '      ⋮')); stAlt.hz = stNeu.hz = null; continue; }
+    const st = x.art === '-' ? stAlt : stNeu;
+    const y = spr ? F.faerbe(x.text, spr, st.hz) : { teile: [{ t: x.text, art: 'text' }], zustand: null };
+    st.hz = y.zustand;
+    if (x.art === ' ') stAlt.hz = stNeu.hz;
+    const bg = x.art === '+' ? DIFF.plus : x.art === '-' ? DIFF.minus : '';
+    const stark = x.art === '+' ? DIFF.plusStark : x.art === '-' ? DIFF.minusStark : '';
+    const nr = String((x.art === '-' ? x.alt : x.neu) ?? '').padStart(6);
+    const vorn = bg + (x.art === ' ' ? C.dunkel : x.art === '+' ? C.gruen : C.rot) + nr + ' ' + (x.art === ' ' ? ' ' : x.art) + ' ';
+    const m = malTeile(y.teile, w - 9, bg, stark, x.von ?? -1, x.bis ?? -1);
+    r.push(vorn + m.s + (bg ? bg + ' '.repeat(Math.max(0, w - 9 - m.b)) : '') + C.aus);
   }
   if (d.zeilen.length > max) r.push(f(C.dunkel, `         … ${d.zeilen.length - max} more lines`));
   return r;
@@ -907,35 +1116,122 @@ function todoAnzeige(liste) {
   if (!liste.length) return [f(C.dunkel, '    (no tasks)')];
   return liste.map((t) => (t.status === 'done' ? f(C.dunkel, '    ☒ ' + (FARBE ? '\x1b[9m' : '') + t.text) : t.status === 'in_progress' ? f(C.hell, '    ◼ ' + t.text) : f(C.leise, '    ☐ ' + t.text)));
 }
-async function werkzeugLauf(L, x, K) {
+// Lesen, Suchen, Auflisten: wie bei Codex in einer Gruppe "Explored" sammeln
+const LESEN = new Set(['read', 'list', 'grep']);
+function erkundet(L, zeile) {
+  const weiter = L.gruppe != null && L.gruppe === druckZaehler;
+  drucke(weiter ? '    ' + zeile : ['', f(C.leise, '● ') + f(C.hell + C.fett, 'Explored'), f(C.dunkel, '  ⎿ ') + zeile]);
+  L.gruppe = druckZaehler;
+}
+function erkundArg(x, cwd) {
+  const a = x.args || {};
+  if (x.name === 'read') return A.rel(cwd, String(a.path || a.file || a.file_path || '.')) + (a.offset ? ` (from line ${a.offset})` : '');
+  if (x.name === 'list') return (a.pattern || 'all files') + (a.path ? ' in ' + A.rel(cwd, String(a.path)) : '');
+  return '"' + String(a.pattern || a.query || '') + '"' + (a.glob ? ' in ' + a.glob : a.path ? ' in ' + A.rel(cwd, String(a.path)) : '');
+}
+// ---------- Code laeuft beim Schreiben durch (wie bei OpenCode) ----------
+// Werte aus noch unfertigem JSON lesen: {"path":"a.js","content":"zeile 1\nzei…
+function teilWert(json, ...namen) {
+  for (const n of namen) {
+    const m = new RegExp('"' + n + '"\\s*:\\s*"').exec(json);
+    if (!m) continue;
+    let i = m.index + m[0].length, r = '';
+    while (i < json.length) {
+      const ch = json[i];
+      if (ch === '"') return { wert: r, fertig: true };
+      if (ch === '\\') {
+        const e = json[i + 1];
+        if (e === undefined) break;
+        if (e === 'u') { if (i + 6 > json.length) break; r += String.fromCharCode(parseInt(json.slice(i + 2, i + 6), 16)); i += 6; continue; }
+        r += { n: '\n', t: '\t', r: '', b: '', f: '' }[e] ?? e;
+        i += 2;
+        continue;
+      }
+      r += ch;
+      i++;
+    }
+    return { wert: r, fertig: false };
+  }
+  return null;
+}
+function stromZeilen(st, zeilen) {
+  if (!zeilen.length) return;
+  const w = spalten() - 1;
+  drucke(zeilen.map((z) => neueDateiZeile(++st.gedruckt, z, st.spr, st, w)));
+}
+function stroemen(L, wt) {
+  const a = L.antwort;
+  if (!L.strom || L.strom.i !== wt.i) {
+    L.strom = { i: wt.i, name: wt.name, gedruckt: 0, hz: null, pfad: null };
+    // Text davor fertig drucken – ab jetzt kommt das Werkzeug
+    if (a.text && !L.textZu) { zeilenRaus(L, true); a.teil = null; if (a.st.code) { drucke(f(C.dunkel, '  ╰─')); a.st.code = false; } }
+    L.textZu = true;
+  }
+  const st = L.strom;
+  const nurLesen = S.modus === 'plan' || S.modus === 'lesen' || L.nurLesen;
+  if ((wt.name !== 'write' && wt.name !== 'edit') || nurLesen) { a.werkzeug = 'Preparing ' + (WNAME[wt.name] || wt.name).toLowerCase(); bald(); return; }
+  const p = teilWert(wt.args, 'path', 'file_path', 'file');
+  if (!p || !p.fertig) { a.werkzeug = wt.name === 'write' ? 'Writing a file' : 'Editing a file'; bald(); return; }
+  if (st.pfad == null) {
+    st.pfad = p.wert;
+    st.neu = wt.name === 'write' && !fs.existsSync(path.resolve(process.cwd(), p.wert));
+    st.spr = F.sprache(p.wert);
+  }
+  const inhalt = wt.name === 'write' ? teilWert(wt.args, 'content', 'text') : teilWert(wt.args, 'new', 'new_string');
+  if (!inhalt) { a.werkzeug = (wt.name === 'write' ? 'Writing ' : 'Editing ') + st.pfad; bald(); return; }
+  const zeilen = inhalt.wert.split('\n');
+  if (st.neu) {
+    if (!st.kopf) { drucke(['', werkzeugKopf('write', A.rel(process.cwd(), path.resolve(process.cwd(), st.pfad)) + '  (new file)')]); st.kopf = true; }
+    stromZeilen(st, zeilen.slice(st.gedruckt, zeilen.length - 1));
+    a.werkzeug = 'Writing ' + st.pfad + ' · ' + st.gedruckt + (st.gedruckt === 1 ? ' line' : ' lines');
+  } else {
+    st.vorschau = zeilen.slice(-6);
+    a.werkzeug = (wt.name === 'write' ? 'Rewriting ' : 'Editing ') + st.pfad;
+  }
+  bald();
+}
+async function werkzeugLauf(L, x, K, k) {
   const cwd = process.cwd();
+  L.aktTodo = K.todo;
+  if (L.strom) L.strom.vorschau = null;
   const ctx = {
     cwd, staende: S.staende, todo: K.todo, nurDateien: K.nurDateien, signal: L.ac.signal,
     beiAusgabe: (t) => { const l = t.replace(/\x1b\[[0-9;?]*[A-Za-z]/g, '').trimEnd().split(/\r?\n/).pop() || ''; L.antwort.werkzeugZeile = l.slice(0, 200); },
   };
   const pl = A.plane(x.name, x.args, ctx);
-  const arg = x.name === 'bash' ? String(x.args.command || x.args.cmd || '') : pl.titel || '';
+  const lesen = LESEN.has(x.name);
+  const arg = x.name === 'bash' ? String(x.args.command || x.args.cmd || '') : lesen ? erkundArg(x, cwd) : pl.titel || A.rel(cwd, String(x.args.path || ''));
   if (pl.fehler) {
-    drucke([werkzeugKopf(x.name, arg || A.rel(cwd, String(x.args.path || ''))), f(C.dunkel, '  ⎿ ') + f(C.rot, kuerze(pl.fehler, spalten() - 8))]);
+    if (lesen) erkundet(L, f(C.text, WNAME[x.name]) + ' ' + f(C.leise, arg) + f(C.rot, ' · ' + kuerze(pl.fehler, 140)));
+    else drucke(['', werkzeugKopf(x.name, arg, C.rot), f(C.dunkel, '  ⎿ ') + f(C.rot, kuerze(pl.fehler, spalten() - 8))]);
     return 'Error: ' + pl.fehler;
   }
-  const nurLesen = S.modus === 'plan' || S.modus === 'lesen';
+  const nurLesen = S.modus === 'plan' || S.modus === 'lesen' || L.nurLesen;
   const aendert = pl.art === 'schreiben' || pl.art === 'befehl';
   if (aendert && nurLesen) {
-    drucke([werkzeugKopf(x.name, arg), f(C.dunkel, '  ⎿ ') + f(C.gelb, `not in ${MODUS_NAME[S.modus]} – only looking`)]);
-    return `Not allowed in ${MODUS_NAME[S.modus]}: you can only read now. Describe the change in your plan instead.`;
+    const wo = L.nurLesen ? 'a review' : MODUS_NAME[S.modus];
+    drucke(['', werkzeugKopf(x.name, arg, C.gelb), f(C.dunkel, '  ⎿ ') + f(C.gelb, `not in ${wo} – only looking`)]);
+    return `Not allowed in ${wo}: you can only read now. Describe the change instead.`;
   }
-  // Kopf + Vorschau (Diff), dann ggf. fragen
-  const kopf = [werkzeugKopf(x.name, pl.neu ? arg + '  (new file)' : arg)];
-  if (pl.diff) kopf.push(...diffAnzeige(pl.diff));
-  drucke(kopf);
+  // neue Datei lief schon beim Schreiben durch: nur noch den Rest zeigen
+  const st = L.strom && L.strom.kopf && L.strom.i === k && L.strom.name === x.name && pl.pfad && path.resolve(cwd, L.strom.pfad).toLowerCase() === String(pl.pfad).toLowerCase() ? L.strom : null;
+  if (st) {
+    const zeilen = String(x.args.content ?? x.args.text ?? '').replace(/\r/g, '').split('\n');
+    if (zeilen.length > 1 && zeilen[zeilen.length - 1] === '') zeilen.pop();
+    stromZeilen(st, zeilen.slice(st.gedruckt));
+  } else if (!lesen) {
+    const kopf = ['', werkzeugKopf(x.name, pl.neu ? arg + '  (new file)' : arg)];
+    if (pl.diff) kopf.push(...diffAnzeige(pl.diff, pl.pfad || arg));
+    drucke(kopf);
+  }
   const fragen = aendert && ((S.modus === 'ask' && !S.erlaubt.has(pl.art)) || pl.ausserhalb || pl.gefaehrlich);
   if (fragen) {
-    const was = pl.art === 'befehl' ? 'Run this command?' : pl.neu ? `Create ${pl.titel}?` : `Apply this change to ${pl.titel}?`;
+    const titel = pl.art === 'befehl' ? 'Run this command?' : pl.neu ? `Create ${pl.titel}?` : `Apply this change to ${pl.titel}?`;
+    const info = pl.gefaehrlich ? '⚠ This command can delete or overwrite things.' : pl.ausserhalb ? 'This is outside the project folder.' : '';
     const opt = [{ taste: 'y', text: 'Yes' }];
     if (!pl.ausserhalb && !pl.gefaehrlich) opt.push({ taste: 'a', text: pl.art === 'befehl' ? 'Yes, and don\'t ask again for commands this session' : 'Yes, and don\'t ask again for file changes this session' });
     opt.push({ taste: 'n', text: 'No – tell Glowline Code what to do instead' });
-    const antwort = await frage(pl.gefaehrlich ? '⚠ ' + was + ' (this command can delete or overwrite things)' : pl.ausserhalb ? was + ' (outside the project folder)' : was, opt, L);
+    const antwort = await frage(titel, opt, L, { info, warn: pl.gefaehrlich || pl.ausserhalb });
     if (antwort === 'stopp') return 'Stopped by the user.';
     if (antwort === 'n') {
       drucke(f(C.dunkel, '  ⎿ ') + f(C.gelb, 'Declined'));
@@ -943,12 +1239,16 @@ async function werkzeugLauf(L, x, K) {
     }
     if (antwort === 'a') S.erlaubt.add(pl.art);
   }
-  L.antwort.werkzeug = x.name === 'bash' ? 'Running ' + arg.slice(0, 60) : (WNAME[x.name] || x.name) + (arg ? ' ' + arg.slice(0, 60) : '');
+  L.antwort.werkzeug = x.name === 'bash' ? 'Running ' + arg.slice(0, 60) : lesen ? (WNAME[x.name] === 'Search' ? 'Searching ' : WNAME[x.name] + 'ing ') + arg.slice(0, 60) : (WNAME[x.name] || x.name) + (arg ? ' ' + arg.slice(0, 60) : '');
   L.antwort.werkzeugZeile = '';
   bald();
   let erg;
   try { erg = await pl.anwenden(); } catch (e) { erg = { ausgabe: 'Error: ' + e.message, fehler: true }; }
   L.antwort.werkzeug = null;
+  if (lesen) {
+    erkundet(L, f(C.text, WNAME[x.name]) + ' ' + f(C.leise, arg) + f(erg.fehler ? C.rot : C.dunkel, ' · ' + kuerze(String(erg.fehler ? erg.ausgabe : erg.anzeige || 'done'), 100)));
+    return erg.ausgabe;
+  }
   const r = [];
   if (erg.fehler) r.push(f(C.dunkel, '  ⎿ ') + f(C.rot, kuerze(erg.ausgabe, spalten() - 8)));
   else if (x.name === 'edit' || x.name === 'write') {
@@ -956,6 +1256,9 @@ async function werkzeugLauf(L, x, K) {
     if (erg.format) t.push('formatted with ' + erg.format);
     r.push(f(C.dunkel, '  ⎿ ') + f(C.leise, t.join(' · ')) + (erg.probleme ? f(C.gelb, ' · problems found – fixing') : ''));
     if (erg.probleme) for (const z of erg.probleme.split('\n').slice(0, 3)) r.push(f(C.dunkel, '    ') + f(C.gelb, kuerze(z, spalten() - 6)));
+    const d = (L.dateien = L.dateien || new Map()).get(pl.pfad) || { plus: 0, minus: 0 };
+    d.plus += pl.diff.plus; d.minus += pl.diff.minus;
+    L.dateien.set(pl.pfad, d);
   } else if (x.name === 'bash') {
     r.push(f(C.dunkel, '  ⎿ ') + f(erg.code === 0 ? C.leise : C.gelb, erg.anzeige || ''));
     const z = String(erg.text || '').split('\n').filter((y) => y.trim());
@@ -963,6 +1266,7 @@ async function werkzeugLauf(L, x, K) {
   } else if (x.name === 'todo') r.push(...todoAnzeige(K.todo));
   else r.push(f(C.dunkel, '  ⎿ ') + f(C.leise, erg.anzeige || 'done'));
   drucke(r);
+  if (x.name === 'todo') L.todoGedruckt = druckZaehler;
   return erg.ausgabe;
 }
 // ---------- Kontext: alte Ergebnisse kuerzen, bei ~70 % zusammenfassen ----------
@@ -1062,6 +1366,8 @@ function empfange(L, p) {
   if (p.modell) { a.modell = p.modell; S.zuletztModell = p.modell; }
   if (p.medien) a.medien = { ...(a.medien || {}), ...p.medien };
   if ('datei' in p) a.datei = p.datei ? { ...(a.datei || {}), ...p.datei } : null;
+  if (p.werkzeugTeil && L.agent) stroemen(L, p.werkzeugTeil);
+  if (p.text != null && L.agent && L.textZu) { L.roh = p.text; p = { ...p, text: null }; }
   if (p.text != null && L.agent) { L.roh = p.text; p = { ...p, text: p.text.replace(/<tool_call>[\s\S]*$|```(?:json)?\s*\{\s*"(?:name|tool)"[\s\S]*$/, '') }; }
   if (p.text != null && !p.fertig) { a.text = p.text; zeilenRaus(L, false); }
   if (p.text != null && p.fertig) a.text = p.text;
@@ -1114,6 +1420,12 @@ function zeilenRaus(L, alles) {
   } else a.teil = null;
   if (neu.length) drucke(neu);
 }
+function dateienText(L) {
+  if (!L.dateien || !L.dateien.size) return '';
+  let p = 0, m = 0;
+  for (const d of L.dateien.values()) { p += d.plus; m += d.minus; }
+  return `${L.dateien.size} ${L.dateien.size === 1 ? 'file' : 'files'} +${p} −${m}`;
+}
 async function abschliessen(L, fehler) {
   const a = L.antwort;
   if (a.text) zeilenRaus(L, true);
@@ -1150,7 +1462,7 @@ async function abschliessen(L, fehler) {
   }
   // kurze Statistik
   if (!fehler && (a.text || L.werkzeuge) && !(a.medien && a.medien.dateien)) {
-    const t = [modellName(a.modell || L.modell || S.fest), a.rolle && ROLLE[a.rolle], L.werkzeuge ? L.werkzeuge + (L.werkzeuge === 1 ? ' tool' : ' tools') : '', sekunden(L.start), S.tps && a.text ? Math.round(S.tps) + ' tok/s' : ''].filter(Boolean);
+    const t = [modellName(a.modell || L.modell || S.fest), a.rolle && ROLLE[a.rolle], L.werkzeuge ? L.werkzeuge + (L.werkzeuge === 1 ? ' tool' : ' tools') : '', dateienText(L), sekunden(L.start), S.tps && a.text ? Math.round(S.tps) + ' tok/s' : ''].filter(Boolean);
     drucke(f(C.dunkel, '  ⎿ ' + t.join(' · ')));
     // mitgeschickte Notizen aus dem Obsidian-Vault
     if (a.notizen && a.notizen.length) drucke(f(C.dunkel, '  ◆ from your notes: ') + f(C.leise, a.notizen.map((x) => x.titel).join(', ')));
@@ -1268,7 +1580,7 @@ async function befehlOderSenden(text) {
       const r = [f(C.hell + C.fett, '  Commands')];
       for (const x of BEFEHLE) r.push(kuerze('  ' + f(C.hell, ('/' + x.n + (x.arg ? ' ' + x.arg : '')).padEnd(24)) + f(C.leise, x.info), w));
       r.push('', f(C.hell + C.fett, '  Keys'));
-      for (const [k, i] of [['Enter', 'send'], ['Shift+Tab', 'mode: ask → auto → plan'], ['y / a / n', 'answer a question (allow / always / no)'], ['Ctrl+J or \\ + Enter', 'new line'], ['Esc', 'stop the answer'], ['↑ ↓', 'earlier messages'], ['Tab', 'complete a command'], ['Ctrl+O', 'open the last image, video or file'], ['Hold Space', 'talk – release it and the text is typed in'], ['Ctrl+L', 'clear the screen'], ['Ctrl+C', 'stop / clear / exit']]) r.push('  ' + f(C.hell, k.padEnd(24)) + f(C.leise, i));
+      for (const [k, i] of [['Enter', 'send'], ['Shift+Tab', 'mode: ask → auto → plan'], ['@', 'mention a file (Tab or Enter picks it)'], ['y / a / n', 'answer a question (allow / always / no)'], ['Ctrl+J or \\ + Enter', 'new line'], ['Esc', 'stop the answer'], ['↑ ↓', 'earlier messages'], ['Tab', 'complete a command'], ['Ctrl+O', 'open the last image, video or file'], ['Hold Space', 'talk – release it and the text is typed in'], ['Ctrl+L', 'clear the screen'], ['Ctrl+C', 'stop / clear / exit']]) r.push('  ' + f(C.hell, k.padEnd(24)) + f(C.leise, i));
       r.push('', f(C.leise, '  Drag an image or video into the window to attach it (e.g. “upscale” or “what is in it?”).'), f(C.leise, '  Files you ask for are saved in this folder: ' + kurzPfad(process.cwd())));
       lokal(r);
       break;
@@ -1347,6 +1659,63 @@ async function befehlOderSenden(text) {
       S.verlauf = (j.anzeige || []).map((n) => ({ role: n.role, content: n.content, text: n.content }));
       const r = [f(C.hell, '● ') + f(C.hell + C.fett, 'Resumed ') + f(C.text, j.titel) + f(C.leise, ' · ' + kurzPfad(process.cwd()))];
       for (const n of (j.anzeige || []).slice(-4)) r.push(kuerze(f(C.dunkel, n.role === 'user' ? '  › ' : '  ● ') + f(n.role === 'user' ? C.text : C.leise, n.content.replace(/\s+/g, ' ')), w));
+      lokal(r);
+      break;
+    }
+    case 'diff': {
+      const r = [];
+      let n = 0;
+      for (const d of S.staende.sitzung()) {
+        let jetzt = null;
+        try { jetzt = fs.readFileSync(d.pfad, 'utf8'); } catch {}
+        const alt = d.alt == null ? null : d.alt.toString('utf8');
+        if (alt === jetzt) continue;
+        n++;
+        const rp = A.rel(process.cwd(), d.pfad);
+        if (jetzt == null) { r.push('', f(C.rot, '● ') + f(C.hell + C.fett, rp) + f(C.leise, '  removed')); continue; }
+        const df = A.diff(alt, jetzt);
+        r.push('', f(C.gruen, '● ') + f(C.hell + C.fett, rp) + f(C.leise, alt == null ? `  new · ${df.plus} ${df.plus === 1 ? 'line' : 'lines'}` : `  +${df.plus} −${df.minus}`), ...diffAnzeige(df, d.pfad, 80));
+      }
+      if (!n) { hinweis('No file changes in this session yet'); break; }
+      lokal([f(C.hell + C.fett, `  Changes in this session · ${n} ${n === 1 ? 'file' : 'files'}`), ...r]);
+      break;
+    }
+    case 'review': {
+      if (S.laeuft) { hinweis('Wait until the answer is done'); break; }
+      let stoff = '';
+      for (const d of S.staende.sitzung()) {
+        let jetzt = null;
+        try { jetzt = fs.readFileSync(d.pfad, 'utf8'); } catch {}
+        const alt = d.alt == null ? null : d.alt.toString('utf8');
+        if (alt === jetzt) continue;
+        const rp = A.rel(process.cwd(), d.pfad);
+        if (jetzt == null) { stoff += `--- ${rp} (removed)\n`; continue; }
+        stoff += `--- ${rp}${alt == null ? ' (new file)' : ''}\n` + A.diff(alt, jetzt).zeilen.map((z) => (z.art === '…' ? '...' : `${z.art} ${z.neu ?? z.alt ?? ''}: ${z.text}`)).join('\n') + '\n';
+      }
+      let woher = 'the changes made in this session';
+      if (!stoff.trim()) {
+        try { stoff = require('child_process').execFileSync('git', ['diff', '--no-color', 'HEAD'], { cwd: process.cwd(), encoding: 'utf8', maxBuffer: 8e6, windowsHide: true, timeout: 15000, stdio: ['ignore', 'pipe', 'ignore'] }); woher = 'the uncommitted git changes'; } catch {}
+      }
+      if (!stoff.trim()) { hinweis('Nothing to review – no changes in this session and no uncommitted git changes'); break; }
+      senden(`Review ${woher} below. Look for bugs, edge cases, security problems, broken behaviour and leftovers (debug code, TODOs). Read the surrounding code with read/grep where you need context. Don't change any files.\nAnswer with a list of findings, most severe first, each with file:line and a one-line fix idea, then a one-line verdict. If it all looks good, say so.${rest ? '\nFocus on: ' + rest : ''}\n\n\`\`\`diff\n${stoff.slice(0, 24000)}\n\`\`\``, { anzeige: '/review' + (rest ? ' ' + rest : ''), nurLesen: true });
+      break;
+    }
+    case 'status': {
+      const id = S.fest || S.zuletztModell;
+      const ctx = bekannterKontext(id);
+      const r = [f(C.hell + C.fett, '  Status')];
+      const zeile = (k, v) => r.push(kuerze('  ' + f(C.leise, k.padEnd(10)) + v, w));
+      const zweig = gitZweig(process.cwd());
+      const rg = A.projektRegeln(process.cwd());
+      const ch = S.staende.sitzung().length;
+      zeile('Model', f(C.text, S.fest ? modellName(S.fest) + ' (fixed)' : 'Auto' + (S.zuletztModell ? ' · last: ' + modellName(S.zuletztModell) : '')));
+      zeile('Mode', f(C.text, MODUS_NAME[S.modus]) + (S.erlaubt.size ? f(C.dunkel, ' · always allowed: ' + [...S.erlaubt].map((x) => (x === 'befehl' ? 'commands' : 'file changes')).join(', ')) : ''));
+      zeile('Folder', f(C.text, kurzPfad(process.cwd())) + (zweig ? f(C.dunkel, '  ⎇ ' + zweig) : ''));
+      zeile('Rules', rg.length ? f(C.text, rg.map((x) => kurzPfad(x.pfad)).join(', ')) : f(C.dunkel, 'none – /init writes an AGENTS.md'));
+      zeile('Context', S.kontext ? f(C.text, kurzZahl(S.kontext) + (ctx ? ' / ' + kurzZahl(ctx) + ` (${Math.round((S.kontext / ctx) * 100)}%)` : '') + ' tokens') : f(C.dunkel, '–'));
+      zeile('Session', f(C.text, S.titel || 'new') + f(C.dunkel, ` · ${S.av.length} messages`));
+      zeile('Changes', ch ? f(C.text, `${ch} ${ch === 1 ? 'file' : 'files'}`) + f(C.dunkel, ' · /diff shows them · /undo takes back the last') : f(C.dunkel, 'none yet'));
+      if (S.todo.length) zeile('Tasks', f(C.text, `${S.todo.filter((t) => t.status === 'done').length}/${S.todo.length} done`));
       lokal(r);
       break;
     }
@@ -1595,7 +1964,7 @@ function absenden() {
   if (tr.length) {
     const b = tr[S.wahl] || tr[0];
     // Befehl mit Argument: erst vervollstaendigen, ohne Argument direkt ausfuehren
-    if (b.arg && !['model', 'upscale', 'goal', 'thinking', 'effort', 'autostart', 'update', 'mode', 'resume', 'plan'].includes(b.n)) { S.eingabe = '/' + b.n + ' '; S.cursor = [...S.eingabe].length; bald(); return; }
+    if (b.arg && !['model', 'upscale', 'goal', 'thinking', 'effort', 'autostart', 'update', 'mode', 'resume', 'plan', 'review'].includes(b.n)) { S.eingabe = '/' + b.n + ' '; S.cursor = [...S.eingabe].length; bald(); return; }
     S.eingabe = '/' + b.n;
   }
   // "\" am Zeilenende + Enter = neue Zeile
@@ -1633,6 +2002,14 @@ function taste(k) {
     else if (k === '\r') fr.ok(fr.optionen[fr.wahl].taste);
     else if (k === '\x1b' || k === '\x03') { if (fr.lauf && S.laeuft === fr.lauf) S.laeuft.stopp(); else fr.ok('n'); }
     else { const o = fr.optionen.find((y) => y.taste === k.toLowerCase() || String(fr.optionen.indexOf(y) + 1) === k); if (o) fr.ok(o.taste); }
+    bald();
+    return;
+  }
+  const dt = dateiTreffer();
+  if (dt.length && ['\x1b[A', '\x1bOA', '\x1b[B', '\x1bOB', '\t', '\r'].includes(k)) {
+    S.wahl = Math.min(S.wahl, dt.length - 1);
+    if (k === '\t' || k === '\r') dateiEinsetzen(dt[S.wahl] || dt[0]);
+    else S.wahl = (S.wahl + (k.endsWith('A') ? dt.length - 1 : 1)) % dt.length;
     bald();
     return;
   }

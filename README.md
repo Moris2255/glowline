@@ -123,7 +123,9 @@ Say hi to **Glim**, Glowline's mascot – a little firefly. When it flies, it le
 Glowline Code works **in the folder you start it in**, like Claude Code, Codex or OpenCode – but with a small, simple tool set that local models handle well:
 
 - **Tools:** `read` (files and folders), `edit` (replace text), `write` (new / whole files), `list` (glob like `src/**/*.ts`), `grep` (search), `bash` (PowerShell commands: tests, builds, git) and `todo` (a live task list).
-- **Diffs:** every change shows up as a coloured diff (green = new, red = removed) before it is written.
+- **Code runs by live** while the model writes a new file (like OpenCode) – line numbers and syntax colours for JS/TS, Python, HTML, CSS, JSON, Go, Rust, C#, Java, PowerShell, SQL, YAML and more.
+- **Diffs:** every change shows up as a coloured diff (red = removed, green = new) with syntax colours, and only the words that really changed are highlighted.
+- **Clean steps:** reading, listing and searching are grouped into one *Explored* block (like Codex), approval questions sit in a box, the task list shows live under the status line, and each answer ends with a short line: model · tools · files changed · time.
 - **Approval modes** – **Shift+Tab** cycles them, `/mode` lists them:
   - *ask* (default): reads freely, asks before each file change or command – `y` yes, `a` yes and don't ask again this session, `n` no.
   - *auto*: changes files and runs commands without asking. Risky commands (deleting folders, `git reset --hard`, force push …) and writes outside the project still ask.
@@ -136,6 +138,9 @@ Glowline Code works **in the folder you start it in**, like Claude Code, Codex o
 - **Rescues broken tool calls:** small models often write the tool call as text (`<tool_call>{…}</tool_call>` or a JSON block) instead of really calling it – Glowline recognises that and runs it anyway. Models without tool support get the tools as text.
 - **Memory stays small:** old tool outputs are shortened, and at ~70 % of the model's context the conversation is compacted into a summary (or with `/compact`) – no endless “autocompact” loops.
 - **Sessions:** every chat is saved – `/resume` lists them (this folder first), `/resume 3` continues one.
+- **`@file`** mentions a file – type `@` and pick from the list with Tab or Enter; small files are sent along right away.
+- **`/diff`** shows all file changes of the session, **`/review`** lets the model check them (or your uncommitted git changes) for bugs without changing anything, **`/status`** shows model, mode, folder, project rules, context and changes at a glance.
+- The bottom line shows the mode, how full the model's context is and the task progress; the header shows the project rules and the git branch.
 - `/file …` still makes a single file the quick Cowork way; images, videos, voice and upscales still go to the Studio.
 
 - **Images and videos** show up as a small colour preview right in the terminal, plus a clickable path – **Ctrl+O** opens the last result.

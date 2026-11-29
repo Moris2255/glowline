@@ -234,7 +234,7 @@ async function streameChat({ b, w, model }, system, msgs, { signal, ohneDenken =
         }
       }
     }
-    if (beiTeil) beiTeil(trenne());
+    if (beiTeil) { const t = trenne(); const l = aufrufe[aufrufe.length - 1]; if (werkzeuge && l && l.name) t.werkzeugTeil = { i: aufrufe.length - 1, name: l.name, args: l.args }; beiTeil(t); }
   }
   const fertig = trenne();
   if (werkzeuge) fertig.werkzeuge = aufrufe.filter((a) => a && a.name).map((a, i) => ({ id: a.id || 'call_' + i + '_' + Date.now().toString(36), name: a.name, args: a.args }));
@@ -1968,6 +1968,14 @@ async function testLauf(ordner) {
       const sse = (r, teile) => { r.writeHead(200, { 'content-type': 'text/event-stream' }); for (const t of teile) r.write('data: ' + JSON.stringify(t) + '\n\n'); r.write('data: [DONE]\n\n'); r.end(); };
       const textA = (t) => [{ choices: [{ index: 0, delta: { role: 'assistant', content: t } }] }, { choices: [{ index: 0, delta: {}, finish_reason: 'stop' }], usage: { prompt_tokens: 100, completion_tokens: 10 } }];
       const toolA = (name, args) => [{ choices: [{ index: 0, delta: { role: 'assistant', content: '', tool_calls: [{ index: 0, id: 'c' + Date.now(), type: 'function', function: { name, arguments: JSON.stringify(args) } }] } }] }, { choices: [{ index: 0, delta: {}, finish_reason: 'tool_calls' }] }];
+      const toolLangsam = async (r, name, args) => {
+        r.writeHead(200, { 'content-type': 'text/event-stream' });
+        const roh = JSON.stringify(args);
+        r.write('data: ' + JSON.stringify({ choices: [{ index: 0, delta: { role: 'assistant', content: '', tool_calls: [{ index: 0, id: 'cl' + Date.now(), type: 'function', function: { name, arguments: '' } }] } }] }) + '\n\n');
+        for (let i = 0; i < roh.length; i += 12) { r.write('data: ' + JSON.stringify({ choices: [{ index: 0, delta: { tool_calls: [{ index: 0, function: { arguments: roh.slice(i, i + 12) } }] } }] }) + '\n\n'); await warte(25); }
+        r.write('data: ' + JSON.stringify({ choices: [{ index: 0, delta: {}, finish_reason: 'tool_calls' }] }) + '\n\ndata: [DONE]\n\n');
+        r.end();
+      };
       const fake = http.createServer(async (q, r) => {
         let b = '';
         for await (const x of q) b += x;
@@ -1987,7 +1995,10 @@ async function testLauf(ordner) {
         if (/summarize/i.test(sys)) return sse(r, textA('- goal: testing Glowline Code'));
         const sm = /^You are subagent (\d)/.exec(ersteU);
         if (sm) return sse(r, nachU ? textA('built part ' + sm[1]) : toolA('write', { path: sm[1] === '1' ? 'sub_a.js' : 'sub_b.js', content: 'module.exports = ' + sm[1] + ';\n' }));
-        if (/HELLO/.test(u)) return sse(r, nachU === 0 ? toolA('write', { path: 'hello.js', content: 'console.log("hi");\n' }) : nachU === 1 ? toolA('bash', { command: 'Write-Output glowline-ok' }) : textA('Done – created hello.js.'));
+        if (/HELLO/.test(u) && nachU === 0) return toolLangsam(r, 'write', { path: 'hello.js', content: 'const a = 1;\nfunction gruss(n) {\n  return "hi " + n;\n}\nconsole.log("hi");\n' });
+        if (/Review the changes/.test(u)) return sse(r, textA('No problems found. Verdict: looks good.'));
+        if (/EDITME/.test(u)) return sse(r, nachU === 0 ? toolA('edit', { path: 'sub_a.js', old: 'module.exports = 1;', new: 'module.exports = 42;' }) : textA('edited'));
+        if (/HELLO/.test(u)) return sse(r, nachU === 0 ? null : nachU === 1 ? toolA('bash', { command: 'Write-Output glowline-ok' }) : textA('Done – created hello.js.'));
         if (/TEXTTOOL/.test(u)) return sse(r, nachU === 0 ? textA('<tool_call>{"name": "read", "arguments": {"path": "hello.js"}}</tool_call>') : textA('The file prints hi.'));
         if (/PLANME/.test(u)) return sse(r, textA('1. Add a function\n2. Test it'));
         return sse(r, textA('ok'));
@@ -2011,7 +2022,9 @@ async function testLauf(ordner) {
       await tipp('HELLO please\r');
       let t = await warteAuf(/Create hello\.js\?/);
       e.diff = /console\.log\("hi"\)/.test(t) && /\(new file\)/.test(t);
+      e.strom = /^\s+1 │ const a = 1;/m.test(t) && /^\s+3 │ {3}return "hi " \+ n;/m.test(t) && (t.match(/\(new file\)/g) || []).length === 1;
       e.frageWrite = /Create hello\.js\?/.test(t);
+      e.rahmen = /╭─+╮/.test(t) && /1\. Yes/.test(t) && /3\. No/.test(t);
       await bild('ga-frage');
       await tipp('y');
       t = await warteAuf(/Run this command\?/);
@@ -2030,7 +2043,7 @@ async function testLauf(ordner) {
       // 3) Werkzeug-Aufruf als Text (Modell ohne saubere Tool-Calls)
       await tipp('TEXTTOOL\r');
       t = await warteAuf(/The file prints hi/);
-      e.textWerkzeug = /The file prints hi/.test(t) && /● Read/.test(t) && !/<tool_call>/.test(t);
+      e.textWerkzeug = /The file prints hi/.test(t) && /● Explored/.test(t) && /⎿ Read hello\.js/.test(t) && !/<tool_call>/.test(t);
       // 4) Planmodus: Shift+Tab zweimal, nur lesende Werkzeuge, danach "Build this plan?"
       await tipp('\x1b[Z'); await warte(300); await tipp('\x1b[Z'); await warte(300);
       await tipp('PLANME\r');
@@ -2046,6 +2059,27 @@ async function testLauf(ordner) {
       t = await warteAuf(/Subagents finished/, 30000);
       e.subagents = /Subagents finished/.test(t) && fs.existsSync(path.join(dir, 'sub_a.js')) && fs.existsSync(path.join(dir, 'sub_b.js')) && /Subagent 2\/2/.test(t);
       await bild('ga-subagents');
+      // 5b) Aenderung mit Wort-Diff, /diff, @datei, /status, /review
+      await tipp('EDITME\r');
+      t = await warteAuf(/edited/);
+      e.edit = /-\s.*module\.exports = 1;/.test(t) && /\+\s.*module\.exports = 42;/.test(t) && /files? \+1 −1/.test(t);
+      await tipp('/diff\r');
+      t = await warteAuf(/Changes in this session/);
+      e.diffBefehl = /Changes in this session · 2 files/.test(t) && /sub_a\.js/.test(t);
+      await bild('ga-diff');
+      await tipp('lies @sub_');
+      t = await warteAuf(/@sub_b\.js/);
+      e.mention = /› @sub_a\.js/.test(t) && /@sub_b\.js/.test(t);
+      await tipp('\t'); await warte(400);
+      e.mentionEin = /lies @sub_a\.js/.test(await schirm());
+      await tipp('\x15'); await warte(300);
+      await tipp('/status\r');
+      t = await warteAuf(/Changes\s+2 files/);
+      e.status = /Mode\s+auto/.test(t) && /Changes\s+2 files/.test(t);
+      await tipp('/review\r');
+      t = await warteAuf(/looks good/);
+      const revA = anfragen.filter((x) => x.messages.some((m) => m.role === 'user' && /Review the changes/.test(m.content))).pop();
+      e.review = /looks good/.test(t) && !!revA && (revA.tools || []).map((x) => x.function.name).join() === 'read,list,grep,todo';
       // 6) /compact + /resume
       await tipp('/compact\r');
       t = await warteAuf(/Compacted/);
@@ -2056,7 +2090,7 @@ async function testLauf(ordner) {
       cfg.backends.ollama = altOllama;
       fake.close();
       await js(`starteSitzung({ tool: 'shell' }); 1`); await warte(800);
-      const ok = e.start && e.modell && e.diff && e.frageWrite && e.frageBash && e.fertig && e.werkzeuge === 'read,edit,write,list,grep,bash,todo' && e.system
+      const ok = e.strom && e.rahmen && e.edit && e.diffBefehl && e.mention && e.mentionEin && e.status && e.review && e.start && e.modell && e.diff && e.frageWrite && e.frageBash && e.fertig && e.werkzeuge === 'read,edit,write,list,grep,bash,todo' && e.system
         && e.undo && e.textWerkzeug && e.plan && e.planWerkzeuge === 'read,list,grep,todo' && e.subagents && e.compact && e.resume;
       console.log('GL AGENT', ok ? 'ok' : 'FEHLT', JSON.stringify(e));
       if (!ok) console.log('GL AGENT SCHIRM', JSON.stringify(t.split('\n').filter((x) => x.trim()).slice(-40)));
