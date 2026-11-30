@@ -292,7 +292,20 @@ const S = {
 };
 const MODI = ['ask', 'auto', 'plan'];
 const MODUS_NAME = { ask: 'ask before changes', auto: 'auto: changes without asking', plan: 'plan mode', lesen: 'read-only' };
-const MAX_SCHRITTE = 60;
+const MAX_SCHRITTE = 150; // Sicherung gegen Endlosschleifen – danach Pause (vorher 60: brach echte Aufgaben mittendrin ab)
+// Kurze Aussetzer (Netz, Limit, Ollama haengt, Server ueberlastet): automatisch nochmal statt "continue" tippen zu muessen
+const NOCHMAL = [3, 10, 30]; // Sekunden bis zum 1./2./3. neuen Versuch
+const voruebergehend = (f) => f && f !== 'stopped' && /timeout|timed out|ECONN|EPIPE|socket|fetch failed|network|Connection lost|closed the connection|terminated|aborted|not reachable|HTTP (408|429|5\d\d)|rate.?limit|too many requests|overloaded|unavailable|try again|unexpectedly stopped|model runner|EOF|busy|limit reached|at (its|their) limit/i.test(String(f));
+async function mitNochmal(L, r, f) {
+  for (let i = 0; i < NOCHMAL.length && r && r.fehler && !(L && L.gestoppt) && voruebergehend(r.fehler); i++) {
+    if (L) textAbschliessen(L);
+    hinweisZeile(`${String(r.fehler).replace(/\s+/g, ' ').slice(0, 90)} – trying again in ${NOCHMAL[i]} s (${i + 1}/${NOCHMAL.length})`);
+    for (let t = 0; t < NOCHMAL[i] * 10 && !(L && L.gestoppt); t++) await warte(100);
+    if (L && L.gestoppt) return { fehler: 'stopped' };
+    r = await f();
+  }
+  return r;
+}
 const histDatei = () => path.join(path.dirname(apiDatei), 'terminal-eingaben.json');
 try { S.historie = JSON.parse(fs.readFileSync(histDatei(), 'utf8')).slice(-300); } catch {}
 function historieMerken(t) {
@@ -933,7 +946,7 @@ function senden(text, vorgabe = {}) {
       schluss('stopped');
     };
     (async () => {
-      let r = await schritt(L, args);
+      let r = await mitNochmal(L, await schritt(L, args), () => schritt(L, args));
       if (agentAn && !L.gestoppt) r = await agentWeiter(L, args, r, HAUPT(), text);
       schluss(r.fehler || null);
     })().catch((e) => schluss(String((e && e.message) || e)));
@@ -1013,8 +1026,10 @@ async function agentWeiter(L, args, r, K, aufgabe) {
     if (zeile) hinweisZeile(zeile);
     K.av.push({ role: 'user', content: inhalt });
     await kompaktierenWennNoetig(L, K);
-    return schritt(L, { ...args, agenten: undefined, agent: { ...agentArgs(L, K), weiter: true, modell: L.modell } });
+    return weiterSchritt();
   };
+  const weiterSchritt = async () => mitNochmal(L, await schritt(L, { ...args, agenten: undefined, agent: { ...agentArgs(L, K), weiter: true, modell: L.modell } }),
+    () => schritt(L, { ...args, agenten: undefined, agent: { ...agentArgs(L, K), weiter: true, modell: L.modell } }));
   while (!r.fehler && !L.gestoppt) {
     const p = r.p || {};
     if (p.subagenten) return codeSubagenten(L, args, p, aufgabe);
@@ -1059,7 +1074,7 @@ async function agentWeiter(L, args, r, K, aufgabe) {
     const grenze = mitZiel() ? MAX_SCHRITTE * 5 : MAX_SCHRITTE;
     if (++schritte >= grenze) { hinweisZeile(`Paused after ${grenze} steps – type “continue” to go on`); return { p: { fertig: true } }; }
     await kompaktierenWennNoetig(L, K);
-    r = await schritt(L, { ...args, agenten: undefined, agent: { ...agentArgs(L, K), weiter: true, modell: L.modell } });
+    r = await weiterSchritt();
   }
   return r;
 }

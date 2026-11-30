@@ -217,7 +217,8 @@ async function streameChat({ b, w, model }, system, msgs, { signal, ohneDenken =
     const t = await r.text();
     let m = t;
     try { const j = JSON.parse(t); m = (j.error && (j.error.message || j.error)) || j.message || t; } catch {}
-    throw new Error(String(m).slice(0, 400) || 'HTTP ' + r.status);
+    const st = r.status === 408 || r.status === 429 || r.status >= 500 ? ` (HTTP ${r.status})` : '';
+    throw new Error((String(typeof m === 'string' ? m : JSON.stringify(m)).slice(0, 400) || 'HTTP ' + r.status) + st);
   }
   const dec = new TextDecoder();
   let puffer = '', text = '', denken = '';
@@ -2067,6 +2068,7 @@ async function testLauf(ordner) {
       // Planmodus, Subagents nach Dateien, /resume, /compact
       const http = require('http');
       const anfragen = [];
+      const wackel = {};
       const sse = (r, teile) => { r.writeHead(200, { 'content-type': 'text/event-stream' }); for (const t of teile) r.write('data: ' + JSON.stringify(t) + '\n\n'); r.write('data: [DONE]\n\n'); r.end(); };
       const textA = (t) => [{ choices: [{ index: 0, delta: { role: 'assistant', content: t } }] }, { choices: [{ index: 0, delta: {}, finish_reason: 'stop' }], usage: { prompt_tokens: 100, completion_tokens: 10 } }];
       const toolA = (name, args) => [{ choices: [{ index: 0, delta: { role: 'assistant', content: '', tool_calls: [{ index: 0, id: 'c' + Date.now(), type: 'function', function: { name, arguments: JSON.stringify(args) } }] } }] }, { choices: [{ index: 0, delta: {}, finish_reason: 'tool_calls' }] }];
@@ -2103,6 +2105,13 @@ async function testLauf(ordner) {
         if (/HELLO/.test(u)) return sse(r, nachU === 0 ? null : nachU === 1 ? toolA('bash', { command: 'Write-Output glowline-ok' }) : textA('Done – created hello.js.'));
         if (/TEXTTOOL/.test(u)) return sse(r, nachU === 0 ? textA('<tool_call>{"name": "read", "arguments": {"path": "hello.js"}}</tool_call>') : textA('The file prints hi.'));
         if (/PLANME/.test(u)) return sse(r, textA('1. Add a function\n2. Test it'));
+        // Aussetzer: erste Anfrage und erster Folgeschritt je einmal 503 – gl versucht es selbst nochmal
+        if (/WACKEL/.test(u)) {
+          const k = nachU === 0 ? 'w0' : 'w1';
+          wackel[k] = (wackel[k] || 0) + 1;
+          if (wackel[k] === 1) { r.writeHead(503, { 'content-type': 'application/json' }); return r.end('{"error":{"message":"server overloaded"}}'); }
+          return sse(r, nachU === 0 ? toolA('list', { path: '.' }) : textA('wackel fertig'));
+        }
         if (/reply was empty/.test(u)) return sse(r, textA('recovered after empty'));
         if (/LEERTEST/.test(u)) return sse(r, textA(''));
         if (/^Goal check/.test(u)) return sse(r, textA(anfragen.filter((x) => x.messages.some((m) => m.role === 'user' && /^Goal check/.test(m.content))).length >= 2 ? 'GOAL DONE – goal.txt exists.' : 'still working'));
@@ -2213,6 +2222,10 @@ async function testLauf(ordner) {
       t = await warteAuf(/looks good/);
       const revA = anfragen.filter((x) => x.messages.some((m) => m.role === 'user' && /Review the changes/.test(m.content))).pop();
       e.review = /looks good/.test(t) && !!revA && (revA.tools || []).map((x) => x.function.name).join() === 'read,list,grep,todo';
+      // Aussetzer (503) bei der ersten Anfrage und mitten in der Arbeit: kein "continue" noetig
+      await tipp('WACKEL test\r');
+      t = await warteAuf(/wackel fertig/, 40000);
+      e.nochmal = /wackel fertig/.test(t) && (t.match(/trying again in 3 s/g) || []).length >= 2 && wackel.w0 === 2 && wackel.w1 === 2;
       // 6) /compact + /resume
       await tipp('/compact\r');
       t = await warteAuf(/Compacted/);
@@ -2223,7 +2236,7 @@ async function testLauf(ordner) {
       cfg.backends.ollama = altOllama;
       fake.close();
       await js(`starteSitzung({ tool: 'shell' }); 1`); await warte(800);
-      const ok = e.blaseGl && e.blaseAntwort && e.saGl && e.leiste && e.leer && e.ziel && e.subZiel && e.theme && e.strom && e.rahmen && e.edit && e.diffBefehl && e.mention && e.mentionEin && e.status && e.review && e.start && e.modell && e.diff && e.frageWrite && e.frageBash && e.fertig && e.werkzeuge === 'read,edit,write,list,grep,bash,todo' && e.system
+      const ok = e.nochmal && e.blaseGl && e.blaseAntwort && e.saGl && e.leiste && e.leer && e.ziel && e.subZiel && e.theme && e.strom && e.rahmen && e.edit && e.diffBefehl && e.mention && e.mentionEin && e.status && e.review && e.start && e.modell && e.diff && e.frageWrite && e.frageBash && e.fertig && e.werkzeuge === 'read,edit,write,list,grep,bash,todo' && e.system
         && e.undo && e.textWerkzeug && e.plan && e.planWerkzeuge === 'read,list,grep,todo' && e.subagents && e.compact && e.resume;
       console.log('GL AGENT', ok ? 'ok' : 'FEHLT', JSON.stringify(e));
       if (!ok) console.log('GL AGENT SCHIRM', JSON.stringify(t.split('\n').filter((x) => x.trim()).slice(-40)));
