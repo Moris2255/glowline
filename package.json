@@ -4,6 +4,7 @@
   "version": "7.5.1",
   "description": "Glowline - local AI workspace: terminal, chat and studio for local models",
   "author": "Moris2255",
+  "license": "MIT",
   "main": "main.js",
   "private": true,
   "scripts": {

@@ -287,3 +287,7 @@ Older installers are moved to `dist/alt/` automatically.
 ## Config
 
 `%APPDATA%\Glowline\config.json` – port, backends, default tool/model, chat model, the comparison model and token counter for "Saved costs", Claude Code environment, `studioOrdner` (another place for the Studio), `obsidian` (`aus` = Glowline Brain off, anything else = on).
+
+## License
+
+MIT – see [LICENSE](LICENSE). The models Glowline downloads and the tools it starts (Claude Code, Codex, OpenCode, Qwen Code, Ollama, …) keep their own licenses.
