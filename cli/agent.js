@@ -101,7 +101,7 @@ function projektRegeln(cwd) {
 function systemPrompt({ cwd, modus, regeln = [], todo = [], zusatz = '', ohneWerkzeuge = false }) {
   const z = [
     `You are Glowline Code, a coding agent. You work in the user's project folder: ${cwd}`,
-    `System: ${WIN ? 'Windows (shell: PowerShell)' : os.platform()}. Today: ${new Date().toISOString().slice(0, 10)}.`,
+    `System: ${WIN ? 'Windows (shell: Windows PowerShell 5.1 – separate commands with ";", not "&&")' : os.platform()}. Today: ${new Date().toISOString().slice(0, 10)}.`,
     '',
     'How you work:',
     '- Look before you change: use list, grep and read to find the right files and code.',
@@ -564,7 +564,29 @@ async function lesend(name, a, ctx) {
   }
   return { ausgabe: 'Unknown tool' };
 }
+// Windows PowerShell 5.1 kennt && und || nicht (Modelle schreiben sie trotzdem dauernd):
+// "a && b || c" -> "a; if ($?) { b }; if (-not $?) { c }" – nur ausserhalb von Anfuehrungszeichen
+function undOder(befehl) {
+  const teile = [], ops = [];
+  let akt = '', q = null;
+  for (let i = 0; i < befehl.length; i++) {
+    const ch = befehl[i], zwei = befehl.slice(i, i + 2);
+    if (q) { akt += ch; if (ch === q) q = null; continue; }
+    if (ch === '"' || ch === "'") { q = ch; akt += ch; continue; }
+    if (zwei === '&&' || zwei === '||') { teile.push(akt.trim()); ops.push(zwei); akt = ''; i++; continue; }
+    akt += ch;
+  }
+  teile.push(akt.trim());
+  if (!ops.length || teile.some((t) => !t)) return befehl;
+  let out = teile[0];
+  ops.forEach((op, k) => {
+    const t = teile[k + 1] === 'true' ? '$null' : teile[k + 1];
+    out += `; if (${op === '&&' ? '$?' : '-not $?'}) { ${t} }`;
+  });
+  return out;
+}
 function shell(befehl, cwd, zeit, ctx) {
+  if (WIN) befehl = undOder(befehl);
   return new Promise((ok) => {
     const exe = WIN ? 'powershell.exe' : 'bash';
     // PowerShell: Fortschrittsbalken aus, UTF-8 raus
@@ -683,6 +705,11 @@ function sitzungen(basis) {
 function sitzungLaden(basis, id) { try { return JSON.parse(fs.readFileSync(path.join(sitzungsOrdner(basis), String(id).replace(/[^\w-]/g, '') + '.json'), 'utf8')); } catch { return null; } }
 
 // ---------- Subagents fuer Code: Plan lesen ----------
+// nach den Subagents: der Leiter steckt die Teile zusammen und prueft das Ganze
+const ZUSAMMENSTECKEN = (aufgabe) => `The subagents are done. Now YOU make the whole thing work – the task was: ${aufgabe}
+1. Read the files they wrote and connect the parts: every file must be loaded or imported where it is needed (script tags, imports, requires), names must match between files, and placeholders or TODOs must become real code.
+2. Run the checks (syntax checks, tests, start it if possible) and fix every problem.
+Don't ask me anything. When it all works together, reply with a short summary.`;
 const LEITER = (n) => `You lead ${n} coding subagents. Split the user's task into ${n} parts that can be built one after another by different agents.
 Each part must own DIFFERENT files (no file in two parts). List the files each part creates or changes (relative paths).
 Reply with ONLY this JSON, nothing else:
@@ -707,5 +734,5 @@ function codePlanLesen(text, n, cwd) {
 module.exports = {
   WERKZEUGE, ART, schemas, alsText, systemPrompt, projektRegeln, plane, ersetze, diff, Zwischenstaende,
   formatierer, formatiere, pruefe, ausText, argsLesen, schaetzeTokens, altesKuerzen, ZUSAMMENFASSEN, GEFAEHRLICH,
-  sitzungSpeichern, sitzungen, sitzungLaden, LEITER, codePlanLesen, globRegex, kuerzeAusgabe, rel, imOrdner,
+  sitzungSpeichern, sitzungen, sitzungLaden, LEITER, codePlanLesen, globRegex, kuerzeAusgabe, rel, imOrdner, undOder, ZUSAMMENSTECKEN,
 };

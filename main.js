@@ -2114,6 +2114,8 @@ async function testLauf(ordner) {
         }
         if (/reply was empty/.test(u)) return sse(r, textA('recovered after empty'));
         if (/LEERTEST/.test(u)) return sse(r, textA(''));
+        // nach den Subagents: Leiter liest einen Teil und meldet (mit /goal) das Ziel als erreicht
+        if (/^The subagents are done/.test(u)) return sse(r, nachU === 0 ? toolA('read', { path: 'sub_a.js' }) : textA(/Goal check/.test(u) ? 'GOAL DONE – sub files exist and are connected.' : 'parts connected'));
         if (/^Goal check/.test(u)) return sse(r, textA(anfragen.filter((x) => x.messages.some((m) => m.role === 'user' && /^Goal check/.test(m.content))).length >= 2 ? 'GOAL DONE – goal.txt exists.' : 'still working'));
         if (/GOALTEST/.test(u)) return sse(r, nachU === 0 ? toolA('write', { path: 'goal.txt', content: 'x\n' }) : textA('first part done'));
         return sse(r, textA('ok'));
@@ -2176,7 +2178,9 @@ async function testLauf(ordner) {
       // 5) Subagents nach Dateien (auto, ohne Nachfragen)
       await tipp('/mode auto\r'); await warte(400);
       await tipp('SUBTEST starte 2 subagents und baue a und b\r');
-      t = await warteAuf(/Subagents finished/, 30000);
+      t = await warteAuf(/parts connected/, 30000);
+      e.zusammen = /connecting the parts and checking that it all works/.test(t) && /parts connected/.test(t)
+        && anfragen.some((x) => x.messages.some((m) => m.role === 'tool') && x.messages.some((m) => m.role === 'user' && /^The subagents are done/.test(m.content)));
       e.saGl = await js(`(() => { const z = saStand.get(sitzung.kennung); return !!z && z.subs.filter((x) => x.von === 2 && x.status === 'fertig').map((x) => x.titel).join() === 'write a,write b'; })()`);
       e.subagents = /Subagents finished/.test(t) && fs.existsSync(path.join(dir, 'sub_a.js')) && fs.existsSync(path.join(dir, 'sub_b.js')) && /Subagent 2\/2/.test(t);
       await bild('ga-subagents');
@@ -2212,7 +2216,7 @@ async function testLauf(ordner) {
       await tipp('/goal sub files exist\r'); await warte(300);
       await tipp('SUBZIEL use 2 subagents to build a and b\r');
       t = await warteAuf(/Goal reached: sub files exist/, 30000);
-      e.subZiel = /Subagents done – checking the goal/.test(t) && /✓ Goal reached: sub files exist/.test(t);
+      e.subZiel = /Subagents done – connecting the parts and checking the goal/.test(t) && /✓ Goal reached: sub files exist/.test(t);
       await tipp('/theme dracula\r');
       t = await warteAuf(/Theme: Dracula/);
       e.theme = /Theme: Dracula/.test(t) && cfg.clis.glowline.design === 'dracula';
@@ -2236,7 +2240,7 @@ async function testLauf(ordner) {
       cfg.backends.ollama = altOllama;
       fake.close();
       await js(`starteSitzung({ tool: 'shell' }); 1`); await warte(800);
-      const ok = e.nochmal && e.blaseGl && e.blaseAntwort && e.saGl && e.leiste && e.leer && e.ziel && e.subZiel && e.theme && e.strom && e.rahmen && e.edit && e.diffBefehl && e.mention && e.mentionEin && e.status && e.review && e.start && e.modell && e.diff && e.frageWrite && e.frageBash && e.fertig && e.werkzeuge === 'read,edit,write,list,grep,bash,todo' && e.system
+      const ok = e.nochmal && e.zusammen && e.blaseGl && e.blaseAntwort && e.saGl && e.leiste && e.leer && e.ziel && e.subZiel && e.theme && e.strom && e.rahmen && e.edit && e.diffBefehl && e.mention && e.mentionEin && e.status && e.review && e.start && e.modell && e.diff && e.frageWrite && e.frageBash && e.fertig && e.werkzeuge === 'read,edit,write,list,grep,bash,todo' && e.system
         && e.undo && e.textWerkzeug && e.plan && e.planWerkzeuge === 'read,list,grep,todo' && e.subagents && e.compact && e.resume;
       console.log('GL AGENT', ok ? 'ok' : 'FEHLT', JSON.stringify(e));
       if (!ok) console.log('GL AGENT SCHIRM', JSON.stringify(t.split('\n').filter((x) => x.trim()).slice(-40)));

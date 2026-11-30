@@ -1402,15 +1402,15 @@ async function codeSubagenten(L, args, p, aufgabe) {
   const zusammen = 'Subagents finished:\n' + ergebnisse.map((e, i) => `${i + 1}. **${e.titel}** – ${e.text}`).join('\n');
   S.av.push({ role: 'assistant', content: zusammen });
   L.antwort.text = zusammen;
-  // mit /goal: der Leiter prueft danach das Ganze und arbeitet selbst weiter, bis das Ziel erreicht ist
-  if (S.ziel && S.modus !== 'plan' && S.modus !== 'lesen') {
-    textAbschliessen(L);
-    hinweisZeile('Subagents done – checking the goal');
-    S.av.push({ role: 'user', content: zielPruefen(S.ziel) });
-    const r4 = await schritt(L, { ...args, agenten: undefined, agent: { ...agentArgs(L, HAUPT()), weiter: true, modell: p.arbeiter } });
-    return agentWeiter(L, args, r4, HAUPT(), aufgabe);
-  }
-  return { p: { fertig: true } };
+  if (S.modus === 'plan' || S.modus === 'lesen') return { p: { fertig: true } };
+  // danach steckt der Leiter die Teile zusammen und prueft das Ganze (vorher blieben die Teile unverbunden liegen);
+  // mit /goal arbeitet er danach weiter, bis das Ziel erreicht ist
+  textAbschliessen(L);
+  hinweisZeile(S.ziel ? 'Subagents done – connecting the parts and checking the goal' : 'Subagents done – connecting the parts and checking that it all works');
+  S.av.push({ role: 'user', content: S.ziel ? A.ZUSAMMENSTECKEN(aufgabe) + '\n\n' + zielPruefen(S.ziel) : A.ZUSAMMENSTECKEN(aufgabe) });
+  const r4 = await mitNochmal(L, await schritt(L, { ...args, agenten: undefined, agent: { ...agentArgs(L, HAUPT()), weiter: true, modell: p.arbeiter } }),
+    () => schritt(L, { ...args, agenten: undefined, agent: { ...agentArgs(L, HAUPT()), weiter: true, modell: p.arbeiter } }));
+  return agentWeiter(L, args, r4, HAUPT(), aufgabe);
 }
 // Plan fertig: bauen lassen?
 async function planFragen() {
