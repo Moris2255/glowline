@@ -294,16 +294,29 @@ const MODI = ['ask', 'auto', 'plan'];
 const MODUS_NAME = { ask: 'ask before changes', auto: 'auto: changes without asking', plan: 'plan mode', lesen: 'read-only' };
 const MAX_SCHRITTE = 150; // Sicherung gegen Endlosschleifen – danach Pause (vorher 60: brach echte Aufgaben mittendrin ab)
 // Kurze Aussetzer (Netz, Limit, Ollama haengt, Server ueberlastet): automatisch nochmal statt "continue" tippen zu muessen
-const NOCHMAL = [3, 10, 30]; // Sekunden bis zum 1./2./3. neuen Versuch
-const voruebergehend = (f) => f && f !== 'stopped' && /timeout|timed out|ECONN|EPIPE|socket|fetch failed|network|Connection lost|closed the connection|terminated|aborted|not reachable|HTTP (408|429|5\d\d)|rate.?limit|too many requests|overloaded|unavailable|try again|unexpectedly stopped|model runner|EOF|busy|limit reached|at (its|their) limit/i.test(String(f));
-async function mitNochmal(L, r, f) {
+const NOCHMAL = [3, 10, 30, 60]; // Sekunden bis zum 1./2./3./4. neuen Versuch
+// jeder Fehler wird nochmal versucht – ausser denen, die sich nicht von selbst erledigen (falsches Modell, Kette aus, gestoppt …)
+const DAUERHAFT = /^stopped$|No model selected|No model installed|needs a local or OpenAI-compatible|works only inside|cloud chain is off|invalid model|unknown tool|not found.*(model|pull)|model .*not found|does not exist/i;
+const voruebergehend = (f) => !!f && !DAUERHAFT.test(String(f));
+// Kontext zu voll (Modell lehnt die Anfrage ab): erst zusammenfassen, dann nochmal
+const ZU_VOLL = /context.{0,20}(length|window|limit|size)|maximum context|too many tokens|too long|token limit|prompt is too|request too large|reduce the length|exceeds? the (max|context)|num_ctx/i;
+const fehlerMerken = (f) => { if (f && f !== 'stopped') { (S.fehlerLog = S.fehlerLog || []).push({ zeit: new Date().toISOString(), modell: S.zuletztModell || S.fest || '', fehler: String(f).slice(0, 500) }); S.fehlerLog = S.fehlerLog.slice(-20); } };
+async function mitNochmal(L, r, f, K = null) {
+  let kompakt = false;
   for (let i = 0; i < NOCHMAL.length && r && r.fehler && !(L && L.gestoppt) && voruebergehend(r.fehler); i++) {
+    fehlerMerken(r.fehler);
     if (L) textAbschliessen(L);
+    if (K && L && !kompakt && ZU_VOLL.test(String(r.fehler))) {
+      kompakt = true;
+      hinweisZeile('The conversation is too long for the model – compacting and trying again');
+      if (await kompaktieren(L, K)) { i--; r = await f(); continue; }
+    }
     hinweisZeile(`${String(r.fehler).replace(/\s+/g, ' ').slice(0, 90)} – trying again in ${NOCHMAL[i]} s (${i + 1}/${NOCHMAL.length})`);
     for (let t = 0; t < NOCHMAL[i] * 10 && !(L && L.gestoppt); t++) await warte(100);
     if (L && L.gestoppt) return { fehler: 'stopped' };
     r = await f();
   }
+  if (r && r.fehler) fehlerMerken(r.fehler);
   return r;
 }
 const histDatei = () => path.join(path.dirname(apiDatei), 'terminal-eingaben.json');
@@ -946,7 +959,7 @@ function senden(text, vorgabe = {}) {
       schluss('stopped');
     };
     (async () => {
-      let r = await mitNochmal(L, await schritt(L, args), () => schritt(L, args));
+      let r = await mitNochmal(L, await schritt(L, args), () => schritt(L, args), agentAn ? HAUPT() : null);
       if (agentAn && !L.gestoppt) r = await agentWeiter(L, args, r, HAUPT(), text);
       schluss(r.fehler || null);
     })().catch((e) => schluss(String((e && e.message) || e)));
@@ -1028,8 +1041,9 @@ async function agentWeiter(L, args, r, K, aufgabe) {
     await kompaktierenWennNoetig(L, K);
     return weiterSchritt();
   };
-  const weiterSchritt = async () => mitNochmal(L, await schritt(L, { ...args, agenten: undefined, agent: { ...agentArgs(L, K), weiter: true, modell: L.modell } }),
-    () => schritt(L, { ...args, agenten: undefined, agent: { ...agentArgs(L, K), weiter: true, modell: L.modell } }));
+  // agentArgs erst beim Aufruf bauen: nach dem Kompaktieren geht die kurze Fassung raus
+  const einSchritt = () => schritt(L, { ...args, agenten: undefined, agent: { ...agentArgs(L, K), weiter: true, modell: L.modell } });
+  const weiterSchritt = async () => mitNochmal(L, await einSchritt(), einSchritt, K);
   while (!r.fehler && !L.gestoppt) {
     const p = r.p || {};
     if (p.subagenten) return codeSubagenten(L, args, p, aufgabe);
@@ -1044,8 +1058,8 @@ async function agentWeiter(L, args, r, K, aufgabe) {
     let txt = L.roh != null && L.roh !== '' ? L.roh : String(p.text || '');
     if (!calls.length) { const t = A.ausText(txt); if (t.calls.length) { calls = t.calls; txt = t.text; } }
     L.antwort.text = txt.replace(/<tool_call>[\s\S]*$/, '').trim() ? L.antwort.text : '';
-    // leere Antwort (lokale Modelle hoeren manchmal mitten in der Arbeit einfach auf): nicht als "fertig" werten, zweimal anstossen
-    if (!calls.length && !txt.trim() && leer < 2) {
+    // leere Antwort (lokale und Gratis-Cloud-Modelle hoeren manchmal mitten in der Arbeit einfach auf): nicht als "fertig" werten, dreimal anstossen
+    if (!calls.length && !txt.trim() && leer < 3) {
       leer++;
       r = await naechster(LEER_WEITER, 'The model sent an empty answer – asking it to go on');
       continue;
@@ -1357,7 +1371,9 @@ async function kompaktieren(L, K) {
   for (let i = K.av.length - 1; i >= 0; i--) if (K.av[i].role === 'assistant') { ab = i; break; }
   const alt = K.av.slice(0, ab), rest = K.av.slice(ab);
   if (alt.length < 2) return false;
-  const r = await schritt(null, { model: L.modell || S.fest || '', auto: false, nachrichten: [], agent: { weiter: true, modell: L.modell || S.fest || '', werkzeuge: [], system: 'You summarize coding sessions.', nachrichten: [...alt.map((m) => (m.role === 'tool' ? { role: 'user', content: '[tool result] ' + String(m.content).slice(0, 1500) } : { role: m.role, content: String(m.content || '') + (m.tool_calls ? ' [called tools: ' + m.tool_calls.map((t) => t.function.name + ' ' + t.function.arguments.slice(0, 120)).join(', ') + ']' : '') })), { role: 'user', content: A.ZUSAMMENFASSEN }] } }, true);
+  const zf = () => schritt(null, { model: L.modell || S.fest || '', auto: false, nachrichten: [], agent: { weiter: true, modell: L.modell || S.fest || '', werkzeuge: [], system: 'You summarize coding sessions.', nachrichten: [...alt.map((m) => (m.role === 'tool' ? { role: 'user', content: '[tool result] ' + String(m.content).slice(0, 1500) } : { role: m.role, content: String(m.content || '') + (m.tool_calls ? ' [called tools: ' + m.tool_calls.map((t) => t.function.name + ' ' + t.function.arguments.slice(0, 120)).join(', ') + ']' : '') })), { role: 'user', content: A.ZUSAMMENFASSEN }] } }, true);
+  let r = await zf();
+  if (r.fehler && r.fehler !== 'stopped' && !L.gestoppt) { await warte(3000); r = await zf(); }
   const text = r.p && !r.fehler ? String(r.p.text || '').trim() : '';
   if (!text) { drucke(f(C.dunkel, '  ⎿ ') + f(C.gelb, 'Could not compact – ' + (r.fehler || 'empty summary'))); return false; }
   K.av.splice(0, K.av.length, { role: 'user', content: 'Summary of our work so far (older messages were compacted):\n' + text }, { role: 'assistant', content: 'Got it – I continue from there.' }, ...rest);
@@ -1391,7 +1407,8 @@ async function codeSubagenten(L, args, p, aufgabe) {
       av: [{ role: 'user', content: `You are subagent ${i + 1} of ${teile.length} in a team. The whole task: ${aufgabe}\n\nYOUR PART: ${t.aufgabe}\nYour files (only change these): ${t.dateien.map((d) => A.rel(cwd, d)).join(', ')}\nThe other parts (others build them – don't touch their files):\n${andere}\n${ergebnisse.length ? '\nAlready done by others:\n' + ergebnisse.map((e) => `- ${e.titel}: ${e.text}`).join('\n') + '\n' : ''}\nBuild your part now. When done, reply with 1-3 sentences: what you built and the names the others need.` }],
       todo: [], nurDateien: new Set(t.dateien.map((d) => d.toLowerCase())),
     };
-    let r3 = await schritt(L, { ...args, agenten: undefined, agent: { ...agentArgs(L, K), weiter: true, modell: p.arbeiter } });
+    const subSchritt = () => schritt(L, { ...args, agenten: undefined, agent: { ...agentArgs(L, K), weiter: true, modell: p.arbeiter } });
+    let r3 = await mitNochmal(L, await subSchritt(), subSchritt, K);
     r3 = await agentWeiter(L, args, r3, K, aufgabe);
     const text = (L.antwort.text || '').trim();
     textAbschliessen(L);
@@ -1408,8 +1425,8 @@ async function codeSubagenten(L, args, p, aufgabe) {
   textAbschliessen(L);
   hinweisZeile(S.ziel ? 'Subagents done – connecting the parts and checking the goal' : 'Subagents done – connecting the parts and checking that it all works');
   S.av.push({ role: 'user', content: S.ziel ? A.ZUSAMMENSTECKEN(aufgabe) + '\n\n' + zielPruefen(S.ziel) : A.ZUSAMMENSTECKEN(aufgabe) });
-  const r4 = await mitNochmal(L, await schritt(L, { ...args, agenten: undefined, agent: { ...agentArgs(L, HAUPT()), weiter: true, modell: p.arbeiter } }),
-    () => schritt(L, { ...args, agenten: undefined, agent: { ...agentArgs(L, HAUPT()), weiter: true, modell: p.arbeiter } }));
+  const leiterSchritt = () => schritt(L, { ...args, agenten: undefined, agent: { ...agentArgs(L, HAUPT()), weiter: true, modell: p.arbeiter } });
+  const r4 = await mitNochmal(L, await leiterSchritt(), leiterSchritt, HAUPT());
   return agentWeiter(L, args, r4, HAUPT(), aufgabe);
 }
 // Plan fertig: bauen lassen?
@@ -1427,7 +1444,7 @@ async function planFragen() {
 function sitzungSichern() {
   if (!S.av.length) return;
   A.sitzungSpeichern(path.dirname(apiDatei), {
-    id: S.sid, titel: S.titel || 'Session', cwd: process.cwd(), zeit: Date.now(), verlauf: S.av,
+    id: S.sid, titel: S.titel || 'Session', cwd: process.cwd(), zeit: Date.now(), verlauf: S.av, fehler: S.fehlerLog || [],
     anzeige: S.verlauf.filter((n) => !n.lokal && !n.fehler).map((n) => ({ role: n.role, content: String(n.content || n.text || '').slice(0, 4000) })),
   });
 }

@@ -2109,8 +2109,16 @@ async function testLauf(ordner) {
         if (/WACKEL/.test(u)) {
           const k = nachU === 0 ? 'w0' : 'w1';
           wackel[k] = (wackel[k] || 0) + 1;
-          if (wackel[k] === 1) { r.writeHead(503, { 'content-type': 'application/json' }); return r.end('{"error":{"message":"server overloaded"}}'); }
+          if (wackel[k] === 1 && k === 'w0') { r.writeHead(503, { 'content-type': 'application/json' }); return r.end('{"error":{"message":"server overloaded"}}'); }
+          // mitten in der Arbeit: 400 ohne erkennbaren Grund (so meldet OpenRouter Ausfaelle von Gratis-Modellen)
+          if (wackel[k] === 1) { r.writeHead(400, { 'content-type': 'application/json' }); return r.end('{"error":{"message":"Provider returned error","code":400}}'); }
           return sse(r, nachU === 0 ? toolA('list', { path: '.' }) : textA('wackel fertig'));
+        }
+        // Kontext zu voll: erst nach dem Zusammenfassen klappt es
+        if (/VOLLTEST/.test(u)) {
+          wackel.voll = (wackel.voll || 0) + 1;
+          if (!msgs.some((m) => /^Summary of our work so far/.test(String(m.content)))) { r.writeHead(400, { 'content-type': 'application/json' }); return r.end('{"error":{"message":"This model\'s maximum context length is 32768 tokens. However, your messages resulted in 40000 tokens."}}'); }
+          return sse(r, textA('voll fertig'));
         }
         if (/reply was empty/.test(u)) return sse(r, textA('recovered after empty'));
         if (/LEERTEST/.test(u)) return sse(r, textA(''));
@@ -2229,7 +2237,10 @@ async function testLauf(ordner) {
       // Aussetzer (503) bei der ersten Anfrage und mitten in der Arbeit: kein "continue" noetig
       await tipp('WACKEL test\r');
       t = await warteAuf(/wackel fertig/, 40000);
-      e.nochmal = /wackel fertig/.test(t) && (t.match(/trying again in 3 s/g) || []).length >= 2 && wackel.w0 === 2 && wackel.w1 === 2;
+      e.nochmal = /wackel fertig/.test(t) && (t.match(/trying again in 3 s/g) || []).length >= 2 && wackel.w0 === 2 && wackel.w1 === 2 && /Provider returned error – trying again/.test(t);
+      await tipp('VOLLTEST bitte\r');
+      t = await warteAuf(/voll fertig/, 40000);
+      e.zuVoll = /voll fertig/.test(t) && /too long for the model – compacting and trying again/.test(t) && /Compacted \d+ messages/.test(t);
       // 6) /compact + /resume
       await tipp('/compact\r');
       t = await warteAuf(/Compacted/);
@@ -2240,7 +2251,7 @@ async function testLauf(ordner) {
       cfg.backends.ollama = altOllama;
       fake.close();
       await js(`starteSitzung({ tool: 'shell' }); 1`); await warte(800);
-      const ok = e.nochmal && e.zusammen && e.blaseGl && e.blaseAntwort && e.saGl && e.leiste && e.leer && e.ziel && e.subZiel && e.theme && e.strom && e.rahmen && e.edit && e.diffBefehl && e.mention && e.mentionEin && e.status && e.review && e.start && e.modell && e.diff && e.frageWrite && e.frageBash && e.fertig && e.werkzeuge === 'read,edit,write,list,grep,bash,todo' && e.system
+      const ok = e.nochmal && e.zuVoll && e.zusammen && e.blaseGl && e.blaseAntwort && e.saGl && e.leiste && e.leer && e.ziel && e.subZiel && e.theme && e.strom && e.rahmen && e.edit && e.diffBefehl && e.mention && e.mentionEin && e.status && e.review && e.start && e.modell && e.diff && e.frageWrite && e.frageBash && e.fertig && e.werkzeuge === 'read,edit,write,list,grep,bash,todo' && e.system
         && e.undo && e.textWerkzeug && e.plan && e.planWerkzeuge === 'read,list,grep,todo' && e.subagents && e.compact && e.resume;
       console.log('GL AGENT', ok ? 'ok' : 'FEHLT', JSON.stringify(e));
       if (!ok) console.log('GL AGENT SCHIRM', JSON.stringify(t.split('\n').filter((x) => x.trim()).slice(-40)));
