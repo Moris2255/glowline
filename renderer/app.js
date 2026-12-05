@@ -403,6 +403,20 @@ function zeichneEinstellungen() {
       auswahl('lmKontext', LM_STUFEN.map((k) => [String(k), kurz(k)]), LM_STUFEN.includes(+cfg.lmKontext) ? String(cfg.lmKontext) : '131072',
         (n) => `LM Studio models get ${n} context – reloads with the next request, new Claude Code sessions use it`)).classList.add('einst-lmkontext');
 
+    // Glowline steuern (MCP): Claude darf das Fenster sehen und bedienen – aus, bis man es einschaltet
+    {
+      const z = zeile('Let Claude use Glowline', 'Claude (or another agent) can see this window, read the terminal, click, hover and type – through a local MCP server only this PC can reach. Copy the command and run it once in a terminal to connect Claude Code',
+        auswahl('steuerung', [['aus', 'Off'], ['an', 'On']], cfg.steuerung === 'an' ? 'an' : 'aus',
+          (n) => n === 'On' ? 'Claude can use Glowline now – copy the command to connect it' : 'Claude can no longer use Glowline', () => zeichneEinstellungen()));
+      z.classList.add('einst-steuerung');
+      if (cfg.steuerung === 'an') z.appendChild(knopf('Copy command', 'claude mcp add … – run it once, then start a new Claude Code session', async () => {
+        const i = await window.api.steuerungInfo();
+        if (!i) return;
+        window.api.clipWrite ? window.api.clipWrite(i.befehl) : navigator.clipboard.writeText(i.befehl);
+        hinweis('Copied – run it once in a terminal, then start a new Claude Code session');
+      }));
+    }
+
     // Glowline Brain (Obsidian): Langzeit-Notizen fuer Cowork und Agenten
     {
       const g = gehirnStand;

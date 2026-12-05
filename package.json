@@ -43,6 +43,7 @@
       "konten.js",
       "studio.js",
       "agenten.js",
+      "steuerung.js",
       "einrichtung.js",
       "erstellen.js",
       "dateien.js",

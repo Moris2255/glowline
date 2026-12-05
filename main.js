@@ -1467,9 +1467,13 @@ ipcMain.handle('einrichtung:stand', () => einrichtung.stand());
 ipcMain.on('einrichtung:abbrechen', () => einrichtung.abbrechen());
 ipcMain.handle('config:set', (_e, patch) => {
   Object.assign(cfg, mische(cfg, patch)); speichereConfig();
+  if (patch && 'steuerung' in patch && steuerung) { if (cfg.steuerung === 'an') steuerung.an(); else steuerung.aus(); }
   if (patch && 'lmKontext' in patch) { lmGeprueft.clear(); lmZuGross.clear(); } // neue Kontext-Stufe: LM-Studio-Modelle bei der naechsten Anfrage passend neu laden
   return cfg;
 });
+// Glowline steuern (MCP): Adresse + fertiger Befehl fuer Claude Code (nur wenn eingeschaltet)
+let steuerung = null;
+ipcMain.handle('steuerung:info', () => (steuerung ? { an: steuerung.laeuft(), url: steuerung.url(), befehl: steuerung.befehl() } : null));
 ipcMain.handle('dir:pick', async (_e, start) => {
   const r = await dialog.showOpenDialog(win, { defaultPath: start || cfg.lastDir, properties: ['openDirectory'] });
   return r.canceled ? null : r.filePaths[0];
@@ -3358,6 +3362,42 @@ async function testLauf(ordner) {
       await bild('a-ampel');
       await js(`$('#ampel').classList.remove('offen'); 1`);
       {
+        // Glowline steuern (MCP): aus = nicht erreichbar; an = Zustand, Foto, Klick per Text und Foto-Punkt, Taste, Terminal-Text
+        const e = {};
+        const info0 = await js(`window.api.steuerungInfo()`);
+        const post = async (m) => { try { const r = await fetch(info0.url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, ...m }) }); return r.status === 200 ? (await r.json()).result : r.status; } catch { return 'zu'; } };
+        const ruf = (name, args) => post({ method: 'tools/call', params: { name, arguments: args || {} } });
+        e.ausZu = (await post({ method: 'tools/list' })) === 'zu' && !info0.an;
+        await js(`window.api.setConfig({ steuerung: 'an' }).then((c) => Object.assign(cfg, c))`); await warte(300);
+        const info = await js(`window.api.steuerungInfo()`);
+        e.befehl = info.an && /^claude mcp add --transport http --scope user glowline http:\/\/127\.0\.0\.1:3468\/mcp\/[0-9a-f]{40}$/.test(info.befehl);
+        e.fremd = (await fetch(info.url.replace(/[0-9a-f]{40}$/, 'falsch'), { method: 'POST', body: '{}' })).status === 404
+          && (await fetch(info.url, { method: 'POST', headers: { origin: 'https://boese.example' }, body: '{}' })).status === 404;
+        e.tools = (await post({ method: 'tools/list' })).tools.map((t) => t.name).join(',');
+        const zust = JSON.parse((await ruf('glowline_state')).content[0].text);
+        e.zustand = zust.window && typeof zust.bar === 'string' && Array.isArray(zust.openMenus);
+        const foto = await ruf('glowline_screenshot');
+        e.foto = foto.content[0].type === 'image' && foto.content[0].data.length > 1000 && /Screenshot \d+×\d+/.test(foto.content[1].text);
+        await js(`schliesseMenues(); 1`); await warte(200);
+        const k1 = await ruf('glowline_click', { selector: '#modell-chip' }); await warte(600);
+        e.k1 = k1.content[0].text; e.klickSel = /Clicked button#modell-chip/.test(k1.content[0].text) && await js(`!$('#modelle').classList.contains('versteckt')`);
+        await ruf('glowline_key', { key: 'Escape' }); await js(`schliesseMenues(); 1`); await warte(300);
+        // Klick ueber Foto-Koordinaten: Mitte des Modell-Knopfs im Foto
+        const r = await js(`(() => { const b = $('#modell-chip').getBoundingClientRect(); return { x: b.left + b.width / 2, y: b.top + b.height / 2 }; })()`);
+        const [bw] = win.getContentSize(); const z = win.webContents.getZoomFactor();
+        const fotoB = Math.min(1600, Math.round(bw * (win.letztesBild ? win.letztesBild.getSize().width / bw : 1)));
+        await ruf('glowline_click', { x: r.x * z * fotoB / bw, y: r.y * z * fotoB / bw }); await warte(600);
+        e.klickXY = await js(`!$('#modelle').classList.contains('versteckt')`);
+        await js(`schliesseMenues(); 1`);
+        const zuText = await ruf('glowline_click', { text: 'gibt es nicht 123' });
+        e.fehltText = zuText.isError && /Nothing visible/.test(zuText.content[0].text);
+        e.terminal = !(await ruf('glowline_terminal_text', { lines: 5 })).isError;
+        await js(`window.api.setConfig({ steuerung: 'aus' }).then((c) => Object.assign(cfg, c))`); await warte(300);
+        e.wiederZu = (await post({ method: 'tools/list' })) === 'zu';
+        const ok = e.ausZu && e.befehl && e.fremd && e.tools === 'glowline_screenshot,glowline_state,glowline_terminal_text,glowline_click,glowline_hover,glowline_scroll,glowline_type,glowline_key' && e.zustand && e.foto && e.klickSel && e.klickXY && e.fehltText && e.terminal && e.wiederZu;
+        console.log('STEUERUNG MCP', ok ? 'ok' : 'FEHLT', JSON.stringify(e));
+      }
+      {
         // gruener Knopf 3 s: Vollbild; im Vollbild bleibt die Ampel oben links erreichbar, gruen = wieder raus
         await js(`$('#ampel .max').dispatchEvent(new MouseEvent('mouseenter')); 1`);
         await warte(1500);
@@ -4579,6 +4619,10 @@ if (!process.env.GLOWLINE_TEST && !app.requestSingleInstanceLock()) {
     terminalStarten();
     if (!LINK_APP) agenten.starten(studio, vramFrei, app.getVersion(), gehirn, gedaechtnis);
     fenster();
+    if (!LINK_APP) {
+      steuerung = require('./steuerung').erstellen({ fenster: () => win, cfg: () => cfg, speichereConfig, version: app.getVersion() });
+      if (cfg.steuerung === 'an' && !process.env.GLOWLINE_TEST) steuerung.an();
+    }
     statusSchleife();
     if (process.env.GLOWLINE_TEST) {
       win.webContents.on('console-message', (_e, lvl, msg, zeile, quelle) => { if (lvl >= 2) console.log('RENDERER', msg, path.basename(String(quelle)) + ':' + zeile); });
