@@ -7,7 +7,7 @@ const { execFile, spawn } = require('child_process');
 
 // Sprachmodelle aus der Ollama-Bibliothek: [Name, GB, Kontext in k]. "frei" = abliterated (ohne Ablehn-Filter)
 const HELFER = { normal: ['lfm3:1.7b', 1.1, 32], frei: ['huihui_ai/lfm2.5-abliterated:1.2b', 0.73, 32] };
-// Coder: Qwen 3.5 (wenig Speicher fuer langen Kontext, kann Werkzeuge), Denker: Qwen 3 mit Denkmodus
+// Coder: Qwen 3.5 bzw. Qwen 4 35B-A3B (nur 3B aktiv pro Token, kann Werkzeuge), Denker: Qwen 3 mit Denkmodus
 const STUFEN = {
   schnell: {
     name: 'Fast', info: 'Small models, quick answers – runs on almost any PC',
@@ -21,7 +21,7 @@ const STUFEN = {
   },
   stark: {
     name: 'Best quality', info: 'The biggest models – best answers, needs a strong PC',
-    coder: { normal: ['qwen3.5:35b', 22.07, 128], frei: ['huihui_ai/qwen3.5-abliterated:35b', 23.87, 128] },
+    coder: { normal: ['qwen4:35b-a3b', 36, 128], frei: ['huihui_ai/qwen3.5-abliterated:35b', 23.87, 128] },
     denker: { normal: ['qwen3:30b', 18.56, 16], frei: ['huihui_ai/qwen3-abliterated:30b', 18.56, 16] },
   },
 };

@@ -176,7 +176,7 @@ async function lmModelle(L) {
     // nur Sprachmodelle (keine Embeddings, keine Sprach-/Audio-Erweiterungen)
     return (r.data || []).filter((m) => m.type !== 'embeddings' && m.publisher !== 'model-extension-pack').map((m) => ({
       id: 'lmstudio,' + m.id, name: m.id, quant: m.quantization, params: m.arch,
-      loaded: m.state === 'loaded', ctx: m.loaded_context_length || m.max_context_length || null,
+      loaded: m.state === 'loaded', ctx: m.loaded_context_length || lmZiel(m.max_context_length) || null,
     }));
   } catch {
     try {
@@ -487,15 +487,50 @@ async function lmServerStarten() {
   return false;
 }
 
+let lmsAttrappe = null; // Selbsttest: lms nicht wirklich aufrufen
 function lms(args) {
+  if (lmsAttrappe) return Promise.resolve(lmsAttrappe(args));
   const exe = path.join(HOME, '.lmstudio', 'bin', 'lms.exe');
   return new Promise((ok) => execFile(fs.existsSync(exe) ? exe : 'lms', args, { timeout: 300000 }, (e, so, se) => ok(e ? (se || e.message) : 'ok')));
+}
+
+// LM Studio laedt Modelle sonst mit seinem Standard-Kontext (oft nur 4k–32k). Claude Code & Co. schicken aber schnell
+// 50k+ Tokens -> "Server error mid-response". Darum laedt Glowline LM-Studio-Modelle selbst mit grossem Kontext.
+const LM_STANDARD = 131072;
+const lmZiel = (max) => Math.min(+cfg.lmKontext || LM_STANDARD, max || Infinity);
+const lmKontext = new Map(); // Modell -> Kontext, mit dem es wirklich geladen ist
+const lmLaeuft = new Map(); // Modell -> laufende Pruefung (nur eine gleichzeitig)
+const lmGeprueft = new Map(); // Modell -> Zeitpunkt der letzten Pruefung
+function lmBereit(model) {
+  if (!model || !cfg.backends.lmstudio) return Promise.resolve(null);
+  if (Date.now() - (lmGeprueft.get(model) || 0) < 15000) return Promise.resolve(lmKontext.get(model) || null);
+  if (lmLaeuft.has(model)) return lmLaeuft.get(model);
+  const p = (async () => {
+    let info;
+    try { info = ((await holeJson(cfg.backends.lmstudio + '/api/v0/models', { zeit: 2500 })).data || []).find((m) => m.id === model); } catch { return null; }
+    if (!info || info.type === 'embeddings' || !info.max_context_length) return null; // unbekanntes Maximum: so lassen
+    const ziel = lmZiel(info.max_context_length);
+    const jetzt = info.state === 'loaded' ? info.loaded_context_length || 0 : 0;
+    if (jetzt >= ziel) { lmKontext.set(model, jetzt); return jetzt; }
+    if (jetzt) await lms(['unload', model]);
+    // passt der grosse Kontext nicht in den Speicher: kleiner versuchen
+    for (const k of [ziel, 65536, 32768].filter((k, i, a) => k <= ziel && a.indexOf(k) === i)) {
+      if (await lms(['load', model, '-y', '-c', String(k)]) === 'ok') { lmKontext.set(model, k); return k; }
+    }
+    return null;
+  })().finally(() => { lmLaeuft.delete(model); lmGeprueft.set(model, Date.now()); });
+  lmLaeuft.set(model, p);
+  return p;
 }
 
 async function modellLaden(id, laden) {
   const { backend, model } = teileModell(id);
   if (istWolke(backend) || backend === 'kette') return 'ok';
-  if (backend === 'lmstudio') return lms(laden ? ['load', model, '-y'] : ['unload', model]);
+  if (backend === 'lmstudio') {
+    if (!laden) { lmKontext.delete(model); lmGeprueft.delete(model); return lms(['unload', model]); }
+    lmGeprueft.delete(model);
+    return (await lmBereit(model)) ? 'ok' : lms(['load', model, '-y']);
+  }
   const r = await fetch(cfg.backends.ollama + '/api/generate', {
     method: 'POST', headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ model, keep_alive: laden ? '30m' : 0 }),
@@ -779,7 +814,7 @@ async function baueBefehl(tool, modellId, tab, aufgabe) {
     if (!wolke) {
       Object.assign(env, cfg.claude.env, { ANTHROPIC_BASE_URL: basis, ANTHROPIC_AUTH_TOKEN: 'glowline' });
       // Modell mit festem Kontext im Namen (z. B. "qwen3.5:9b-64k"): Claude Code nicht mehr schicken lassen, als passt
-      const k = kontextAusName(model);
+      const k = kontextAusName(model) || (backend === 'lmstudio' ? Math.floor((lmKontext.get(model) || lmZiel()) / 1000) : null);
       if (k && k < 128) Object.assign(env, { CLAUDE_CODE_MAX_CONTEXT_TOKENS: String(k * 1000), CLAUDE_CODE_AUTO_COMPACT_WINDOW: Math.floor(k * 0.78) + 'k' });
     }
     // Abo: Claude Code meldet sich selbst an, der Proxy misst nur mit. API-Schluessel: setzt der Proxy ein.
@@ -2549,6 +2584,48 @@ async function testLauf(ordner) {
       const mn = await baueBefehl('claude', 'ollama,qwen3:8b', 'tabT', '');
       e.modusNormal = !!mn.fehlt || !/--dangerously|--permission-mode/.test(letzte(mn));
       cfg.clis = mische(cfg.clis, { codex: { modus: '' }, qwen: { modus: '' }, opencode: { modus: '' }, glowline: { modus: '' } });
+      // LM Studio: Modelle mit grossem Kontext laden (nicht mit LM Studios Standard von 32k), vor jeder Anfrage pruefen
+      {
+        const lmVorher = cfg.backends.lmstudio;
+        const lm = { state: 'not-loaded', ctx: null, anfragen: 0 };
+        const aufrufe = [];
+        let scheitern = 0;
+        lmsAttrappe = (a) => {
+          aufrufe.push(a.join(' '));
+          if (a[0] === 'unload') { lm.state = 'not-loaded'; lm.ctx = null; return 'ok'; }
+          if (scheitern > 0) { scheitern--; return 'not enough memory'; }
+          lm.state = 'loaded'; lm.ctx = +a[a.indexOf('-c') + 1]; return 'ok';
+        };
+        const fake = require('http').createServer((q, r) => {
+          if (q.url === '/api/v0/models') return r.end(JSON.stringify({ data: [{ id: 'qwen/qwen4-35b-a3b', type: 'vlm', state: lm.state, max_context_length: 1048576, loaded_context_length: lm.ctx || undefined }] }));
+          lm.anfragen++;
+          r.writeHead(200, { 'content-type': 'application/json' });
+          r.end(JSON.stringify({ choices: [{ message: { role: 'assistant', content: 'ok' } }], usage: { prompt_tokens: 1, completion_tokens: 1 } }));
+        });
+        await new Promise((ok) => fake.listen(0, '127.0.0.1', ok));
+        cfg.backends.lmstudio = 'http://127.0.0.1:' + fake.address().port;
+        lmKontext.clear(); lmGeprueft.clear();
+        e.lmListe = ((await lmModelle(cfg.backends.lmstudio)) || [])[0]?.ctx === 131072; // nicht 1 Mio.
+        // Anfrage ueber den Proxy: Modell nicht geladen -> mit 128k laden, dann erst weiterreichen
+        const frage = () => fetch(`http://127.0.0.1:${cfg.port}/s/tabT/lmstudio/v1/chat/completions`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ model: 'qwen/qwen4-35b-a3b', messages: [{ role: 'user', content: 'hi' }] }) }).then((x) => x.text());
+        await frage();
+        e.lmLaden = aufrufe.join('|') === 'load qwen/qwen4-35b-a3b -y -c 131072' && lm.anfragen === 1;
+        // LM Studio hat es inzwischen selbst mit 32k neu geladen -> entladen und wieder gross laden
+        lm.ctx = 32000; lmGeprueft.clear(); aufrufe.length = 0;
+        await frage();
+        e.lmNeu = aufrufe.join('|') === 'unload qwen/qwen4-35b-a3b|load qwen/qwen4-35b-a3b -y -c 131072' && lm.ctx === 131072;
+        // gleich danach: nicht nochmal pruefen
+        aufrufe.length = 0; await frage();
+        e.lmRuhe = !aufrufe.length && lm.anfragen === 3;
+        // 128k passt nicht in den Speicher -> 64k, und Claude Code bekommt die echte Groesse
+        lm.state = 'not-loaded'; lm.ctx = null; lmGeprueft.clear(); aufrufe.length = 0; scheitern = 1;
+        await lmBereit('qwen/qwen4-35b-a3b');
+        e.lmKleiner = aufrufe.join('|') === 'load qwen/qwen4-35b-a3b -y -c 131072|load qwen/qwen4-35b-a3b -y -c 65536' && lm.ctx === 65536;
+        const lc = await baueBefehl('claude', 'lmstudio,qwen/qwen4-35b-a3b', 'tabT', '');
+        e.lmClaude = !!lc.fehlt || (lc.env.CLAUDE_CODE_MAX_CONTEXT_TOKENS === '65000' && lc.env.CLAUDE_CODE_AUTO_COMPACT_WINDOW === '50k');
+        lmsAttrappe = null; cfg.backends.lmstudio = lmVorher; lmKontext.clear(); lmGeprueft.clear();
+        fake.close();
+      }
       // Einstellungsseite: 5 aufklappbare CLIs, Design waehlen speichert und aendert die Vorschau
       await js(`oeffneEinstellungen('clis')`);
       await warte(800);
@@ -2583,7 +2660,8 @@ async function testLauf(ordner) {
       const ok = e.glAuf && (!e.claudeDa || (e.tools && e.prompt && e.theme && e.wolkeOhne && e.ohne)) && e.codex && e.opencode && e.qwen && e.boese && e.karten === 6
         && e.namen === 'Glowline Code|Claude Code|Codex|OpenCode|Qwen Code|Antigravity' && e.design && e.vorschau && e.haken && e.hakenGespeichert && e.zusammenfassung && e.glStatus
         && e.modusClaude && e.modusCodex && e.modusQwen && e.modusOpencode && e.modusGl && e.modusFalsch && e.modusNormal
-        && e.modusZeile === ',edits,auto,plan' && e.modusGespeichert && e.glModi === ',auto,plan';
+        && e.modusZeile === ',edits,auto,plan' && e.modusGespeichert && e.glModi === ',auto,plan'
+        && e.lmListe && e.lmLaden && e.lmNeu && e.lmRuhe && e.lmKleiner && e.lmClaude;
       console.log('CLIS', ok ? 'ok' : 'FEHLT', JSON.stringify(e));
     }
     if (was.includes('kette')) {
@@ -4311,6 +4389,7 @@ if (!process.env.GLOWLINE_TEST && !app.requestSingleInstanceLock()) {
     proxy.sicht.ereignis = (tab, x) => blase.agent(tab, x);
     proxy.blase = blase;
     proxy.kette = kette;
+    proxy.vorLm = lmBereit; // LM-Studio-Modelle vor jeder Anfrage mit genug Kontext geladen halten
     kette.melden = (x) => sende('kette', x);
     try { await proxy.listen(cfg.port); } catch (e) {
       if (process.env.GLOWLINE_TEST) console.log('TEST PORT BELEGT', cfg.port, e.code);

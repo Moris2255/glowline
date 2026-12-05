@@ -128,6 +128,7 @@ class StatsProxy extends EventEmitter {
           if (st) { st.backend = backend; st.model = model; }
           ziel = v.basis ? v.basis + pfad + url.search : zielFuer(backend, kopfJetzt);
         } else ziel = zielFuer(backend, kopfJetzt);
+        if (backend === 'lmstudio' && model && req.method === 'POST' && this.vorLm) await this.vorLm(model).catch(() => null);
       } catch (e) {
         if (!letzter) { this.kette.melde(tab, v, 401, null, ''); continue; }
         throw e;
