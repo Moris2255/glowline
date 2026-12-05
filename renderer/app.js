@@ -1220,15 +1220,17 @@ const ampelTitel = () => {
   const g = $('#ampel .max');
   g.title = document.body.classList.contains('vollbild') ? 'Exit full screen' : (document.body.classList.contains('maximiert') ? 'Restore' : 'Maximize') + ' · hold the mouse here 3 s for full screen';
 };
-$('#ampel .max').addEventListener('mouseenter', () => {
-  if (document.body.classList.contains('vollbild')) return;
+// nur mit der Maus: ein Tipp am Touchscreen loest sonst ueber die Ersatz-Mausereignisse nach 3 s Vollbild aus
+$('#ampel .max').addEventListener('pointerenter', (e) => {
+  if (e.pointerType !== 'mouse' || document.body.classList.contains('vollbild')) return;
   clearTimeout(ampelLang); clearTimeout(ampelVoll);
   ampelLang = setTimeout(() => $('#ampel .max').classList.add('lang'), 700);
   ampelVoll = setTimeout(() => { $('#ampel .max').classList.remove('lang'); window.api.fenster('voll'); }, 3000);
 });
-$('#ampel .max').addEventListener('mouseleave', () => { clearTimeout(ampelLang); clearTimeout(ampelVoll); $('#ampel .max').classList.remove('lang'); });
+$('#ampel .max').addEventListener('pointerleave', () => { clearTimeout(ampelLang); clearTimeout(ampelVoll); $('#ampel .max').classList.remove('lang'); });
 // F11 kommt normal schon im Hauptprozess an; falls nicht (z. B. Fokus in einer eingebetteten Seite), hier als Ersatz
-window.addEventListener('keydown', (e) => { if (e.key === 'F11' && !e.repeat) { e.preventDefault(); window.api.fenster('voll'); } });
+// (in der Fangphase: sonst schluckt das Terminal die Taste und schickt sie an das laufende Programm)
+window.addEventListener('keydown', (e) => { if (e.key === 'F11') { e.preventDefault(); e.stopPropagation(); if (!e.repeat) window.api.fenster('voll'); } }, true);
 
 $('#modell-chip').addEventListener('click', async () => {
   const offen = !$('#modelle').classList.contains('versteckt');
