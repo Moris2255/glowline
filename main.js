@@ -1501,8 +1501,6 @@ function setzeZoom() {
   if (!win || win.isDestroyed()) return;
   const z = zoomJetzt();
   win.webContents.setZoomFactor(z);
-  // Fensterknoepfe oben rechts gleich hoch wie die (mitgewachsene) Titelzeile
-  try { win.setTitleBarOverlay({ color: '#0e0e0e', symbolColor: '#cfccc7', height: Math.round(36 * z) }); } catch {}
 }
 
 // ---------- Fenster: Startart, Schliessen, Infobereich ----------
@@ -1566,6 +1564,15 @@ function inDenTray() {
   }
 }
 
+// Ampel oben links (rot = Schliessen wie das alte X, gilt also auch "Beim Schliessen", gelb = Minimieren, gruen = Maximieren/zurueck)
+ipcMain.on('fenster', (e, a) => {
+  const w = BrowserWindow.fromWebContents(e.sender);
+  if (!w || w.isDestroyed()) return;
+  if (a === 'zu') w.close();
+  else if (a === 'min') w.minimize();
+  else if (a === 'max') { if (w.isMaximized()) w.unmaximize(); else w.maximize(); }
+});
+
 function fenster() {
   // Startet fast bildschirmfuellend: nur ein schmaler Rand rundherum, damit die runden Ecken sichtbar bleiben
   const RAND = 10;
@@ -1580,8 +1587,7 @@ function fenster() {
     title: LINK_APP ? 'Glowline Link' : 'Glowline',
     icon: path.join(__dirname, 'build', 'icon.ico'),
     roundedCorners: true,
-    titleBarStyle: 'hidden',
-    titleBarOverlay: { color: '#0e0e0e', symbolColor: '#cfccc7', height: 36 },
+    titleBarStyle: 'hidden', // eigene Fensterknoepfe im Mac-Stil (renderer: #ampel)
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false,
       webviewTag: true, // nur fuer die eingebettete ARTEX-Oberflaeche (localhost)
@@ -1605,6 +1611,10 @@ function fenster() {
   win.webContents.on('will-navigate', (e) => e.preventDefault());
   // Bubble: weg, sobald man in Glowline ist – wieder da, wenn man woanders hingeht
   for (const ev of ['focus', 'blur', 'minimize', 'restore', 'hide', 'show']) win.on(ev, () => blase.aendern());
+  // Ampel oben links: grau, wenn das Fenster keinen Fokus hat; gruener Knopf weiss, ob maximiert
+  const zustand = () => { if (!win.isDestroyed()) win.webContents.send('fenster:zustand', { fokus: win.isFocused(), gross: win.isMaximized() }); };
+  for (const ev of ['focus', 'blur', 'maximize', 'unmaximize', 'restore']) win.on(ev, zustand);
+  win.webContents.on('did-finish-load', zustand);
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   // Testmodus: Fenster ausserhalb des Bildschirms, ohne Fokus und ohne Taskleiste
   if (process.env.GLOWLINE_TEST) { win.gezeigt = true; win.webContents.on('paint', (_e, _d, bild) => { win.letztesBild = bild; }); }
@@ -2114,6 +2124,21 @@ async function testLauf(ordner) {
       cfg.kette = ketteVorher;
       await js(`starteSitzung({ tool: 'shell' }); 1`); await warte(800);
       const ok = kopfDa && ohneLeiste && ohneUpdate && modellOk && ketteOk && menue === 'glowline|true' && /Glowline Code/.test(titel);
+      // Peak-Strich schiebt sich live mit, sobald die Geschwindigkeit drueber geht (nicht erst am Ende der Antwort)
+      {
+        const kenn = await js(`aktiveKennung()`);
+        const sende = (x) => win.webContents.send('stat', { tab: kenn, id: 'pk1', ...x });
+        sende({ phase: 'start', t0: Date.now(), backend: 'lmstudio', model: 'peak-test' }); sende({ phase: 'erstes', ttft: 0.4 });
+        sende({ phase: 'lauf', tokens: 60, tps: 13.7 }); await warte(300);
+        const vorher = await js(`document.querySelector('#spitze-text').textContent`);
+        sende({ phase: 'lauf', tokens: 20, tps: 40 }); await warte(200); // Anfang zappelt: zaehlt noch nicht
+        sende({ phase: 'lauf', tokens: 140, tps: 14.2 }); await warte(300);
+        const live = await js(`document.querySelector('#spitze-text').textContent`);
+        sende({ phase: 'ende', status: 'ok', ausgabe: 150, tps: 14, eingabe: 10 }); await warte(300);
+        const danach = await js(`document.querySelector('#spitze-text').textContent`);
+        const peakOk = /13[.,]7/.test(vorher) && /14[.,]2/.test(live) && /14[.,]2/.test(danach);
+        console.log('PEAK LIVE', peakOk ? 'ok' : 'FEHLT', JSON.stringify({ vorher, live, danach }));
+      }
       console.log('GL TAB', ok ? 'ok' : 'FEHLT', JSON.stringify({ kopfDa, ohneLeiste, ohneUpdate, modellId, modellOk, menue, titel }));
       if (!ok) console.log('GL TAB SCHIRM', JSON.stringify(text.split('\n').filter((x) => x.trim()).slice(-25)));
     }
@@ -2798,10 +2823,10 @@ async function testLauf(ordner) {
       // Modell-Menue: Feld mit Modus-Knoepfen + Anbietern; Klick auf „Only cloud“ stellt um
       await js(`schliesseBib(); $('#modell-chip').click()`); await warte(1500);
       e.chip = await js(`modellAnzeige('kette,auto') + '|' + istWolkeId('kette,auto')`);
-      e.mini = await js(`document.querySelectorAll('#m-kette .kette-modi button').length + '|' + document.querySelectorAll('#m-kette .mk-anbieter').length + '|' + !!document.querySelector('#m-kette .mk-nutzen')`);
+      e.mini = await js(`document.querySelectorAll('#m-kette .mk-modus option').length + '|' + document.querySelectorAll('#m-kette .mk-anbieter').length + '|' + !!document.querySelector('#m-kette .mk-zeile')`);
       await bild('kette-menue');
-      await js(`document.querySelector('#m-kette [data-modus="nur-cloud"]').click()`); await warte(1200);
-      e.miniModus = cfg.kette.modus === 'nur-cloud' && await js(`document.querySelector('#m-kette .kette-modi .an').dataset.modus === 'nur-cloud' && !$('#modelle').classList.contains('versteckt')`);
+      await js(`(() => { const s = document.querySelector('#m-kette .mk-modus'); s.value = 'nur-cloud'; s.dispatchEvent(new Event('change')); })()`); await warte(1200);
+      e.miniModus = cfg.kette.modus === 'nur-cloud' && await js(`document.querySelector('#m-kette .mk-modus').value === 'nur-cloud' && !$('#modelle').classList.contains('versteckt')`);
       await js(`schliesseMenues()`);
       const st = await kette.zustand();
       e.zustand = st.anbieter[0].id === 'gemini' && st.anbieter.find((a) => a.id === 'openai').an === false;
@@ -3290,7 +3315,12 @@ async function testLauf(ordner) {
       // alle Ansichten fotografieren (Groessen-Check)
       await js(`zeigeTerminal()`); await warte(800); await bild('a-terminal');
       await js(`document.querySelector('#tool-chip').click()`); await warte(500); await bild('a-tools'); await js(`schliesseMenues()`);
-      await js(`document.querySelector('#modell-chip').click()`); await warte(500); await bild('a-modelle'); await js(`schliesseMenues()`);
+      await js(`document.querySelector('#modell-chip').click()`); await warte(500); await bild('a-modelle');
+      // Ampel oben links: so sieht sie beim Drueberfahren / nach dem ersten Tipp aus
+      await js(`document.body.classList.remove('ohne-fokus'); $('#ampel').classList.add('offen'); 1`); await warte(400);
+      console.log('AMPEL', await js(`[...document.querySelectorAll('#ampel .ampel')].map((b) => b.dataset.fenster + ':' + Math.round(b.getBoundingClientRect().width) + ':' + getComputedStyle(b).backgroundColor).join(' ') + ' titel=' + getComputedStyle($('#titel-text')).display`));
+      await bild('a-ampel');
+      await js(`$('#ampel').classList.remove('offen'); 1`); await js(`schliesseMenues()`);
       await js(`starteSitzung({ modus: 'auto' })`).catch(() => {}); await warte(1500); await bild('a-chat');
       for (const t of ['meine', 'laden', 'konten', 'cowork']) { await js(`oeffneBib('${t}')`).catch((e) => console.log('BIB', e.message)); await warte(1000); await bild('a-bib-' + t); }
       await js(`schliesseBib()`).catch(() => {});

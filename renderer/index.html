@@ -9,8 +9,12 @@
 </head>
 <body>
   <header id="titel">
-    <img id="logo" src="logo.png" alt="">
-    <span id="titel-text">Glowline</span>
+    <div id="ampel">
+      <button class="ampel zu" data-fenster="zu" title="Close"><svg viewBox="0 0 12 12"><path d="M3.6 3.6l4.8 4.8M8.4 3.6l-4.8 4.8"/></svg></button>
+      <button class="ampel min" data-fenster="min" title="Minimize"><svg viewBox="0 0 12 12"><path d="M2.8 6h6.4"/></svg></button>
+      <button class="ampel max" data-fenster="max" title="Maximize"><svg viewBox="0 0 12 12"><path class="voll" d="M3.3 3.3h3.9L3.3 7.2zM8.7 8.7H4.8l3.9-3.9z"/></svg></button>
+    </div>
+    <span id="titel-text" hidden>Glowline</span>
   </header>
 
   <main id="terms">
@@ -183,10 +187,9 @@
   <!-- Modelle: kleines Menue mit Favoriten -->
   <div id="modelle" class="menue versteckt">
     <div id="m-kette"></div>
-    <div class="m-gruppe">★ Favorites</div>
     <div id="m-liste"></div>
     <button id="m-alle">All models &amp; downloads<span>⤢</span></button>
-    <div class="m-fuss" id="m-fuss">Click a model to switch</div>
+    <div class="m-fuss versteckt" id="m-fuss">Click a model to switch</div>
   </div>
 
   <!-- Grosses Modellfenster -->

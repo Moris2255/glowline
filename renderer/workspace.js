@@ -1088,39 +1088,50 @@ async function zeichneKette(box) {
   box.appendChild(elem('div', 'm-fuss kette-hinweis', 'Free tiers may store what you send and use it for training – no passwords or private data. Claude Code only uses OpenRouter and Anthropic in the chain.'));
 }
 
-// Kleines Feld oben im Modell-Menue: Kette an/aus, wer bereit ist, ein Klick zum Benutzen
+// Oben im Modell-Menue: die Cloud-Kette als eine Zeile wie ein Modell (Klick = benutzen),
+// rechts klein die Art (Off / Cloud → local / Only cloud), ⚙ fuer Reihenfolge und Schluessel
 async function zeichneKetteMini(neuHolen) {
   const box = $('#m-kette');
   if (!box) return;
   const zeichne = (k) => {
     box.innerHTML = '';
     const modus = (k && k.modus) || (cfg.kette && cfg.kette.modus) || 'aus';
-    const kopf = elem('div', 'mk-kopf');
-    const titel = elem('span', 'mk-titel', '☁ Cloud chain');
+    const drin = aktuellesModell() === 'kette,auto';
+    const z = elem('div', 'mk-zeile' + (drin ? ' aktuell' : '') + (modus === 'aus' ? ' aus' : ''));
+    z.title = modus === 'aus' ? 'Free cloud models one after another – click to switch on and use it' : 'Use the cloud chain as the model here';
+    const text = elem('div', 'mk-text');
+    text.appendChild(elem('b', null, 'Cloud chain'));
+    const reihe = elem('div', 'mk-reihe');
+    const dabei = k ? k.anbieter.filter((a) => a.an) : [];
+    if (modus === 'aus') reihe.appendChild(elem('span', 'mk-leise', 'Off · free cloud models, one after another'));
+    else {
+      for (const a of dabei) {
+        const [st, kl, tip] = ketteStatusVon(a);
+        const c2 = elem('span', 'mk-anbieter ' + kl, a.name.replace(/^Google /, '').replace(/ API$/, '').replace(/ \(Grok\)$/, ''));
+        c2.title = a.name + ': ' + st + ' – ' + tip;
+        reihe.appendChild(c2);
+      }
+      if (modus === 'cloud-lokal') reihe.appendChild(elem('span', 'mk-anbieter an', 'local'));
+      if (!k) reihe.appendChild(elem('span', 'mk-leise', 'checking…'));
+      else if (!dabei.some((a) => a.schluessel)) reihe.appendChild(elem('span', 'mk-leise', 'no keys yet'));
+    }
+    text.appendChild(reihe);
+    const art = elem('select', 'mk-modus');
+    for (const [v, n] of KETTE_MODI) { const o = elem('option', null, n); o.value = v; art.appendChild(o); }
+    art.value = modus;
+    art.title = 'How the cloud chain works';
+    art.addEventListener('click', (e) => e.stopPropagation());
+    art.addEventListener('change', (e) => { e.stopPropagation(); ketteSetzen({ modus: art.value }, ketteModusText(art.value)); });
     const zahn = elem('button', 'mk-mehr', '⚙');
     zahn.title = 'Cloud chain settings – order, keys, local model';
     zahn.addEventListener('click', (e) => { e.stopPropagation(); schliesseMenues(); oeffneBib('konten'); });
-    const drin = aktuellesModell() === 'kette,auto';
-    const nutzen = elem('button', 'm-knopf mk-nutzen' + (drin ? ' aktuell' : ''), drin ? '✓ in use' : 'Use');
-    nutzen.title = 'Use the cloud chain as the model here';
-    nutzen.addEventListener('click', (e) => { e.stopPropagation(); if (!drin) waehleModell('kette,auto'); });
-    kopf.append(titel, ketteModusKnoepfe(modus));
-    if (modus !== 'aus') kopf.appendChild(nutzen);
-    kopf.appendChild(zahn);
-    box.appendChild(kopf);
-    if (modus === 'aus') return;
-    const reihe = elem('div', 'mk-reihe');
-    const dabei = k ? k.anbieter.filter((a) => a.an) : [];
-    for (const a of dabei) {
-      const [st, kl, tip] = ketteStatusVon(a);
-      const c = elem('span', 'mk-anbieter ' + kl, a.name.replace(/^Google /, '').replace(/ API$/, '').replace(/ \(Grok\)$/, ''));
-      c.title = a.name + ': ' + st + ' – ' + tip;
-      reihe.appendChild(c);
-    }
-    if (modus === 'cloud-lokal') reihe.appendChild(elem('span', 'mk-anbieter an', 'local'));
-    if (!k) reihe.appendChild(elem('span', 'mk-leise', 'checking…'));
-    else if (!dabei.some((a) => a.schluessel)) reihe.appendChild(elem('span', 'mk-leise', 'no keys yet – ⚙'));
-    box.appendChild(reihe);
+    z.append(elem('span', 'mk-ikon', '☁'), text, art, zahn);
+    z.addEventListener('click', async () => {
+      if (drin) return;
+      if (modus === 'aus') await ketteSetzen({ modus: 'cloud-lokal' }, ketteModusText('cloud-lokal'));
+      waehleModell('kette,auto');
+    });
+    box.appendChild(z);
   };
   zeichne(ketteStand);
   if (neuHolen || !ketteStand) {

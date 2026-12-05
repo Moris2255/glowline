@@ -1177,13 +1177,38 @@ zeigeObsidian();
 window.addEventListener('focus', zeigeObsidian); // Vault in Obsidian neu angelegt? dann taucht der Knopf auf
 
 // Kleines Menue an der Leiste: nur Favoriten + Knopf zum grossen Modellfenster
+// Ampel oben links
+// Am Touchscreen wie am iPad: erster Tipp macht die Punkte gross (mit Zeichen), erst der zweite schaltet
+let ampelZu = 0;
+for (const b of document.querySelectorAll('#ampel .ampel')) {
+  b.addEventListener('pointerdown', (e) => {
+    if (e.pointerType !== 'touch' || $('#ampel').classList.contains('offen')) return;
+    e.preventDefault();
+    b.dataset.nurOeffnen = '1';
+    $('#ampel').classList.add('offen');
+    clearTimeout(ampelZu);
+    ampelZu = setTimeout(() => $('#ampel').classList.remove('offen'), 3000);
+  });
+  b.addEventListener('click', () => {
+    if (b.dataset.nurOeffnen) { delete b.dataset.nurOeffnen; return; }
+    $('#ampel').classList.remove('offen');
+    window.api.fenster(b.dataset.fenster);
+  });
+}
+window.api.onFensterZustand((z) => {
+  document.body.classList.toggle('ohne-fokus', !z.fokus);
+  document.body.classList.toggle('maximiert', !!z.gross);
+  $('#ampel .max').title = z.gross ? 'Restore' : 'Maximize';
+});
+
 $('#modell-chip').addEventListener('click', async () => {
   const offen = !$('#modelle').classList.contains('versteckt');
   schliesseMenues();
   if (offen) return;
   $('#modelle').classList.remove('versteckt');
   $('#modell-chip').classList.add('offen');
-  $('#m-fuss').textContent = sitzung && sitzung.tool === 'claude'
+  // Hinweis nur noch als Tooltip – das Menue soll ruhig aussehen
+  $('#m-liste').title = $('#m-fuss').textContent = sitzung && sitzung.tool === 'claude'
     ? 'Click a model to switch it right inside Claude Code (/model)'
     : 'Click a model to restart the session with it';
   zeichneFavoriten();
@@ -1303,16 +1328,25 @@ function zeichneFavoriten() {
   if (!liste) { box.innerHTML = '<div class="m-leer">Loading models…</div>'; return; }
   box.innerHTML = '';
   const favs = sortiere(alleModelle().filter((m) => fav().includes(m.id)));
-  // Favoriten nach Quelle getrennt zeigen (Ueberschrift nur, wenn mehrere Quellen vorkommen)
-  const teile = Object.keys(BACKEND_NAME).map((b) => [BACKEND_NAME[b], favs.filter((m) => backendVon(m.id) === b)]).filter(([, l]) => l.length);
+  // Favoriten nach Quelle getrennt zeigen (Ueberschrift nur, wenn mehrere Quellen vorkommen);
+  // Claude- und ChatGPT-Abo zusammen unter "Subscriptions"
+  const ABO = { abo: 'Claude', chatgpt: 'ChatGPT' };
+  const gruppeVon = (b) => (ABO[b] ? 'Subscriptions' : BACKEND_NAME[b]);
+  const namen = [...new Set(Object.keys(BACKEND_NAME).map(gruppeVon))];
+  const teile = namen.map((n) => [n, favs.filter((m) => gruppeVon(backendVon(m.id)) === n)]).filter(([, l]) => l.length);
   for (const [name, l] of teile) {
     if (teile.length > 1) gruppe(box, name);
-    for (const m of l) box.appendChild(modellZeile(m));
+    for (const m of l) {
+      const z = box.appendChild(modellZeile(m, true));
+      const marke = ABO[backendVon(m.id)];
+      if (marke && !m.name.toLowerCase().includes(marke.toLowerCase())) z.querySelector('.m-name').appendChild(elem('span', 'm-quelle', marke));
+    }
   }
   if (!favs.length) leer(box, 'No favorites yet. Open “All models” below and click ☆ next to the models you use most.');
 }
 
-function modellZeile(m) {
+// klein = Zeile im kleinen Menue an der Leiste: Details nur fuer geladene Modelle, Stern + Knopf erst beim Drueberfahren
+function modellZeile(m, klein) {
   const z = elem('div', 'm-zeile' + (m.id === aktuellesModell() ? ' aktuell' : ''));
   const info = [m.params, m.quant, m.size ? gb(m.size) : null].filter(Boolean).join(' · ');
   const vram = m.loaded && m.vram ? `${gb(m.vram)} VRAM${m.ctx ? ' · ' + kurz(m.ctx) + ' ctx' : ''}` : '';
@@ -1322,7 +1356,9 @@ function modellZeile(m) {
   const nm = z.querySelector('.m-name');
   nm.textContent = an.name;
   if (an.quelle) nm.appendChild(elem('span', 'm-quelle', an.quelle));
-  z.querySelector('.m-info').textContent = m.wolke ? (m.ctx ? kurz(m.ctx) + ' ctx' : 'cloud') : vram || info;
+  z.querySelector('.m-info').textContent = klein
+    ? (m.loaded ? [m.vram ? gb(m.vram) : null, m.ctx ? kurz(m.ctx) + ' ctx' : null].filter(Boolean).join(' · ') : '')
+    : m.wolke ? (m.ctx ? kurz(m.ctx) + ' ctx' : 'cloud') : vram || info;
   z.title = m.id + (info ? '\n' + info : '');
   if (m.wolke) { z.classList.add('wolke'); nm.textContent = m.name; }
   const istFav = fav().includes(m.id);
@@ -1780,6 +1816,8 @@ window.api.onStat((s) => {
     const l = m.aktiv.get(s.id);
     l.tokens = s.tokens;
     l.tps = s.tps;
+    // Spitze schiebt sich live mit, sobald die Geschwindigkeit drueber geht (erst nach 40 Token Token-fuer-Token, sonst zappelt der Anfang)
+    if (s.tps && s.tokens >= 40) m.spitze = Math.max(m.spitze, s.tps);
   } else if (s.phase === 'ende') {
     m.aktiv.delete(s.id);
     if (m.runde && !m.aktiv.size) m.runde.ende = jetzt;

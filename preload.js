@@ -138,4 +138,7 @@ contextBridge.exposeInMainWorld('api', {
   linkWecken: () => ipcRenderer.invoke('link:wecken'),
   linkAutostart: (an) => ipcRenderer.invoke('link:autostart', an),
   onLink: (cb) => ipcRenderer.on('link', (_e, s) => cb(s)),
+  // eigene Fensterknoepfe (Ampel oben links): zu / min / max
+  fenster: (a) => ipcRenderer.send('fenster', a),
+  onFensterZustand: (cb) => ipcRenderer.on('fenster:zustand', (_e, z) => cb(z)),
 });
