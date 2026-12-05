@@ -78,7 +78,7 @@ const STANDARD = {
     env: {
       ENABLE_CLAUDEAI_MCP_SERVERS: 'false',
       CLAUDE_CODE_MAX_CONTEXT_TOKENS: '128000',
-      CLAUDE_CODE_AUTO_COMPACT_WINDOW: '100k',
+      CLAUDE_CODE_AUTO_COMPACT_WINDOW: '100000', // nur reine Zahlen: Claude Code liest "100k" als 100
       CLAUDE_AUTOCOMPACT_PCT_OVERRIDE: '70',
       CLAUDE_CODE_MAX_OUTPUT_TOKENS: '16000',
       CLAUDE_STREAM_IDLE_TIMEOUT_MS: '1800000',
@@ -822,7 +822,16 @@ async function baueBefehl(tool, modellId, tab, aufgabe) {
       // Modell mit festem Kontext im Namen (z. B. "qwen3.5:9b-64k"): Claude Code nicht mehr schicken lassen, als passt
       const lmK = backend === 'lmstudio' && !kontextAusName(model) ? Math.floor((lmKontext.get(model) || lmZiel()) / 1024) : null;
       const k = kontextAusName(model) || lmK;
-      if (k && (k < 128 || lmK)) Object.assign(env, { CLAUDE_CODE_MAX_CONTEXT_TOKENS: String(k * 1000), CLAUDE_CODE_AUTO_COMPACT_WINDOW: Math.floor(k * 0.78) + 'k' });
+      // Claude Code liest CLAUDE_CODE_AUTO_COMPACT_WINDOW nur als reine Zahl ("99k" wird 99, dann nimmt es sein Minimum 100000).
+      // Alte gespeicherte Werte wie "100k" darum umrechnen.
+      const fenster = /^(\d+(?:\.\d+)?)k$/i.exec(String(env.CLAUDE_CODE_AUTO_COMPACT_WINDOW || '').trim());
+      if (fenster) env.CLAUDE_CODE_AUTO_COMPACT_WINDOW = String(Math.round(fenster[1] * 1000));
+      // Fenster = ganzer Kontext. Claude Code haelt selbst Platz frei (Antwort, 13k Puffer, fasst bei ~80 % davon zusammen):
+      // bei 128k ab ca. 90k. Frueher 78 % + 70-%-Grenze obendrauf: fasste schon ab ~59k zusammen und kam aus dem Zusammenfassen nicht raus.
+      if (k && (k < 128 || lmK)) {
+        Object.assign(env, { CLAUDE_CODE_MAX_CONTEXT_TOKENS: String(k * 1000), CLAUDE_CODE_AUTO_COMPACT_WINDOW: String(k * 1000) });
+        if (env.CLAUDE_AUTOCOMPACT_PCT_OVERRIDE === '70') delete env.CLAUDE_AUTOCOMPACT_PCT_OVERRIDE; // alter Glowline-Standard, nicht vom Nutzer
+      }
     }
     // Abo: Claude Code meldet sich selbst an, der Proxy misst nur mit. API-Schluessel: setzt der Proxy ein.
     else if (backend === 'abo') env.ANTHROPIC_BASE_URL = basis;
@@ -2689,7 +2698,17 @@ async function testLauf(ordner) {
         await lmBereit('qwen/qwen4-35b-a3b');
         e.lmKleiner = aufrufe.join('|') === 'load qwen/qwen4-35b-a3b -y -c 131072|load qwen/qwen4-35b-a3b -y -c 98304' && lm.ctx === 98304;
         const lc = await baueBefehl('claude', 'lmstudio,qwen/qwen4-35b-a3b', 'tabT', '');
-        e.lmClaude = !!lc.fehlt || (lc.env.CLAUDE_CODE_MAX_CONTEXT_TOKENS === '96000' && lc.env.CLAUDE_CODE_AUTO_COMPACT_WINDOW === '74k');
+        // 128k (wie beim Nutzer): Fenster = ganzer Kontext als reine Zahl, ohne die alte 70-%-Grenze; alte "100k" werden umgerechnet
+        lmKontext.set('qwen/qwen4-35b-a3b', 131072);
+        const pctVorher = cfg.claude.env.CLAUDE_AUTOCOMPACT_PCT_OVERRIDE, fensterVorher = cfg.claude.env.CLAUDE_CODE_AUTO_COMPACT_WINDOW;
+        Object.assign(cfg.claude.env, { CLAUDE_AUTOCOMPACT_PCT_OVERRIDE: '70', CLAUDE_CODE_AUTO_COMPACT_WINDOW: '100k' });
+        const lc128 = await baueBefehl('claude', 'lmstudio,qwen/qwen4-35b-a3b', 'tabT', '');
+        const lcOl = await baueBefehl('claude', 'ollama,qwen3.5:9b', 'tabT', '');
+        Object.assign(cfg.claude.env, { CLAUDE_AUTOCOMPACT_PCT_OVERRIDE: pctVorher, CLAUDE_CODE_AUTO_COMPACT_WINDOW: fensterVorher });
+        lmKontext.set('qwen/qwen4-35b-a3b', 98304);
+        e.lmClaude = !!lc.fehlt || (lc.env.CLAUDE_CODE_MAX_CONTEXT_TOKENS === '96000' && lc.env.CLAUDE_CODE_AUTO_COMPACT_WINDOW === '96000'
+          && lc128.env.CLAUDE_CODE_MAX_CONTEXT_TOKENS === '128000' && lc128.env.CLAUDE_CODE_AUTO_COMPACT_WINDOW === '128000' && !('CLAUDE_AUTOCOMPACT_PCT_OVERRIDE' in lc128.env)
+          && lcOl.env.CLAUDE_CODE_AUTO_COMPACT_WINDOW === '100000' && lcOl.env.CLAUDE_AUTOCOMPACT_PCT_OVERRIDE === '70');
         // 128k hat nicht gepasst: nicht bei jeder Anfrage nochmal versuchen
         lmGeprueft.clear(); aufrufe.length = 0;
         await lmBereit('qwen/qwen4-35b-a3b');
