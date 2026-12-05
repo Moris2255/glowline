@@ -396,9 +396,11 @@ function zeichneEinstellungen() {
         + (geStand.text ? '\n\nNote:\n' + geStand.text : '');
     }
 
-    // Kontext fuer LM-Studio-Modelle: Glowline laedt sie mit dieser Stufe (passt sie nicht in den Speicher, eine kleiner)
+    // Kontext fuer LM-Studio-Modelle: Glowline laedt sie mit dieser Stufe (passt sie nicht in den Speicher, eine kleiner).
+    // Ab 64k mit Zwischenstufen (Stufe + Haelfte): mehr Kontext kostet auf kleinen Grafikkarten Tempo
+    const LM_STUFEN = [32768, 65536, 98304, 131072, 196608, 262144];
     zeile('Context for LM Studio models', 'How much an LM Studio model can keep in mind at once – more needs more memory. Glowline reloads the model with this size; if it doesn’t fit, it takes the next smaller one',
-      auswahl('lmKontext', [['32768', '32k'], ['65536', '64k'], ['131072', '128k'], ['262144', '256k']], ['32768', '65536', '131072', '262144'].includes(String(cfg.lmKontext)) ? String(cfg.lmKontext) : '131072',
+      auswahl('lmKontext', LM_STUFEN.map((k) => [String(k), kurz(k)]), LM_STUFEN.includes(+cfg.lmKontext) ? String(cfg.lmKontext) : '131072',
         (n) => `LM Studio models get ${n} context – reloads with the next request, new Claude Code sessions use it`)).classList.add('einst-lmkontext');
 
     // Glowline Brain (Obsidian): Langzeit-Notizen fuer Cowork und Agenten

@@ -496,8 +496,9 @@ function lms(args) {
 
 // LM Studio laedt Modelle sonst mit seinem Standard-Kontext (oft nur 4k–32k). Claude Code & Co. schicken aber schnell
 // 50k+ Tokens -> "Server error mid-response". Darum laedt Glowline LM-Studio-Modelle selbst mit grossem Kontext.
-// Stufen (einstellbar unter ⚙ Settings → Agents): 32k, 64k, 128k, 256k – echte Zweierpotenzen, keine krummen Zahlen
-const LM_STUFEN = [32768, 65536, 131072, 262144];
+// Stufen (einstellbar unter ⚙ Settings → Agents): 32k, 64k, 128k, 256k – ab 64k mit Zwischenstufe (Stufe + die Haelfte: 96k, 192k),
+// weil mehr Kontext auf kleinen Grafikkarten Tempo kostet (weniger Schichten passen auf die Karte)
+const LM_STUFEN = [32768, 65536, 98304, 131072, 196608, 262144];
 const LM_STANDARD = 131072;
 const lmZiel = (max) => Math.min(LM_STUFEN.includes(+cfg.lmKontext) ? +cfg.lmKontext : LM_STANDARD, max || Infinity);
 const lmKontext = new Map(); // Modell -> Kontext, mit dem es wirklich geladen ist
@@ -1921,13 +1922,13 @@ async function testLauf(ordner) {
       await js(`schliesseBib()`);
       console.log('GEDAECHTNIS GROESSE', stufen === '256k,512k,1m,1.5m,notiz,aus' && g15 === '1.5m' && max15 === 1500000 && gN === 'notiz'
         && gA === 'aus' && /^Working memory\s+Off/.test(tA) && cfg.arbeitsgedaechtnis === '256k' ? 'ok' : 'FEHLT ' + JSON.stringify({ stufen, g15, max15, gN, gA, tA }));
-      // Kontext-Stufe fuer LM-Studio-Modelle: 32k/64k/128k/256k, Wahl landet in der Config
+      // Kontext-Stufe fuer LM-Studio-Modelle: 32k/64k/96k/128k/192k/256k, Wahl landet in der Config
       {
         const lmStufen = await js(`[...document.querySelectorAll('#einst .einst-lmkontext option')].map((o) => o.textContent).join(',') + '|' + document.querySelector('#einst .einst-lmkontext select').value`);
         await js(`(() => { const w = document.querySelector('#einst .einst-lmkontext select'); w.value = '262144'; w.dispatchEvent(new Event('change')); })()`); await warte(600);
         const lmGewaehlt = cfg.lmKontext;
         delete cfg.lmKontext; speichereConfig();
-        console.log('LM KONTEXT', lmStufen === '32k,64k,128k,256k|131072' && lmGewaehlt === '262144' && lmZiel(1048576) === 131072 ? 'ok' : 'FEHLT ' + JSON.stringify({ lmStufen, lmGewaehlt }));
+        console.log('LM KONTEXT', lmStufen === '32k,64k,96k,128k,192k,256k|131072' && lmGewaehlt === '262144' && lmZiel(1048576) === 131072 ? 'ok' : 'FEHLT ' + JSON.stringify({ lmStufen, lmGewaehlt }));
       }
       await js(`schliesseMenues()`);
       // Aufgabe: gleicher Ordner = gleiches Gedaechtnis, neuer Ordner = neu (altes geloescht)
@@ -2616,6 +2617,12 @@ async function testLauf(ordner) {
         };
         const fake = require('http').createServer((q, r) => {
           if (q.url === '/api/v0/models') return r.end(JSON.stringify({ data: [{ id: 'qwen/qwen4-35b-a3b', type: 'vlm', state: lm.state, max_context_length: 1048576, loaded_context_length: lm.ctx || undefined }] }));
+          if (q.url.startsWith('/v1/messages')) {
+            r.writeHead(200, { 'content-type': 'text/event-stream' });
+            r.write('event: message_start\ndata: {"type":"message_start"}\n\n');
+            setTimeout(() => { r.write('event: content_block_delta\ndata: {"type":"content_block_delta","delta":{"type":"input_json_delta","partial_json":"{\\"content\\":\\"ganze Datei\\"}"}}\n\n'); r.end('event: message_stop\ndata: {"type":"message_stop"}\n\n'); }, 1500);
+            return;
+          }
           lm.anfragen++;
           r.writeHead(200, { 'content-type': 'application/json' });
           r.end(JSON.stringify({ choices: [{ message: { role: 'assistant', content: 'ok' } }], usage: { prompt_tokens: 1, completion_tokens: 1 } }));
@@ -2635,12 +2642,12 @@ async function testLauf(ordner) {
         // gleich danach: nicht nochmal pruefen
         aufrufe.length = 0; await frage();
         e.lmRuhe = !aufrufe.length && lm.anfragen === 3;
-        // 128k passt nicht in den Speicher -> 64k, und Claude Code bekommt die echte Groesse
+        // 128k passt nicht in den Speicher -> naechste Stufe 96k, und Claude Code bekommt die echte Groesse
         lm.state = 'not-loaded'; lm.ctx = null; lmGeprueft.clear(); aufrufe.length = 0; scheitern = 1;
         await lmBereit('qwen/qwen4-35b-a3b');
-        e.lmKleiner = aufrufe.join('|') === 'load qwen/qwen4-35b-a3b -y -c 131072|load qwen/qwen4-35b-a3b -y -c 65536' && lm.ctx === 65536;
+        e.lmKleiner = aufrufe.join('|') === 'load qwen/qwen4-35b-a3b -y -c 131072|load qwen/qwen4-35b-a3b -y -c 98304' && lm.ctx === 98304;
         const lc = await baueBefehl('claude', 'lmstudio,qwen/qwen4-35b-a3b', 'tabT', '');
-        e.lmClaude = !!lc.fehlt || (lc.env.CLAUDE_CODE_MAX_CONTEXT_TOKENS === '64000' && lc.env.CLAUDE_CODE_AUTO_COMPACT_WINDOW === '49k');
+        e.lmClaude = !!lc.fehlt || (lc.env.CLAUDE_CODE_MAX_CONTEXT_TOKENS === '96000' && lc.env.CLAUDE_CODE_AUTO_COMPACT_WINDOW === '74k');
         // 128k hat nicht gepasst: nicht bei jeder Anfrage nochmal versuchen
         lmGeprueft.clear(); aufrufe.length = 0;
         await lmBereit('qwen/qwen4-35b-a3b');
@@ -2654,6 +2661,12 @@ async function testLauf(ordner) {
         await lmBereit('qwen/qwen4-35b-a3b');
         e.lm32 = aufrufe.join('|') === 'unload qwen/qwen4-35b-a3b|load qwen/qwen4-35b-a3b -y -c 32768';
         delete cfg.lmKontext; lmZuGross.clear();
+        // lange Stille mitten in der Antwort: Glowline schickt Pings (sonst legt Claude Code nach ~6 min auf), nur zwischen Ereignissen
+        proxy.pingMs = 300; lmGeprueft.set('qwen/qwen4-35b-a3b', Date.now());
+        const still = await fetch(`http://127.0.0.1:${cfg.port}/s/tabT/lmstudio/v1/messages`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ model: 'qwen/qwen4-35b-a3b', stream: true, max_tokens: 10, messages: [{ role: 'user', content: 'hi' }] }) }).then((x) => x.text());
+        proxy.pingMs = 0;
+        const ereignisse = still.split('\n\n').filter(Boolean);
+        e.lmPing = ereignisse.filter((x) => x === 'event: ping\ndata: {"type": "ping"}').length >= 2 && /ganze Datei/.test(still) && ereignisse.every((x) => /^event: [a-z_]+\ndata: \{/.test(x)) && /message_stop/.test(ereignisse[ereignisse.length - 1]);
         lmsAttrappe = null; cfg.backends.lmstudio = lmVorher; lmKontext.clear(); lmGeprueft.clear();
         fake.close();
       }
@@ -2692,7 +2705,7 @@ async function testLauf(ordner) {
         && e.namen === 'Glowline Code|Claude Code|Codex|OpenCode|Qwen Code|Antigravity' && e.design && e.vorschau && e.haken && e.hakenGespeichert && e.zusammenfassung && e.glStatus
         && e.modusClaude && e.modusCodex && e.modusQwen && e.modusOpencode && e.modusGl && e.modusFalsch && e.modusNormal
         && e.modusZeile === ',edits,auto,plan' && e.modusGespeichert && e.glModi === ',auto,plan'
-        && e.lmListe && e.lmLaden && e.lmNeu && e.lmRuhe && e.lmKleiner && e.lmClaude && e.lmBleibt && e.lm256 && e.lm32;
+        && e.lmListe && e.lmLaden && e.lmNeu && e.lmRuhe && e.lmKleiner && e.lmClaude && e.lmBleibt && e.lm256 && e.lm32 && e.lmPing;
       console.log('CLIS', ok ? 'ok' : 'FEHLT', JSON.stringify(e));
     }
     if (was.includes('kette')) {

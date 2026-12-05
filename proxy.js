@@ -27,6 +27,9 @@ function holeOhneFrist(url, { method = 'GET', headers = {}, body, signal } = {})
   });
 }
 
+// Ping nach so viel Stille (ms); im Selbsttest kuerzer (proxy.pingMs)
+const PING_LOKAL = 20000;
+
 const GEMESSEN = new Set(['/v1/messages', '/v1/responses', '/v1/chat/completions', '/v1/completions']);
 const WEG_ANFRAGE = new Set(['host', 'content-length', 'connection', 'accept-encoding']);
 const WEG_ANTWORT = new Set(['content-encoding', 'content-length', 'transfer-encoding', 'connection']);
@@ -186,9 +189,23 @@ class StatsProxy extends EventEmitter {
     const strom = (oben.headers.get('content-type') || '').includes('event-stream');
     const dec = new TextDecoder();
     let puffer = '', ganz = '';
+    // Lebenszeichen: LM Studio schickt einen Werkzeug-Aufruf (z. B. Write mit einer ganzen Datei) erst, wenn er fertig ist –
+    // bei langsamen lokalen Modellen minutenlang kein Byte. Damit niemand (Claude Code, Codex …) wegen Stille auflegt,
+    // schickt Glowline dann alle 20 s einen Ping: im Anthropic-Format ein "ping"-Ereignis, sonst einen SSE-Kommentar.
+    // Nur zwischen zwei Ereignissen (nie mitten in eines hinein).
+    let letzte = Date.now(), ende = '\n\n';
+    const pingMs = this.pingMs || PING_LOKAL;
+    const ping = pingMs && strom && oben.ok && !istWolke(backend) && backend !== 'kette'
+      ? setInterval(() => {
+        if (Date.now() - letzte < pingMs || res.writableEnded || !/\n\r?\n$/.test(ende)) return;
+        res.write(pfad === '/v1/messages' ? 'event: ping\ndata: {"type": "ping"}\n\n' : ': ping\n\n');
+        letzte = Date.now();
+      }, Math.min(5000, pingMs)) : null;
     try {
       for await (const stueck of oben.body) {
         res.write(stueck);
+        letzte = Date.now();
+        if (ping) ende = (ende + Buffer.from(stueck).toString('latin1')).slice(-4);
         if (!st) continue;
         const text = dec.decode(stueck, { stream: true });
         if (strom && oben.ok) {
@@ -202,10 +219,12 @@ class StatsProxy extends EventEmitter {
         } else if (ganz.length < 4e6) ganz += text;
       }
     } catch {
+      if (ping) clearInterval(ping);
       if (st) this.beende(st, 'abgebrochen');
       res.end();
       return;
     }
+    if (ping) clearInterval(ping);
     res.end();
     if (!st) return;
     if (!oben.ok) return this.beende(st, 'fehler', fehlerText(ganz) || `HTTP ${oben.status}`);
