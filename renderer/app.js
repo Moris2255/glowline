@@ -1198,8 +1198,23 @@ for (const b of document.querySelectorAll('#ampel .ampel')) {
 window.api.onFensterZustand((z) => {
   document.body.classList.toggle('ohne-fokus', !z.fokus);
   document.body.classList.toggle('maximiert', !!z.gross);
-  $('#ampel .max').title = z.gross ? 'Restore' : 'Maximize';
+  ampelTitel();
 });
+// Gruener Knopf: kurz = maximieren, 3 s drueber bleiben = Vollbild (Ring laeuft voll, Zeichen wird zu den vier Ecken)
+let ampelVoll = 0, ampelLang = 0;
+const ampelTitel = () => {
+  const g = $('#ampel .max');
+  g.title = document.body.classList.contains('vollbild') ? 'Exit full screen' : (document.body.classList.contains('maximiert') ? 'Restore' : 'Maximize') + ' · hold the mouse here 3 s for full screen';
+};
+$('#ampel .max').addEventListener('mouseenter', () => {
+  if (document.body.classList.contains('vollbild')) return;
+  clearTimeout(ampelLang); clearTimeout(ampelVoll);
+  ampelLang = setTimeout(() => $('#ampel .max').classList.add('lang'), 700);
+  ampelVoll = setTimeout(() => { $('#ampel .max').classList.remove('lang'); window.api.fenster('voll'); }, 3000);
+});
+$('#ampel .max').addEventListener('mouseleave', () => { clearTimeout(ampelLang); clearTimeout(ampelVoll); $('#ampel .max').classList.remove('lang'); });
+// F11 kommt normal schon im Hauptprozess an; falls nicht (z. B. Fokus in einer eingebetteten Seite), hier als Ersatz
+window.addEventListener('keydown', (e) => { if (e.key === 'F11' && !e.repeat) { e.preventDefault(); window.api.fenster('voll'); } });
 
 $('#modell-chip').addEventListener('click', async () => {
   const offen = !$('#modelle').classList.contains('versteckt');
@@ -2030,7 +2045,7 @@ setInterval(() => {
   if (m && (m.aktiv.size || (m.zuletzt && ++takt % 4 === 0))) zeichneLeiste();
 }, 250);
 
-window.api.onVollbild((an) => { document.body.classList.toggle('vollbild', an); try { fit.fit(); } catch {} });
+window.api.onVollbild((an) => { document.body.classList.toggle('vollbild', an); ampelTitel(); try { fit.fit(); } catch {} });
 
 window.api.onStatus((s) => {
   status = s;

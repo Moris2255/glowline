@@ -33,14 +33,26 @@ kbd { font: 11px var(--mono); background: var(--bg3); border: 1px solid var(--li
 .ampel svg { width: 9px; height: 9px; opacity: 0; transition: opacity .15s; fill: none; stroke-width: 1.3; stroke-linecap: round; }
 .ampel.zu svg { stroke: #4d0000; }
 .ampel.min svg { stroke: #995700; }
-.ampel.max svg .voll { fill: #006500; stroke: none; }
+.ampel.max svg .voll { fill: #006500; stroke: none; transition: opacity .2s; }
+.ampel.max svg .ecken { stroke: #006500; stroke-width: 1.3; opacity: 0; transition: opacity .2s; }
+/* 3 s drueber: Zeichen wird zu den vier Vollbild-Ecken, ein Ring laeuft einmal rundherum voll */
+.ampel.max { position: relative; }
+.ampel.max::after { content: ''; position: absolute; inset: -3px; border-radius: 50%; opacity: 0; background: conic-gradient(#28c840 calc(var(--ring) * 1%), transparent 0); -webkit-mask: radial-gradient(circle, transparent 7px, #000 7.5px); }
+.ampel.max.lang::after { opacity: 1; animation: ampel-ring 2.3s linear forwards; }
+.ampel.max.lang svg .voll, body.vollbild .ampel.max svg .voll { opacity: 0; }
+.ampel.max.lang svg .ecken, body.vollbild .ampel.max svg .ecken { opacity: 1; }
+@property --ring { syntax: '<number>'; inherits: false; initial-value: 0; }
+@keyframes ampel-ring { from { --ring: 0; } to { --ring: 100; } }
 body.maximiert .ampel.max svg { transform: rotate(180deg) scale(.82); }
 #ampel:hover .ampel, #ampel:focus-within .ampel, #ampel.offen .ampel { transform: scale(1.3); }
 #ampel:hover .ampel svg, #ampel:focus-within .ampel svg, #ampel.offen .ampel svg { opacity: 1; }
 .ampel:active { filter: brightness(.72); transform: scale(1.18) !important; }
 .ampel:focus-visible { outline: none; }
 body.ohne-fokus #ampel:not(:hover):not(.offen) .ampel { background: #3a3937; box-shadow: inset 0 0 0 .5px #ffffff14; }
-body.vollbild #titel { display: none; }
+/* Vollbild: Titelzeile weg, nur die Ampel bleibt unsichtbar oben links – Maus hin, dann erscheint sie (gruen = raus) */
+body.vollbild #titel { position: fixed; top: 0; left: 0; z-index: 40; height: 36px; padding: 0; -webkit-app-region: no-drag; opacity: 0; transition: opacity .2s; }
+body.vollbild #titel:hover, body.vollbild #titel:has(.offen) { opacity: 1; }
+body.vollbild #ampel { background: #161615e6; border-radius: 0 0 12px 0; padding: 0 10px; }
 body.vollbild .term { top: 10px; }
 #titel-text[hidden] { display: none; }
 #titel-text { font-size: 12px; color: var(--leise); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

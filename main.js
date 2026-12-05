@@ -1570,8 +1570,25 @@ ipcMain.on('fenster', (e, a) => {
   if (!w || w.isDestroyed()) return;
   if (a === 'zu') w.close();
   else if (a === 'min') w.minimize();
-  else if (a === 'max') { if (w.isMaximized()) w.unmaximize(); else w.maximize(); }
+  else if (a === 'max') { if (w.isFullScreen()) vollbildUmschalten(w); else if (w.isMaximized()) w.unmaximize(); else w.maximize(); }
+  else if (a === 'voll') vollbildUmschalten(w);
 });
+
+// Vollbild an/aus (F11, gruener Knopf 3 s halten). Ein maximiertes Fenster ohne Rahmen geht unter Windows
+// nicht immer direkt in den Vollbildmodus: erst zurueck auf normal, danach wieder maximieren.
+function vollbildUmschalten(w) {
+  if (!w || w.isDestroyed()) return;
+  if (w.isFullScreen()) {
+    const gross = w.warGross;
+    w.warGross = false;
+    if (gross) w.once('leave-full-screen', () => { if (!w.isDestroyed()) w.maximize(); });
+    w.setFullScreen(false);
+    return;
+  }
+  w.warGross = w.isMaximized();
+  if (w.warGross) w.unmaximize();
+  w.setFullScreen(true);
+}
 
 function fenster() {
   // Startet fast bildschirmfuellend: nur ein schmaler Rand rundherum, damit die runden Ecken sichtbar bleiben
@@ -1637,7 +1654,7 @@ function fenster() {
     if (i.type !== 'keyDown') return;
     if (i.key === 'F12') win.webContents.toggleDevTools();
     // F11 = Vollbild wie im Windows Terminal (Titelzeile verschwindet, nur Terminal + Leiste)
-    if (i.key === 'F11') { e.preventDefault(); win.setFullScreen(!win.isFullScreen()); }
+    if (i.key === 'F11') { e.preventDefault(); if (!i.isAutoRepeat) vollbildUmschalten(win); }
     // Strg + / Strg - / Strg 0: Oberflaeche groesser, kleiner, automatisch
     if (i.control && !i.alt && ['+', '=', '-', '0'].includes(i.key)) {
       e.preventDefault();
@@ -3320,7 +3337,28 @@ async function testLauf(ordner) {
       await js(`document.body.classList.remove('ohne-fokus'); $('#ampel').classList.add('offen'); 1`); await warte(400);
       console.log('AMPEL', await js(`[...document.querySelectorAll('#ampel .ampel')].map((b) => b.dataset.fenster + ':' + Math.round(b.getBoundingClientRect().width) + ':' + getComputedStyle(b).backgroundColor).join(' ') + ' titel=' + getComputedStyle($('#titel-text')).display`));
       await bild('a-ampel');
-      await js(`$('#ampel').classList.remove('offen'); 1`); await js(`schliesseMenues()`);
+      await js(`$('#ampel').classList.remove('offen'); 1`);
+      {
+        // gruener Knopf 3 s: Vollbild; im Vollbild bleibt die Ampel oben links erreichbar, gruen = wieder raus
+        await js(`$('#ampel .max').dispatchEvent(new MouseEvent('mouseenter')); 1`);
+        await warte(1500);
+        const halb = win.isFullScreen() + '|' + await js(`$('#ampel .max').classList.contains('lang')`);
+        await warte(2400);
+        const voll = win.isFullScreen() + '|' + await js(`document.body.classList.contains('vollbild') + '|' + getComputedStyle($('#titel')).display + '|' + $('#ampel .max').title`);
+        await js(`$('#ampel .max').dispatchEvent(new MouseEvent('mouseleave')); $('#ampel').classList.add('offen'); 1`); await warte(300);
+        await bild('a-ampel-vollbild');
+        await js(`$('#ampel').classList.remove('offen'); $('#ampel .max').click(); 1`); await warte(1500);
+        const raus = win.isFullScreen() + '|' + await js(`document.body.classList.contains('vollbild')`);
+        // F11-Ersatz aus der Seite (falls die Taste nicht bis zum Fenster kommt) – kurz drueber fahren loest nichts aus
+        await js(`window.api.fenster('voll'); 1`); await warte(1200);
+        const f11 = win.isFullScreen();
+        await js(`window.api.fenster('voll'); 1`); await warte(1200);
+        await js(`$('#ampel .max').dispatchEvent(new MouseEvent('mouseenter')); 1`); await warte(800);
+        await js(`$('#ampel .max').dispatchEvent(new MouseEvent('mouseleave')); 1`); await warte(3000);
+        const kurz = win.isFullScreen();
+        const ok = halb === 'false|true' && voll === 'true|true|flex|Exit full screen' && raus === 'false|false' && f11 && !kurz;
+        console.log('AMPEL VOLLBILD', ok ? 'ok' : 'FEHLT', JSON.stringify({ halb, voll, raus, f11, kurz }));
+      } await js(`schliesseMenues()`);
       await js(`starteSitzung({ modus: 'auto' })`).catch(() => {}); await warte(1500); await bild('a-chat');
       for (const t of ['meine', 'laden', 'konten', 'cowork']) { await js(`oeffneBib('${t}')`).catch((e) => console.log('BIB', e.message)); await warte(1000); await bild('a-bib-' + t); }
       await js(`schliesseBib()`).catch(() => {});
