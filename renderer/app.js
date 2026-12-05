@@ -1206,6 +1206,7 @@ for (const b of document.querySelectorAll('#ampel .ampel')) {
   b.addEventListener('click', () => {
     if (b.dataset.nurOeffnen) { delete b.dataset.nurOeffnen; return; }
     $('#ampel').classList.remove('offen');
+    if (b.dataset.fenster === 'voll') vierterWeg(0);
     window.api.fenster(b.dataset.fenster);
   });
 }
@@ -1214,20 +1215,26 @@ window.api.onFensterZustand((z) => {
   document.body.classList.toggle('maximiert', !!z.gross);
   ampelTitel();
 });
-// Gruener Knopf: kurz = maximieren, 3 s drueber bleiben = Vollbild (Ring laeuft voll, Zeichen wird zu den vier Ecken)
-let ampelVoll = 0, ampelLang = 0;
+// Gruener Knopf: Klick = gross/zurueck. Mit der Maus drauf bleiben: ein Ring laeuft voll, dann ploppt ein vierter,
+// blauer Punkt aus der Kapsel – der schaltet Vollbild. Er bleibt, solange die Maus bei der Ampel ist, und noch 5 s danach.
+const AMPEL_HALTEN = 1500, AMPEL_NACHLAUF = 5000;
+let ampelLang = 0, ampelVierter = 0, ampelWeg = 0;
 const ampelTitel = () => {
-  const g = $('#ampel .max');
-  g.title = document.body.classList.contains('vollbild') ? 'Exit full screen' : (document.body.classList.contains('maximiert') ? 'Restore' : 'Maximize') + ' · hold the mouse here 3 s for full screen';
+  const voll = document.body.classList.contains('vollbild');
+  $('#ampel .max').title = voll ? 'Exit full screen' : (document.body.classList.contains('maximiert') ? 'Restore' : 'Maximize') + ' · keep the mouse here for full screen';
+  $('#ampel .ganz').title = voll ? 'Exit full screen' : 'Full screen';
 };
-// nur mit der Maus: ein Tipp am Touchscreen loest sonst ueber die Ersatz-Mausereignisse nach 3 s Vollbild aus
+const vierterWeg = (ms) => { clearTimeout(ampelWeg); ampelWeg = setTimeout(() => $('#ampel').classList.remove('vierter'), ms); };
+// nur mit der Maus: ein Tipp am Touchscreen schickt sonst Ersatz-Mausereignisse (dort zeigt der erste Tipp alle vier)
 $('#ampel .max').addEventListener('pointerenter', (e) => {
-  if (e.pointerType !== 'mouse' || document.body.classList.contains('vollbild')) return;
-  clearTimeout(ampelLang); clearTimeout(ampelVoll);
-  ampelLang = setTimeout(() => $('#ampel .max').classList.add('lang'), 700);
-  ampelVoll = setTimeout(() => { $('#ampel .max').classList.remove('lang'); window.api.fenster('voll'); }, 3000);
+  if (e.pointerType !== 'mouse' || document.body.classList.contains('vollbild') || $('#ampel').classList.contains('vierter')) return;
+  clearTimeout(ampelLang); clearTimeout(ampelVierter);
+  ampelLang = setTimeout(() => $('#ampel .max').classList.add('lang'), 200);
+  ampelVierter = setTimeout(() => { $('#ampel .max').classList.remove('lang'); clearTimeout(ampelWeg); $('#ampel').classList.add('vierter'); }, AMPEL_HALTEN);
 });
-$('#ampel .max').addEventListener('pointerleave', () => { clearTimeout(ampelLang); clearTimeout(ampelVoll); $('#ampel .max').classList.remove('lang'); });
+$('#ampel .max').addEventListener('pointerleave', () => { clearTimeout(ampelLang); clearTimeout(ampelVierter); $('#ampel .max').classList.remove('lang'); });
+$('#ampel').addEventListener('pointerenter', () => clearTimeout(ampelWeg));
+$('#ampel').addEventListener('pointerleave', () => { if ($('#ampel').classList.contains('vierter')) vierterWeg(AMPEL_NACHLAUF); });
 // F11 kommt normal schon im Hauptprozess an; falls nicht (z. B. Fokus in einer eingebetteten Seite), hier als Ersatz
 // (in der Fangphase: sonst schluckt das Terminal die Taste und schickt sie an das laufende Programm)
 window.addEventListener('keydown', (e) => { if (e.key === 'F11') { e.preventDefault(); e.stopPropagation(); if (!e.repeat) window.api.fenster('voll'); } }, true);

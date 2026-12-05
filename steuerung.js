@@ -94,11 +94,16 @@ function erstellen({ fenster, cfg, speichereConfig, version }) {
         }
         if (!el) return null;
         const b = el.getBoundingClientRect();
-        return { x: b.left + b.width / 2, y: b.top + b.height / 2, was: el.tagName.toLowerCase() + (el.id ? '#' + el.id : '') + ' "' + (el.innerText || el.title || '').trim().slice(0, 60).replace(/\\s+/g, ' ') + '"' };
+        const name = (e) => e.tagName.toLowerCase() + (e.id ? '#' + e.id : e.classList.length ? '.' + [...e.classList].slice(0, 2).join('.') : '');
+        const x = b.left + b.width / 2, y = b.top + b.height / 2;
+        // liegt etwas darueber (offenes Fenster, Overlay)? Dann trifft ein echter Klick das, nicht das gesuchte Element
+        const oben = document.elementFromPoint(x, y);
+        const verdeckt = oben && oben !== el && !el.contains(oben) ? name(oben) : '';
+        return { x, y, verdeckt, was: el.tagName.toLowerCase() + (el.id ? '#' + el.id : '') + ' "' + (el.innerText || el.title || '').trim().slice(0, 60).replace(/\\s+/g, ' ') + '"' };
       })()`);
       if (!r) throw new Error('Nothing visible matches ' + (a.selector ? 'selector ' + a.selector : 'text "' + a.text + '"'));
       const z = w.webContents.getZoomFactor();
-      return { x: Math.round(r.x * z), y: Math.round(r.y * z), was: r.was };
+      return { x: Math.round(r.x * z), y: Math.round(r.y * z), was: r.was, verdeckt: r.verdeckt };
     }
     if (typeof a.x === 'number' && typeof a.y === 'number') return { x: Math.round(a.x * fotoFaktor), y: Math.round(a.y * fotoFaktor), was: `point ${a.x},${a.y}` };
     throw new Error('Give selector, text or x and y');
@@ -157,7 +162,9 @@ function erstellen({ fenster, cfg, speichereConfig, version }) {
         w.webContents.sendInputEvent({ type: 'mouseUp', x: p.x, y: p.y, button: knopf, clickCount: i });
       }
       await warte(250);
-      return text(`${a.double ? 'Double-clicked' : a.right ? 'Right-clicked' : 'Clicked'} ${p.was}.`);
+      const wort = a.double ? 'Double-clicked' : a.right ? 'Right-clicked' : 'Clicked';
+      if (p.verdeckt) return text(`${wort} where ${p.was} is, but ${p.verdeckt} lies on top of it, so the click hit ${p.verdeckt}. Close what covers it first (glowline_key Escape, or take a screenshot).`, true);
+      return text(`${wort} ${p.was}.`);
     }
     if (name === 'glowline_hover') {
       const p = await punkt(a);

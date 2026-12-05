@@ -3379,6 +3379,11 @@ async function testLauf(ordner) {
         const foto = await ruf('glowline_screenshot');
         e.foto = foto.content[0].type === 'image' && foto.content[0].data.length > 1000 && /Screenshot \d+×\d+/.test(foto.content[1].text);
         await js(`schliesseMenues(); 1`); await warte(200);
+        // liegt etwas ueber dem Knopf (z. B. das grosse Modell-Fenster), meldet der Klick das statt "Clicked"
+        await js(`const d = document.createElement('div'); d.id = 'deckel'; d.style.cssText = 'position:fixed;inset:0;z-index:9999'; document.body.appendChild(d); 1`);
+        const kd = await ruf('glowline_click', { selector: '#modell-chip' });
+        e.verdeckt = kd.isError && /div#deckel lies on top/.test(kd.content[0].text);
+        await js(`$('#deckel').remove(); if (typeof schliesseBib === 'function') schliesseBib(); schliesseMenues(); 1`); await warte(300);
         const k1 = await ruf('glowline_click', { selector: '#modell-chip' }); await warte(600);
         e.k1 = k1.content[0].text; e.klickSel = /Clicked button#modell-chip/.test(k1.content[0].text) && await js(`!$('#modelle').classList.contains('versteckt')`);
         await ruf('glowline_key', { key: 'Escape' }); await js(`schliesseMenues(); 1`); await warte(300);
@@ -3392,43 +3397,53 @@ async function testLauf(ordner) {
         const zuText = await ruf('glowline_click', { text: 'gibt es nicht 123' });
         e.fehltText = zuText.isError && /Nothing visible/.test(zuText.content[0].text);
         e.terminal = !(await ruf('glowline_terminal_text', { lines: 5 })).isError;
-        // echtes Drueberbleiben ueber das MCP: gruener Knopf 3,5 s -> Vollbild (echte Maus-Zeigerereignisse)
-        await ruf('glowline_hover', { selector: '#ampel .max', ms: 3600 }); await warte(800);
-        e.hoverVoll = win.isFullScreen();
+        // echtes Drueberbleiben ueber das MCP: gruener Knopf 2 s -> vierter Punkt ploppt auf -> Klick darauf = Vollbild
+        await ruf('glowline_hover', { selector: '#ampel .max', ms: 2000 });
+        const vierterDa = await js(`$('#ampel').classList.contains('vierter')`) && !win.isFullScreen();
+        await ruf('glowline_click', { selector: '#ampel .ganz' }); await warte(1500);
+        e.hoverVoll = vierterDa && win.isFullScreen();
         await ruf('glowline_hover', { x: 800, y: 500, ms: 0 });
         if (win.isFullScreen()) { await js(`window.api.fenster('voll'); 1`); await warte(1200); }
         await js(`window.api.setConfig({ steuerung: 'aus' }).then((c) => Object.assign(cfg, c))`); await warte(300);
         e.wiederZu = (await post({ method: 'tools/list' })) === 'zu';
-        const ok = e.ausZu && e.befehl && e.fremd && e.tools === 'glowline_screenshot,glowline_state,glowline_terminal_text,glowline_click,glowline_hover,glowline_scroll,glowline_type,glowline_key' && e.zustand && e.foto && e.klickSel && e.klickXY && e.fehltText && e.terminal && e.hoverVoll && e.wiederZu;
+        const ok = e.ausZu && e.befehl && e.fremd && e.verdeckt && e.tools === 'glowline_screenshot,glowline_state,glowline_terminal_text,glowline_click,glowline_hover,glowline_scroll,glowline_type,glowline_key' && e.zustand && e.foto && e.klickSel && e.klickXY && e.fehltText && e.terminal && e.hoverVoll && e.wiederZu;
         console.log('STEUERUNG MCP', ok ? 'ok' : 'FEHLT', JSON.stringify(e));
       }
       {
-        // gruener Knopf 3 s: Vollbild; im Vollbild bleibt die Ampel oben links erreichbar, gruen = wieder raus
-        await js(`$('#ampel .max').dispatchEvent(new PointerEvent('pointerenter', { pointerType: 'mouse' })); 1`);
-        await warte(1500);
-        const halb = win.isFullScreen() + '|' + await js(`$('#ampel .max').classList.contains('lang')`);
-        await warte(2400);
-        const voll = win.isFullScreen() + '|' + await js(`document.body.classList.contains('vollbild') + '|' + getComputedStyle($('#titel')).display + '|' + $('#ampel .max').title`);
-        await js(`$('#ampel .max').dispatchEvent(new PointerEvent('pointerleave', { pointerType: 'mouse' })); $('#ampel').classList.add('offen'); 1`); await warte(300);
+        // gruener Knopf: drauf bleiben -> Ring, nach 1,5 s ploppt der vierte (blaue) Punkt auf; Klick darauf = Vollbild
+        const gr = (typ, art = 'mouse', wo = '#ampel .max') => js(`$('${wo}').dispatchEvent(new PointerEvent('${typ}', { pointerType: '${art}' })); 1`);
+        const vierter = () => js(`$('#ampel').classList.contains('vierter')`);
+        await gr('pointerenter'); await warte(800);
+        const halb = win.isFullScreen() + '|' + await js(`$('#ampel .max').classList.contains('lang')`) + '|' + await vierter();
+        await warte(1000);
+        const auf = win.isFullScreen() + '|' + await vierter() + '|' + await js(`Math.round($('#ampel .ganz').getBoundingClientRect().width) > 8`);
+        await gr('pointerleave');
+        await js(`$('#ampel .ganz').click(); 1`); await warte(1500);
+        const voll = win.isFullScreen() + '|' + await js(`document.body.classList.contains('vollbild') + '|' + getComputedStyle($('#titel')).display + '|' + $('#ampel .max').title + '|' + $('#ampel .ganz').title`);
+        await js(`$('#ampel').classList.add('offen'); 1`); await warte(300);
         await bild('a-ampel-vollbild');
         await js(`$('#ampel').classList.remove('offen'); $('#ampel .max').click(); 1`); await warte(1500);
         const raus = win.isFullScreen() + '|' + await js(`document.body.classList.contains('vollbild')`);
+        // der vierte Punkt bleibt noch 5 s, nachdem die Maus die Ampel verlassen hat
+        await gr('pointerenter'); await warte(1800); await gr('pointerleave'); await gr('pointerleave', 'mouse', '#ampel');
+        await warte(3500); const nach3 = await vierter();
+        await warte(2000); const nach55 = await vierter();
+        const nachlauf = nach3 && !nach55;
         // F11-Ersatz aus der Seite (falls die Taste nicht bis zum Fenster kommt) – kurz drueber fahren loest nichts aus
         await js(`window.api.fenster('voll'); 1`); await warte(1200);
         const f11 = win.isFullScreen();
         await js(`window.api.fenster('voll'); 1`); await warte(1200);
-        await js(`$('#ampel .max').dispatchEvent(new PointerEvent('pointerenter', { pointerType: 'mouse' })); 1`); await warte(800);
-        await js(`$('#ampel .max').dispatchEvent(new PointerEvent('pointerleave', { pointerType: 'mouse' })); 1`); await warte(3000);
-        const kurz = win.isFullScreen();
-        // Tipp am Touchscreen (Ersatz-Zeigerereignis "touch") startet keinen 3-s-Zeitgeber
-        await js(`$('#ampel .max').dispatchEvent(new PointerEvent('pointerenter', { pointerType: 'touch' })); 1`); await warte(3400);
-        const touch = win.isFullScreen();
+        await gr('pointerenter'); await warte(800); await gr('pointerleave'); await warte(1500);
+        const kurz = win.isFullScreen() || await vierter();
+        // Tipp am Touchscreen (Ersatz-Zeigerereignis "touch") startet keinen Zeitgeber
+        await gr('pointerenter', 'touch'); await warte(2000);
+        const touch = win.isFullScreen() || await vierter();
         // F11 mit Fokus im Terminal: die Seite faengt die Taste vor dem Terminal ab
         await js(`document.querySelector('.xterm-helper-textarea').focus(); document.querySelector('.xterm-helper-textarea').dispatchEvent(new KeyboardEvent('keydown', { key: 'F11', bubbles: true })); 1`); await warte(1200);
         const f11Term = win.isFullScreen();
         if (f11Term) { await js(`window.api.fenster('voll'); 1`); await warte(1200); }
-        const ok = halb === 'false|true' && voll === 'true|true|flex|Exit full screen' && raus === 'false|false' && f11 && !kurz && !touch && f11Term;
-        console.log('AMPEL VOLLBILD', ok ? 'ok' : 'FEHLT', JSON.stringify({ halb, voll, raus, f11, kurz, touch, f11Term }));
+        const ok = halb === 'false|true|false' && auf === 'false|true|true' && voll === 'true|true|flex|Exit full screen|Exit full screen' && raus === 'false|false' && nachlauf && f11 && !kurz && !touch && f11Term;
+        console.log('AMPEL VOLLBILD', ok ? 'ok' : 'FEHLT', JSON.stringify({ halb, auf, voll, raus, nachlauf, f11, kurz, touch, f11Term }));
       } await js(`schliesseMenues()`);
       await js(`starteSitzung({ modus: 'auto' })`).catch(() => {}); await warte(1500); await bild('a-chat');
       for (const t of ['meine', 'laden', 'konten', 'cowork']) { await js(`oeffneBib('${t}')`).catch((e) => console.log('BIB', e.message)); await warte(1000); await bild('a-bib-' + t); }
