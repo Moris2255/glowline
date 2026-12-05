@@ -3442,8 +3442,25 @@ async function testLauf(ordner) {
         await js(`document.querySelector('.xterm-helper-textarea').focus(); document.querySelector('.xterm-helper-textarea').dispatchEvent(new KeyboardEvent('keydown', { key: 'F11', bubbles: true })); 1`); await warte(1200);
         const f11Term = win.isFullScreen();
         if (f11Term) { await js(`window.api.fenster('voll'); 1`); await warte(1200); }
-        const ok = halb === 'false|true|false' && auf === 'false|true|true' && voll === 'true|true|flex|Exit full screen|Exit full screen' && raus === 'false|false' && nachlauf && f11 && !kurz && !touch && f11Term;
-        console.log('AMPEL VOLLBILD', ok ? 'ok' : 'FEHLT', JSON.stringify({ halb, auf, voll, raus, nachlauf, f11, kurz, touch, f11Term }));
+        // Einstellung "Full-screen button" aus: drauf bleiben zeigt keinen Ring und keinen vierten Punkt, im Vollbild ist er auch weg
+        await js(`vierterPunktAn(false); 1`);
+        await gr('pointerenter'); await warte(1900);
+        const ausHalten = await js(`$('#ampel .max').classList.contains('lang')`) || await vierter();
+        await gr('pointerleave');
+        await js(`window.api.fenster('voll'); 1`); await warte(1200);
+        const ausVoll = win.isFullScreen() && await js(`Math.round($('#ampel .ganz').getBoundingClientRect().width)`) === 0;
+        await js(`window.api.fenster('voll'); 1`); await warte(1200);
+        await js(`vierterPunktAn(true); 1`);
+        const einstAus = !ausHalten && ausVoll;
+        // Einstellung "Window buttons" oben rechts: rot ganz aussen rechts in der Ecke, Reihenfolge gespiegelt
+        await js(`ampelSeite('rechts'); 1`); await warte(300);
+        const rechts = await js(`(() => { const r = (s) => $(s).getBoundingClientRect(); return innerWidth - r('#ampel .zu').right < 30 && r('#ampel .zu').left > r('#ampel .min').left && r('#ampel .min').left > r('#ampel .max').left; })()`);
+        await bild('a-ampel-rechts');
+        await js(`ampelSeite('links'); 1`); await warte(300);
+        const links = await js(`$('#ampel .zu').getBoundingClientRect().left < 30`);
+        const seite = rechts && links;
+        const ok = halb === 'false|true|false' && auf === 'false|true|true' && voll === 'true|true|flex|Exit full screen|Exit full screen' && raus === 'false|false' && nachlauf && f11 && !kurz && !touch && f11Term && einstAus && seite;
+        console.log('AMPEL VOLLBILD', ok ? 'ok' : 'FEHLT', JSON.stringify({ halb, auf, voll, raus, nachlauf, f11, kurz, touch, f11Term, einstAus, rechts, links }));
       } await js(`schliesseMenues()`);
       await js(`starteSitzung({ modus: 'auto' })`).catch(() => {}); await warte(1500); await bild('a-chat');
       for (const t of ['meine', 'laden', 'konten', 'cowork']) { await js(`oeffneBib('${t}')`).catch((e) => console.log('BIB', e.message)); await warte(1000); await bild('a-bib-' + t); }

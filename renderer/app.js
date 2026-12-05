@@ -335,6 +335,12 @@ function zeichneEinstellungen() {
     zeile('Window', 'Window size at start · F11 switches full screen', auswahl('startFenster', [['vollbild', 'Full screen'], ['gross', 'Maximized'], ['normal', 'Window'], ['minimiert', 'Minimized']],
       ['vollbild', 'gross', 'normal', 'minimiert'].includes(cfg.startFenster) ? cfg.startFenster : cfg.startVollbild === false ? 'gross' : 'vollbild',
       (n) => 'Glowline starts: ' + n + ' (F11 switches full screen)'));
+    zeile('Window buttons', 'Where the red, yellow and green buttons sit. On the right, red (close) is in the outer corner, like on Windows',
+      auswahl('ampelSeite', [['links', 'Top left'], ['rechts', 'Top right']], cfg.ampelSeite === 'rechts' ? 'rechts' : 'links',
+        (n) => 'Window buttons: ' + n.toLowerCase(), (v) => ampelSeite(v))).classList.add('einst-ampelseite');
+    zeile('Full-screen button', 'Keep the mouse on the green button and a blue fourth button pops out for full screen. Off: green only maximizes, F11 still switches full screen',
+      auswahl('vollbildPunkt', [['an', 'On'], ['aus', 'Off']], cfg.vollbildPunkt === 'aus' ? 'aus' : 'an',
+        (n) => n === 'On' ? 'Keep the mouse on green to get the full-screen button' : 'No full-screen button – F11 still works', (v) => vierterPunktAn(v !== 'aus'))).classList.add('einst-vollbildpunkt');
     zeile('Close button (X)', 'What happens when you close the window', auswahl('beimSchliessen', [['beenden', 'Quit'], ['minimieren', 'Minimize'], ['tray', 'Keep running in tray']], cfg.beimSchliessen || 'beenden',
       (n) => 'Close button: ' + n));
 
@@ -1224,10 +1230,14 @@ const ampelTitel = () => {
   $('#ampel .max').title = voll ? 'Exit full screen' : (document.body.classList.contains('maximiert') ? 'Restore' : 'Maximize') + ' · keep the mouse here for full screen';
   $('#ampel .ganz').title = voll ? 'Exit full screen' : 'Full screen';
 };
+// Einstellung "Full-screen button": aus = kein vierter Punkt, kein Ring (F11 geht weiter)
+// Einstellung "Window buttons": oben links (Mac) oder oben rechts (rot ganz aussen in der Ecke)
+const ampelSeite = (v) => document.body.classList.toggle('ampel-rechts', v === 'rechts');
+const vierterPunktAn = (an) => { document.body.classList.toggle('ohne-vierten', !an); if (!an) $('#ampel').classList.remove('vierter'); };
 const vierterWeg = (ms) => { clearTimeout(ampelWeg); ampelWeg = setTimeout(() => $('#ampel').classList.remove('vierter'), ms); };
 // nur mit der Maus: ein Tipp am Touchscreen schickt sonst Ersatz-Mausereignisse (dort zeigt der erste Tipp alle vier)
 $('#ampel .max').addEventListener('pointerenter', (e) => {
-  if (e.pointerType !== 'mouse' || document.body.classList.contains('vollbild') || $('#ampel').classList.contains('vierter')) return;
+  if (e.pointerType !== 'mouse' || document.body.classList.contains('vollbild') || document.body.classList.contains('ohne-vierten') || $('#ampel').classList.contains('vierter')) return;
   clearTimeout(ampelLang); clearTimeout(ampelVierter);
   ampelLang = setTimeout(() => $('#ampel .max').classList.add('lang'), 200);
   ampelVierter = setTimeout(() => { $('#ampel .max').classList.remove('lang'); clearTimeout(ampelWeg); $('#ampel').classList.add('vierter'); }, AMPEL_HALTEN);
@@ -2093,6 +2103,8 @@ window.api.onStatus((s) => {
 // ---------------- Start ----------------
 (async () => {
   cfg = await window.api.getConfig();
+  vierterPunktAn(cfg.vollbildPunkt !== 'aus');
+  ampelSeite(cfg.ampelSeite);
   ordneMenue();
   // Umstellung von altem "gespart"-Betrag auf Token-Zaehler: der bisherige Betrag bleibt erhalten
   if (!cfg.tokens && !cfg.kosten) {
