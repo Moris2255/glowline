@@ -7,6 +7,26 @@
 const http = require('http');
 const { EventEmitter } = require('events');
 
+// Lokale Modelle (http://, also Ollama/LM Studio/Link): ohne Zeitlimit holen. Nodes fetch gibt nach 5 Minuten ohne Daten auf –
+// so lange liest ein lokales Modell bei 100k+ Tokens Kontext aber schon mal ein, bevor das erste Wort kommt.
+// Liefert dasselbe wie fetch, soweit Glowline es braucht (ok, status, headers, body, text()).
+function holeOhneFrist(url, { method = 'GET', headers = {}, body, signal } = {}) {
+  if (!/^http:\/\//i.test(String(url))) return fetch(url, { method, headers, body, signal });
+  return new Promise((ok, nein) => {
+    const daten = body == null ? null : Buffer.isBuffer(body) ? body : Buffer.from(String(body));
+    const kopf = { ...headers };
+    if (daten) kopf['content-length'] = String(daten.length);
+    const q = http.request(url, { method, headers: kopf, signal }, (r) => {
+      const h = new Headers();
+      for (const [k, v] of Object.entries(r.headers)) if (v != null) h.set(k, Array.isArray(v) ? v.join(', ') : String(v));
+      ok({ ok: r.statusCode >= 200 && r.statusCode < 300, status: r.statusCode, headers: h, body: r,
+        text: async () => { const teile = []; for await (const t of r) teile.push(t); return Buffer.concat(teile).toString('utf8'); } });
+    });
+    q.on('error', (e) => nein(Object.assign(new Error('fetch failed'), { cause: e })));
+    q.end(daten || undefined);
+  });
+}
+
 const GEMESSEN = new Set(['/v1/messages', '/v1/responses', '/v1/chat/completions', '/v1/completions']);
 const WEG_ANFRAGE = new Set(['host', 'content-length', 'connection', 'accept-encoding']);
 const WEG_ANTWORT = new Set(['content-encoding', 'content-length', 'transfer-encoding', 'connection']);
@@ -134,7 +154,7 @@ class StatsProxy extends EventEmitter {
         throw e;
       }
       try {
-        oben = await fetch(ziel, {
+        oben = await holeOhneFrist(ziel, {
           method: req.method,
           headers: kopfJetzt,
           body: req.method === 'GET' || req.method === 'HEAD' ? undefined : json ? JSON.stringify(json) : roh,
@@ -300,4 +320,4 @@ function fehlerText(roh) {
 }
 
 module.exports = {
-  istWolke, StatsProxy, teileModell };
+  istWolke, StatsProxy, teileModell, holeOhneFrist };

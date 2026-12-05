@@ -2,7 +2,7 @@
 // Glowline: ein Terminal + die Leiste. Werkzeug/Modell/Ordner wechseln startet die Sitzung neu.
 const $ = (s) => document.querySelector(s);
 const zahl = (n, d = 0) => (n == null || !isFinite(n) ? '–' : n.toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d }));
-const kurz = (n) => (n == null ? '–' : n >= 1000 ? zahl(n / 1000, n >= 10000 ? 0 : 1) + 'k' : String(n));
+const kurz = (n) => (n == null ? '–' : n >= 8192 && n % 1024 === 0 ? zahl(n / 1024, 0) + 'k' : n >= 1000 ? zahl(n / 1000, n >= 10000 ? 0 : 1) + 'k' : String(n));
 const WERKZEUG_NAME = {
   glowline: 'Glowline Code', claude: 'Claude Code', codex: 'Codex', opencode: 'OpenCode', antigravity: 'Antigravity',
   gemini: 'Gemini CLI', qwen: 'Qwen Code', copilot: 'GitHub Copilot', droid: 'Droid', cline: 'Cline', shell: 'PowerShell',
@@ -395,6 +395,11 @@ function zeichneEinstellungen() {
       z.querySelector('small').title = 'What an agent remembers for the current task – a note (always read) plus a searchable archive (a virtual extension of its context). Only this task: gone when you change the folder or quit Glowline.'
         + (geStand.text ? '\n\nNote:\n' + geStand.text : '');
     }
+
+    // Kontext fuer LM-Studio-Modelle: Glowline laedt sie mit dieser Stufe (passt sie nicht in den Speicher, eine kleiner)
+    zeile('Context for LM Studio models', 'How much an LM Studio model can keep in mind at once – more needs more memory. Glowline reloads the model with this size; if it doesn’t fit, it takes the next smaller one',
+      auswahl('lmKontext', [['32768', '32k'], ['65536', '64k'], ['131072', '128k'], ['262144', '256k']], ['32768', '65536', '131072', '262144'].includes(String(cfg.lmKontext)) ? String(cfg.lmKontext) : '131072',
+        (n) => `LM Studio models get ${n} context – reloads with the next request, new Claude Code sessions use it`)).classList.add('einst-lmkontext');
 
     // Glowline Brain (Obsidian): Langzeit-Notizen fuer Cowork und Agenten
     {

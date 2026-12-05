@@ -6,7 +6,7 @@ const fs = require('fs');
 const os = require('os');
 const { execFile, execFileSync, spawn } = require('child_process');
 const pty = require('@lydell/node-pty');
-const { StatsProxy, teileModell, istWolke } = require('./proxy');
+const { StatsProxy, teileModell, istWolke, holeOhneFrist } = require('./proxy');
 const konten = require('./konten');
 const studio = require('./studio');
 const agenten = require('./agenten');
@@ -208,7 +208,7 @@ async function streameChat({ b, w, model }, system, msgs, { signal, ohneDenken =
   const body = anthropic
     ? { model, max_tokens: maxTokens, stream: true, ...(system ? { system } : {}), messages: msgs }
     : { model, stream: true, stream_options: { include_usage: true }, ...(ohneDenken ? { reasoning_effort: 'none' } : {}), ...(werkzeuge && werkzeuge.length ? { tools: werkzeuge } : {}), messages: [...(system ? [{ role: 'system', content: system }] : []), ...msgs] };
-  const r = await fetch(url, {
+  const r = await holeOhneFrist(url, { // ohne 5-Minuten-Limit: lange Prompts brauchen lokal so lange zum Einlesen
     method: 'POST', signal,
     headers: { 'content-type': 'application/json', authorization: 'Bearer glowline', 'x-api-key': 'glowline', 'anthropic-version': '2023-06-01' },
     body: JSON.stringify(body),
@@ -496,11 +496,14 @@ function lms(args) {
 
 // LM Studio laedt Modelle sonst mit seinem Standard-Kontext (oft nur 4k–32k). Claude Code & Co. schicken aber schnell
 // 50k+ Tokens -> "Server error mid-response". Darum laedt Glowline LM-Studio-Modelle selbst mit grossem Kontext.
+// Stufen (einstellbar unter ⚙ Settings → Agents): 32k, 64k, 128k, 256k – echte Zweierpotenzen, keine krummen Zahlen
+const LM_STUFEN = [32768, 65536, 131072, 262144];
 const LM_STANDARD = 131072;
-const lmZiel = (max) => Math.min(+cfg.lmKontext || LM_STANDARD, max || Infinity);
+const lmZiel = (max) => Math.min(LM_STUFEN.includes(+cfg.lmKontext) ? +cfg.lmKontext : LM_STANDARD, max || Infinity);
 const lmKontext = new Map(); // Modell -> Kontext, mit dem es wirklich geladen ist
 const lmLaeuft = new Map(); // Modell -> laufende Pruefung (nur eine gleichzeitig)
 const lmGeprueft = new Map(); // Modell -> Zeitpunkt der letzten Pruefung
+const lmZuGross = new Map(); // Modell -> Stufe, die nicht in den Speicher gepasst hat (nicht dauernd neu versuchen)
 function lmBereit(model) {
   if (!model || !cfg.backends.lmstudio) return Promise.resolve(null);
   if (Date.now() - (lmGeprueft.get(model) || 0) < 15000) return Promise.resolve(lmKontext.get(model) || null);
@@ -511,11 +514,13 @@ function lmBereit(model) {
     if (!info || info.type === 'embeddings' || !info.max_context_length) return null; // unbekanntes Maximum: so lassen
     const ziel = lmZiel(info.max_context_length);
     const jetzt = info.state === 'loaded' ? info.loaded_context_length || 0 : 0;
-    if (jetzt >= ziel) { lmKontext.set(model, jetzt); return jetzt; }
+    // passt: genau die Stufe – oder kleiner, weil die Stufe schon mal nicht in den Speicher gepasst hat
+    if (jetzt === ziel || (jetzt && jetzt < ziel && lmZuGross.get(model) === ziel)) { lmKontext.set(model, jetzt); return jetzt; }
     if (jetzt) await lms(['unload', model]);
-    // passt der grosse Kontext nicht in den Speicher: kleiner versuchen
-    for (const k of [ziel, 65536, 32768].filter((k, i, a) => k <= ziel && a.indexOf(k) === i)) {
+    // passt der grosse Kontext nicht in den Speicher: eine Stufe kleiner versuchen
+    for (const k of [ziel, ...LM_STUFEN.filter((x) => x < ziel).reverse()]) {
       if (await lms(['load', model, '-y', '-c', String(k)]) === 'ok') { lmKontext.set(model, k); return k; }
+      if (k === ziel) lmZuGross.set(model, ziel);
     }
     return null;
   })().finally(() => { lmLaeuft.delete(model); lmGeprueft.set(model, Date.now()); });
@@ -814,8 +819,9 @@ async function baueBefehl(tool, modellId, tab, aufgabe) {
     if (!wolke) {
       Object.assign(env, cfg.claude.env, { ANTHROPIC_BASE_URL: basis, ANTHROPIC_AUTH_TOKEN: 'glowline' });
       // Modell mit festem Kontext im Namen (z. B. "qwen3.5:9b-64k"): Claude Code nicht mehr schicken lassen, als passt
-      const k = kontextAusName(model) || (backend === 'lmstudio' ? Math.floor((lmKontext.get(model) || lmZiel()) / 1000) : null);
-      if (k && k < 128) Object.assign(env, { CLAUDE_CODE_MAX_CONTEXT_TOKENS: String(k * 1000), CLAUDE_CODE_AUTO_COMPACT_WINDOW: Math.floor(k * 0.78) + 'k' });
+      const lmK = backend === 'lmstudio' && !kontextAusName(model) ? Math.floor((lmKontext.get(model) || lmZiel()) / 1024) : null;
+      const k = kontextAusName(model) || lmK;
+      if (k && (k < 128 || lmK)) Object.assign(env, { CLAUDE_CODE_MAX_CONTEXT_TOKENS: String(k * 1000), CLAUDE_CODE_AUTO_COMPACT_WINDOW: Math.floor(k * 0.78) + 'k' });
     }
     // Abo: Claude Code meldet sich selbst an, der Proxy misst nur mit. API-Schluessel: setzt der Proxy ein.
     else if (backend === 'abo') env.ANTHROPIC_BASE_URL = basis;
@@ -1449,7 +1455,11 @@ ipcMain.handle('einrichtung:plan', (_e, wahl) => einrichtung.plan(wahl));
 ipcMain.handle('einrichtung:start', (_e, wahl) => einrichtung.starten(wahl));
 ipcMain.handle('einrichtung:stand', () => einrichtung.stand());
 ipcMain.on('einrichtung:abbrechen', () => einrichtung.abbrechen());
-ipcMain.handle('config:set', (_e, patch) => { Object.assign(cfg, mische(cfg, patch)); speichereConfig(); return cfg; });
+ipcMain.handle('config:set', (_e, patch) => {
+  Object.assign(cfg, mische(cfg, patch)); speichereConfig();
+  if (patch && 'lmKontext' in patch) { lmGeprueft.clear(); lmZuGross.clear(); } // neue Kontext-Stufe: LM-Studio-Modelle bei der naechsten Anfrage passend neu laden
+  return cfg;
+});
 ipcMain.handle('dir:pick', async (_e, start) => {
   const r = await dialog.showOpenDialog(win, { defaultPath: start || cfg.lastDir, properties: ['openDirectory'] });
   return r.canceled ? null : r.filePaths[0];
@@ -1911,6 +1921,14 @@ async function testLauf(ordner) {
       await js(`schliesseBib()`);
       console.log('GEDAECHTNIS GROESSE', stufen === '256k,512k,1m,1.5m,notiz,aus' && g15 === '1.5m' && max15 === 1500000 && gN === 'notiz'
         && gA === 'aus' && /^Working memory\s+Off/.test(tA) && cfg.arbeitsgedaechtnis === '256k' ? 'ok' : 'FEHLT ' + JSON.stringify({ stufen, g15, max15, gN, gA, tA }));
+      // Kontext-Stufe fuer LM-Studio-Modelle: 32k/64k/128k/256k, Wahl landet in der Config
+      {
+        const lmStufen = await js(`[...document.querySelectorAll('#einst .einst-lmkontext option')].map((o) => o.textContent).join(',') + '|' + document.querySelector('#einst .einst-lmkontext select').value`);
+        await js(`(() => { const w = document.querySelector('#einst .einst-lmkontext select'); w.value = '262144'; w.dispatchEvent(new Event('change')); })()`); await warte(600);
+        const lmGewaehlt = cfg.lmKontext;
+        delete cfg.lmKontext; speichereConfig();
+        console.log('LM KONTEXT', lmStufen === '32k,64k,128k,256k|131072' && lmGewaehlt === '262144' && lmZiel(1048576) === 131072 ? 'ok' : 'FEHLT ' + JSON.stringify({ lmStufen, lmGewaehlt }));
+      }
       await js(`schliesseMenues()`);
       // Aufgabe: gleicher Ordner = gleiches Gedaechtnis, neuer Ordner = neu (altes geloescht)
       const o1 = path.join(process.env.GLOWLINE_TEST, 'ordner1'), o2 = path.join(process.env.GLOWLINE_TEST, 'ordner2');
@@ -2622,7 +2640,20 @@ async function testLauf(ordner) {
         await lmBereit('qwen/qwen4-35b-a3b');
         e.lmKleiner = aufrufe.join('|') === 'load qwen/qwen4-35b-a3b -y -c 131072|load qwen/qwen4-35b-a3b -y -c 65536' && lm.ctx === 65536;
         const lc = await baueBefehl('claude', 'lmstudio,qwen/qwen4-35b-a3b', 'tabT', '');
-        e.lmClaude = !!lc.fehlt || (lc.env.CLAUDE_CODE_MAX_CONTEXT_TOKENS === '65000' && lc.env.CLAUDE_CODE_AUTO_COMPACT_WINDOW === '50k');
+        e.lmClaude = !!lc.fehlt || (lc.env.CLAUDE_CODE_MAX_CONTEXT_TOKENS === '64000' && lc.env.CLAUDE_CODE_AUTO_COMPACT_WINDOW === '49k');
+        // 128k hat nicht gepasst: nicht bei jeder Anfrage nochmal versuchen
+        lmGeprueft.clear(); aufrufe.length = 0;
+        await lmBereit('qwen/qwen4-35b-a3b');
+        e.lmBleibt = !aufrufe.length;
+        // Stufe 256k gewaehlt -> gross neu laden, Claude Code bekommt 256000; dann 32k -> wieder klein
+        cfg.lmKontext = '262144'; lmGeprueft.clear(); lmZuGross.clear(); aufrufe.length = 0;
+        await lmBereit('qwen/qwen4-35b-a3b');
+        const l2 = await baueBefehl('claude', 'lmstudio,qwen/qwen4-35b-a3b', 'tabT', '');
+        e.lm256 = aufrufe.join('|') === 'unload qwen/qwen4-35b-a3b|load qwen/qwen4-35b-a3b -y -c 262144' && (!!l2.fehlt || l2.env.CLAUDE_CODE_MAX_CONTEXT_TOKENS === '256000');
+        cfg.lmKontext = '32768'; lmGeprueft.clear(); aufrufe.length = 0;
+        await lmBereit('qwen/qwen4-35b-a3b');
+        e.lm32 = aufrufe.join('|') === 'unload qwen/qwen4-35b-a3b|load qwen/qwen4-35b-a3b -y -c 32768';
+        delete cfg.lmKontext; lmZuGross.clear();
         lmsAttrappe = null; cfg.backends.lmstudio = lmVorher; lmKontext.clear(); lmGeprueft.clear();
         fake.close();
       }
@@ -2661,7 +2692,7 @@ async function testLauf(ordner) {
         && e.namen === 'Glowline Code|Claude Code|Codex|OpenCode|Qwen Code|Antigravity' && e.design && e.vorschau && e.haken && e.hakenGespeichert && e.zusammenfassung && e.glStatus
         && e.modusClaude && e.modusCodex && e.modusQwen && e.modusOpencode && e.modusGl && e.modusFalsch && e.modusNormal
         && e.modusZeile === ',edits,auto,plan' && e.modusGespeichert && e.glModi === ',auto,plan'
-        && e.lmListe && e.lmLaden && e.lmNeu && e.lmRuhe && e.lmKleiner && e.lmClaude;
+        && e.lmListe && e.lmLaden && e.lmNeu && e.lmRuhe && e.lmKleiner && e.lmClaude && e.lmBleibt && e.lm256 && e.lm32;
       console.log('CLIS', ok ? 'ok' : 'FEHLT', JSON.stringify(e));
     }
     if (was.includes('kette')) {
