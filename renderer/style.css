@@ -23,7 +23,10 @@ kbd { font: 11px var(--mono); background: var(--bg3); border: 1px solid var(--li
 .platz { flex: 1; }
 
 /* ---------- Titelleiste (nur zum Ziehen + Fensterknoepfe) ---------- */
-#titel { height: 36px; flex: none; display: flex; align-items: center; gap: 9px; padding: 0 14px; -webkit-app-region: drag; }
+#titel { height: 24px; flex: none; display: flex; align-items: center; gap: 9px; padding: 0 12px; -webkit-app-region: drag; }
+/* Windows-Knoepfe (Einstellung): die zeichnet Windows selbst oben rechts, die Punkte sind weg */
+body.win-knoepfe #titel { height: 32px; }
+body.win-knoepfe #ampel { display: none; }
 /* Ampel im Mac-Stil: kleine Punkte, beim Drueberfahren wachsen sie und zeigen ihr Zeichen */
 /* Ampel: satte, flache Farben ohne Rahmen drumherum */
 #ampel { display: flex; align-items: center; gap: 9px; height: 100%; padding: 0 4px; -webkit-app-region: no-drag; }
@@ -40,7 +43,7 @@ body:not(.vollbild) #ampel:not(.vierter):not(.offen) .ampel.ganz, body.ohne-vier
 body.ampel-rechts #titel { justify-content: flex-end; }
 body.ampel-rechts #ampel { flex-direction: row-reverse; }
 body.ampel-rechts:not(.vollbild) #ampel:not(.vierter):not(.offen) .ampel.ganz, body.ampel-rechts.ohne-vierten #ampel .ampel.ganz { margin-left: 0; margin-right: -9px; }
-body.ampel-rechts.vollbild #titel { left: auto; right: 0; }
+
 .ampel.ganz svg { stroke: #002a5c; }
 .ampel.ganz svg .raus, body.vollbild .ampel.ganz svg .rein { display: none; }
 body.vollbild .ampel.ganz svg .raus { display: inline; }
@@ -63,10 +66,8 @@ body.maximiert .ampel.max svg { transform: rotate(180deg) scale(.82); }
 .ampel:active { filter: brightness(.72); transform: scale(1.18) !important; }
 .ampel:focus-visible { outline: none; }
 body.ohne-fokus #ampel:not(:hover):not(.offen) .ampel { background-color: #3a3937; box-shadow: inset 0 0 0 .5px #ffffff14; }
-/* Vollbild: Titelzeile weg, nur die Ampel bleibt unsichtbar oben links – Maus hin, dann erscheint sie (gruen = raus) */
-body.vollbild #titel { position: fixed; top: 0; left: 0; z-index: 40; height: 36px; padding: 0 8px; -webkit-app-region: no-drag; opacity: 0; transition: opacity .2s; }
-body.vollbild #titel:hover, body.vollbild #titel:has(.offen) { opacity: 1; }
-body.vollbild #ampel { padding: 0 6px; }
+/* Vollbild: Titelzeile samt Knoepfen ganz weg – raus nur mit F11 */
+body.vollbild #titel { display: none; }
 body.vollbild .term { top: 10px; }
 #titel-text[hidden] { display: none; }
 #titel-text { font-size: 12px; color: var(--leise); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -1008,43 +1009,26 @@ body.link-app #bib-express { display: none !important; }
 .schalter.klein { width: 32px; height: 18px; }
 .schalter.klein span::after { width: 12px; height: 12px; }
 .schalter.klein input:checked + span::after { transform: translateX(14px); }
-/* ---------- Kleines Modell-Menue (Mac-Popover): ruhige Zeilen, Details beim Drueberfahren ---------- */
-#modelle { width: 400px; padding: 6px; background: #1a1a19f2; backdrop-filter: blur(22px) saturate(1.3); border-color: #ffffff14; box-shadow: 0 24px 70px #000d, inset 0 1px 0 #ffffff0a; }
-#modelle #m-liste { padding: 0; }
-#modelle .m-gruppe { font: 600 10px var(--sans); letter-spacing: .07em; text-transform: uppercase; color: var(--sehrleise); padding: 11px 10px 4px; }
-#modelle .m-zeile { grid-template-columns: 8px 1fr auto auto auto; gap: 9px; padding: 6px 8px 6px 10px; border-radius: 8px; min-height: 32px; }
-#modelle .m-zeile:hover { background: #ffffff0f; }
-#modelle .m-zeile.aktuell { background: #ffffff0b; }
-#modelle .m-zeile.aktuell .m-name::after { content: '✓'; margin-left: 7px; color: var(--leise); font-weight: 400; }
-#modelle .m-name { font: 500 12.5px var(--sans); color: var(--text); }
-#modelle .m-quelle { margin-left: 7px; font-size: 11px; }
-#modelle .m-info { font: 11px var(--sans); color: var(--sehrleise); }
-#modelle .punkt { width: 6px; height: 6px; }
-#modelle .m-stern, #modelle .m-knopf { opacity: 0; transition: opacity .12s; }
-#modelle .m-zeile:hover .m-stern, #modelle .m-zeile:hover .m-knopf, #modelle .m-knopf:disabled { opacity: 1; }
-#modelle .m-stern { font-size: 13px; width: 16px; }
-#modelle .m-knopf { min-width: 0; padding: 2px 8px; font-size: 10.5px; border-radius: 5px; }
-#modelle .m-leer { padding: 12px 10px; line-height: 1.45; }
-#modelle #m-alle { margin: 6px 0 0; padding: 9px 10px; border: 0; border-top: 1px solid #ffffff0f; border-radius: 0 0 8px 8px; color: var(--leise); }
-#modelle #m-alle:hover { background: #ffffff0f; color: var(--text); border-radius: 8px; }
+/* ---------- Kleines Modell-Menue: Stil wie die anderen Menues; Laden/Entladen immer zu sehen ---------- */
+#modelle { width: 440px; }
+#modelle .m-zeile.aktuell .m-name::after { content: '  ✓'; color: var(--leise); font-weight: 400; }
 /* Cloud-Kette oben: eine Zeile wie ein Modell */
-#m-kette { padding-bottom: 6px; margin-bottom: 2px; border-bottom: 1px solid #ffffff0f; }
-.mk-zeile { display: flex; align-items: center; gap: 10px; padding: 6px 8px; border-radius: 8px; cursor: pointer; }
-.mk-zeile:hover { background: #ffffff0f; }
-.mk-zeile.aktuell { background: #ffffff0b; }
-.mk-zeile.aktuell .mk-text b::after { content: '✓'; margin-left: 7px; color: var(--leise); font-weight: 400; }
-.mk-ikon { width: 24px; height: 24px; flex: none; border-radius: 7px; display: grid; place-items: center; font-size: 13px; color: var(--text); background: linear-gradient(#34343a, #26262a); box-shadow: inset 0 0 0 .5px #ffffff1a; }
+#m-kette { padding: 4px 0; border-bottom: 1px solid var(--linie); }
+.mk-zeile { display: grid; grid-template-columns: 10px 1fr auto auto; align-items: center; gap: 10px; padding: 7px 10px 7px 14px; cursor: pointer; }
+.mk-zeile:hover { background: var(--bg3); }
+.mk-zeile.aktuell .mk-text b { color: var(--weiss); font-weight: 600; }
+.mk-zeile.aktuell .mk-text b::after { content: '  ✓'; color: var(--leise); font-weight: 400; }
+.mk-ikon { font-size: 11px; line-height: 1; color: var(--leise); text-align: center; }
 .mk-zeile.aus .mk-ikon { color: var(--sehrleise); }
-.mk-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-.mk-text b { font: 500 12.5px var(--sans); color: var(--text); }
-.mk-reihe { display: flex; align-items: center; gap: 8px; overflow: hidden; white-space: nowrap; }
-.mk-anbieter { font: 11px var(--sans); color: var(--sehrleise); }
+.mk-text { min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.mk-text b { font: 12px var(--mono); font-weight: 400; color: var(--text); }
+.mk-reihe { display: flex; align-items: center; gap: 10px; overflow: hidden; white-space: nowrap; }
+.mk-anbieter { font: 11px var(--mono); color: var(--sehrleise); }
 .mk-anbieter::before { content: '●'; margin-right: 4px; font-size: 7px; vertical-align: 1px; color: var(--sehrleise); }
 .mk-anbieter.an::before { color: #5fd28a; }
 .mk-anbieter.pause::before { color: #e0b060; }
 .mk-leise { font-size: 11px; color: var(--sehrleise); overflow: hidden; text-overflow: ellipsis; }
-.mk-modus { flex: none; color-scheme: dark; font: 11px var(--sans); color: var(--leise); background: #ffffff0a; border: 1px solid #ffffff14; border-radius: 6px; padding: 3px 4px; outline: none; cursor: pointer; }
-.mk-modus:hover { color: var(--text); border-color: #ffffff26; }
-.mk-mehr { color: var(--sehrleise); width: 20px; font-size: 13px; opacity: 0; transition: opacity .12s; }
-.mk-zeile:hover .mk-mehr { opacity: 1; }
-.mk-mehr:hover { color: var(--text); }
+.mk-modus { color-scheme: dark; font: 11px var(--sans); color: var(--leise); background: var(--bg); border: 1px solid var(--linie); border-radius: 6px; padding: 3px 6px; outline: none; cursor: pointer; }
+.mk-modus:hover { color: var(--text); border-color: var(--leise); }
+.mk-mehr { width: 24px; height: 22px; border: 1px solid var(--linie); border-radius: 6px; color: var(--leise); font-size: 12px; }
+.mk-mehr:hover { color: var(--text); border-color: var(--leise); }

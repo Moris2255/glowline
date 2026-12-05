@@ -335,9 +335,10 @@ function zeichneEinstellungen() {
     zeile('Window', 'Window size at start · F11 switches full screen', auswahl('startFenster', [['vollbild', 'Full screen'], ['gross', 'Maximized'], ['normal', 'Window'], ['minimiert', 'Minimized']],
       ['vollbild', 'gross', 'normal', 'minimiert'].includes(cfg.startFenster) ? cfg.startFenster : cfg.startVollbild === false ? 'gross' : 'vollbild',
       (n) => 'Glowline starts: ' + n + ' (F11 switches full screen)'));
-    zeile('Window buttons', 'Where the red, yellow and green buttons sit. On the right, red (close) is in the outer corner, like on Windows',
-      auswahl('ampelSeite', [['links', 'Top left'], ['rechts', 'Top right']], cfg.ampelSeite === 'rechts' ? 'rechts' : 'links',
-        (n) => 'Window buttons: ' + n.toLowerCase(), (v) => ampelSeite(v))).classList.add('einst-ampelseite');
+    zeile('Window buttons', 'Colored dots top left or top right (on the right, red is in the outer corner), or the normal Windows buttons. Switching to or from the Windows buttons needs a restart of Glowline',
+      auswahl('ampelSeite', [['links', 'Dots top left'], ['rechts', 'Dots top right'], ['windows', 'Windows buttons']], ['rechts', 'windows'].includes(cfg.ampelSeite) ? cfg.ampelSeite : 'links',
+        (n) => 'Window buttons: ' + n.toLowerCase() + ((n === 'Windows buttons') !== document.body.classList.contains('win-knoepfe') && (n === 'Windows buttons' || document.body.classList.contains('win-knoepfe')) ? ' – restart Glowline to switch' : ''),
+        (v) => ampelSeite(v))).classList.add('einst-ampelseite');
     zeile('Full-screen button', 'Keep the mouse on the green button and a blue fourth button pops out for full screen. Off: green only maximizes, F11 still switches full screen',
       auswahl('vollbildPunkt', [['an', 'On'], ['aus', 'Off']], cfg.vollbildPunkt === 'aus' ? 'aus' : 'an',
         (n) => n === 'On' ? 'Keep the mouse on green to get the full-screen button' : 'No full-screen button – F11 still works', (v) => vierterPunktAn(v !== 'aus'))).classList.add('einst-vollbildpunkt');
@@ -1217,6 +1218,7 @@ for (const b of document.querySelectorAll('#ampel .ampel')) {
   });
 }
 window.api.onFensterZustand((z) => {
+  document.body.classList.toggle('win-knoepfe', !!z.windows);
   document.body.classList.toggle('ohne-fokus', !z.fokus);
   document.body.classList.toggle('maximiert', !!z.gross);
   ampelTitel();
@@ -1952,8 +1954,8 @@ function zeichneLeiste() {
   const wolke = istWolkeId(modelId);
   const name = modelId.replace(/^[a-z]+,/, '');
   const backend = BACKEND_NAME[backendVon(modelId)] || 'Ollama';
-  const geladen = wolke ? { cloud: true } : (status.loaded || []).find((x) => x.name === name);
   const ausListe = liste && alleModelle().find((x) => x.id === modelId);
+  const geladen = wolke ? { cloud: true } : (status.loaded || []).find((x) => x.name === name) || (ausListe && ausListe.loaded ? { ctx: ausListe.ctx } : null);
   const ctx = (geladen && geladen.ctx) || (ausListe && ausListe.ctx) || null;
   if (e && e.eingabe) {
     $('#kontext').textContent = ctx ? `${zahl(e.eingabe)} / ${kurz(ctx)}` : zahl(e.eingabe) + ' tok';

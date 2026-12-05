@@ -1514,7 +1514,10 @@ function setzeZoom() {
   if (!win || win.isDestroyed()) return;
   const z = zoomJetzt();
   win.webContents.setZoomFactor(z);
+  if (win.windowsKnoepfe) try { win.setTitleBarOverlay({ color: '#0e0e0e', symbolColor: '#cfccc7', height: Math.round(32 * z) }); } catch {}
 }
+// Einstellung "Window buttons" = Windows: echte Windows-Knoepfe oben rechts (gilt ab dem naechsten Start – Electron kann das nur beim Erstellen)
+const windowsKnoepfe = () => !process.env.GLOWLINE_TEST && cfg && cfg.ampelSeite === 'windows';
 
 // ---------- Fenster: Startart, Schliessen, Infobereich ----------
 let wirklichBeenden = false, tray = null;
@@ -1617,7 +1620,8 @@ function fenster() {
     title: LINK_APP ? 'Glowline Link' : 'Glowline',
     icon: path.join(__dirname, 'build', 'icon.ico'),
     roundedCorners: true,
-    titleBarStyle: 'hidden', // eigene Fensterknoepfe im Mac-Stil (renderer: #ampel)
+    titleBarStyle: 'hidden', // eigene Fensterknoepfe im Mac-Stil (renderer: #ampel) – oder die von Windows (Einstellung)
+    ...(windowsKnoepfe() ? { titleBarOverlay: { color: '#0e0e0e', symbolColor: '#cfccc7', height: 32 } } : {}),
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false,
       webviewTag: true, // nur fuer die eingebettete ARTEX-Oberflaeche (localhost)
@@ -1642,7 +1646,8 @@ function fenster() {
   // Bubble: weg, sobald man in Glowline ist – wieder da, wenn man woanders hingeht
   for (const ev of ['focus', 'blur', 'minimize', 'restore', 'hide', 'show']) win.on(ev, () => blase.aendern());
   // Ampel oben links: grau, wenn das Fenster keinen Fokus hat; gruener Knopf weiss, ob maximiert
-  const zustand = () => { if (!win.isDestroyed()) win.webContents.send('fenster:zustand', { fokus: win.isFocused(), gross: win.isMaximized() }); };
+  win.windowsKnoepfe = windowsKnoepfe();
+  const zustand = () => { if (!win.isDestroyed()) win.webContents.send('fenster:zustand', { fokus: win.isFocused(), gross: win.isMaximized(), windows: win.windowsKnoepfe }); };
   for (const ev of ['focus', 'blur', 'maximize', 'unmaximize', 'restore']) win.on(ev, zustand);
   win.webContents.on('did-finish-load', zustand);
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
@@ -3419,10 +3424,11 @@ async function testLauf(ordner) {
         const auf = win.isFullScreen() + '|' + await vierter() + '|' + await js(`Math.round($('#ampel .ganz').getBoundingClientRect().width) > 8`);
         await gr('pointerleave');
         await js(`$('#ampel .ganz').click(); 1`); await warte(1500);
+        // im Vollbild sind die Knoepfe ganz weg (raus nur mit F11)
         const voll = win.isFullScreen() + '|' + await js(`document.body.classList.contains('vollbild') + '|' + getComputedStyle($('#titel')).display + '|' + $('#ampel .max').title + '|' + $('#ampel .ganz').title`);
         await js(`$('#ampel').classList.add('offen'); 1`); await warte(300);
         await bild('a-ampel-vollbild');
-        await js(`$('#ampel').classList.remove('offen'); $('#ampel .max').click(); 1`); await warte(1500);
+        await js(`$('#ampel').classList.remove('offen'); window.api.fenster('voll'); 1`); await warte(1500);
         const raus = win.isFullScreen() + '|' + await js(`document.body.classList.contains('vollbild')`);
         // der vierte Punkt bleibt noch 5 s, nachdem die Maus die Ampel verlassen hat
         await gr('pointerenter'); await warte(1800); await gr('pointerleave'); await gr('pointerleave', 'mouse', '#ampel');
@@ -3459,7 +3465,7 @@ async function testLauf(ordner) {
         await js(`ampelSeite('links'); 1`); await warte(300);
         const links = await js(`$('#ampel .zu').getBoundingClientRect().left < 30`);
         const seite = rechts && links;
-        const ok = halb === 'false|true|false' && auf === 'false|true|true' && voll === 'true|true|flex|Exit full screen|Exit full screen' && raus === 'false|false' && nachlauf && f11 && !kurz && !touch && f11Term && einstAus && seite;
+        const ok = halb === 'false|true|false' && auf === 'false|true|true' && voll === 'true|true|none|Exit full screen|Exit full screen' && raus === 'false|false' && nachlauf && f11 && !kurz && !touch && f11Term && einstAus && seite;
         console.log('AMPEL VOLLBILD', ok ? 'ok' : 'FEHLT', JSON.stringify({ halb, auf, voll, raus, nachlauf, f11, kurz, touch, f11Term, einstAus, rechts, links }));
       } await js(`schliesseMenues()`);
       await js(`starteSitzung({ modus: 'auto' })`).catch(() => {}); await warte(1500); await bild('a-chat');
