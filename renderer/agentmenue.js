@@ -21,16 +21,22 @@ function oeffneAgentMenue() {
   am.anzahl = 1;
   am.suche = '';
   am.seite = am.model && istWolkeId(am.model) ? 'wolke' : 'lokal';
-  const k = $('#agent-neu').getBoundingClientRect();
-  amMenue.style.top = Math.round(k.bottom + 6) + 'px';
-  amMenue.style.left = document.body.classList.contains('ampel-rechts') ? '' : Math.max(8, Math.round(k.left - 8)) + 'px';
-  amMenue.style.right = document.body.classList.contains('ampel-rechts') ? Math.max(8, Math.round(innerWidth - k.right - 8)) + 'px' : '';
   amMenue.classList.remove('versteckt');
+  amPlatz();
   $('#agent-neu').classList.add('an');
   zeichneAgentMenue();
   window.api.models().then((l) => { liste = l; if (amOffen()) zeichneAgentMenue(); }).catch(() => {});
 }
 window.oeffneAgentMenue = oeffneAgentMenue;
+// unter dem Knopf +, aber immer ganz im Fenster (Knopf sitzt je nach Ampel-Seite links oder rechts)
+function amPlatz() {
+  const k = $('#agent-neu').getBoundingClientRect();
+  const b = amMenue.offsetWidth || 400;
+  amMenue.style.top = Math.round(k.bottom + 6) + 'px';
+  amMenue.style.right = '';
+  amMenue.style.left = Math.round(Math.min(Math.max(8, k.left - 8), innerWidth - b - 8)) + 'px';
+}
+window.addEventListener('resize', () => { if (amOffen()) amPlatz(); });
 
 function amModelle() {
   const alle = alleModelle().filter((m) => (am.seite === 'wolke' ? !istLokal(m) : istLokal(m)));

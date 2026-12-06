@@ -3536,6 +3536,13 @@ async function testLauf(ordner) {
       for (let i = 0; i < 20; i++) await js(`(() => { const m = amMenue.querySelectorAll('.am-anzahl button')[0]; if (!m.disabled) m.click(); return 1; })()`);
       for (let i = 0; i < 5; i++) await js(`(() => { amMenue.querySelectorAll('.am-anzahl button')[1].click(); return 1; })()`);
       e.los = await js(`amMenue.querySelector('.am-los').textContent`);
+      // Menue bleibt ganz im Fenster – auch mit den Punkten rechts (Knopf + sitzt dann links)
+      const imFenster = `(() => { const r = amMenue.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && r.top >= 0; })()`;
+      e.platz = await js(imFenster);
+      await js(`ampelSeite('rechts'); schliesseMenues(); oeffneAgentMenue(); 1`); await warte(400);
+      e.platzRechts = await js(imFenster);
+      await bild('ag-menue-rechts');
+      await js(`ampelSeite(cfg.ampelSeite); schliesseMenues(); oeffneAgentMenue(); amMenue.querySelector('.am-tool[data-tool="shell"]').click(); for (let i = 0; i < 20; i++) { const m = amMenue.querySelectorAll('.am-anzahl button')[0]; if (!m.disabled) m.click(); } for (let i = 0; i < 5; i++) amMenue.querySelectorAll('.am-anzahl button')[1].click(); 1`); await warte(300);
       await bild('ag-menue');
       await js(`amMenue.querySelector('.am-los').click(); 1`);
       for (let i = 0; i < 40 && (await js('agenten.filter((a) => a.sitzung && a.sitzung.id).length')) < 8; i++) await warte(500);
@@ -3570,7 +3577,7 @@ async function testLauf(ordner) {
       await bild('ag-meine');
       await js(`schliesseBib(); 1`);
       const ok = e.eins === '1|false|none' && /^2\|true\|true\|true\|true\|Nova,Ember$/.test(e.zwei) && e.getrennt && /^(1\|true|2\|false)\|true\|flex$/.test(e.raster)
-        && e.klick === 'true|true|true|true' && e.menue === 'true|11|shell|true' && e.max === '× 14|true' && e.los === 'Start 6 agents'
+        && e.klick === 'true|true|true|true' && e.menue === 'true|11|shell|true' && e.max === '× 14|true' && e.los === 'Start 6 agents' && e.platz && e.platzRechts
         && /^8\|3\|8\|true\|8\|true$/.test(e.acht) && e.siebter && e.zoom === '1|9|true|true' && e.taste.startsWith('true|true|')
         && e.unzoom === 8 && e.name === 'Tester|Tester' && e.zu === '1|false|true|1|true' && e.seiten === '2|lokal|true' && e.wolke === 'wolke|true|true' && /^2\|(Ollama|LM)/.test(e.meine);
       console.log('AGENTEN', ok ? 'ok' : 'FEHLT', JSON.stringify(e));
