@@ -1183,8 +1183,10 @@ $('#ax-zurueck').addEventListener('click', () => oeffneEinstellungen('apps'));
 // art 'artex' = eigene ARTEX-Ansicht (Postgres + eigener Installer), sonst wird das Repo wie eine eigene App geklont.
 const APPS_EMPFOHLEN = [
   { id: 'artex', name: 'ARTEX', text: 'Autonomous LLM pentest tool – runs locally, only for your own targets', quelle: 'https://github.com/BaaRai/ARTEX', art: 'artex' },
-  { id: 'repo-scanner', name: 'Repo-Scanner', text: 'Finds leaked keys and private data in a project before you publish it – local and read-only', quelle: 'https://github.com/Moris2255/repo-scanner' },
+  // alt: frueherer Link (vor dem Umbenennen) – schon hinzugefuegte Apps zaehlen weiter als diese Empfehlung
+  { id: 'lastlook', name: 'Lastlook', text: 'The last look before you push: finds leaked keys and private data in a project – local and read-only', quelle: 'https://github.com/Moris2255/lastlook', alt: ['https://github.com/Moris2255/repo-scanner'] },
 ];
+const istEmpfehlung = (e, a) => !!a.quelle && [e.quelle, ...(e.alt || [])].some((q) => q.toLowerCase() === a.quelle.replace(/\.git$/i, '').replace(/\/+$/, '').toLowerCase());
 let appsL = [];        // Liste der Apps
 let appAktiv = null;   // aktuell gewaehlte App-ID
 let appLaedt = false;  // startet oder klont gerade
@@ -1275,7 +1277,7 @@ async function appsStartseite() {
     };
     const empf = teil('Recommended', 'popular projects that Glowline users and the Glowline team use a lot');
     for (const e of APPS_EMPFOHLEN) {
-      const eigen = e.art !== 'artex' && appsL.find((a) => a.quelle === e.quelle);
+      const eigen = e.art !== 'artex' && appsL.find((a) => istEmpfehlung(e, a));
       const marke = elem('span', 'app-marke');
       karte(empf, { name: e.name, text: e.text, quelle: e.quelle, attr: ['empf', e.id], marke, app: eigen || null, pin: e.art === 'artex' ? 'artex' : eigen ? eigen.id : null,
         knopf: e.art === 'artex' || eigen ? 'Open' : 'Add',
@@ -1285,7 +1287,7 @@ async function appsStartseite() {
     }
     const meine = teil('My apps', 'your own projects from a GitHub link – at your own risk');
     for (const a of appsL) {
-      if (APPS_EMPFOHLEN.some((e) => e.quelle === a.quelle)) continue;
+      if (APPS_EMPFOHLEN.some((e) => istEmpfehlung(e, a))) continue;
       karte(meine, { name: a.name, quelle: a.quelle, knopf: 'Open', attr: ['app', a.id], los: () => appAnzeigen(a.id), pin: a.id, app: a });
     }
     const neu = elem('button', 'app-karte app-karte-neu');

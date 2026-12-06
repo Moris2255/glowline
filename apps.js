@@ -15,6 +15,22 @@ function init({ cfg, setCfg, userData }) {
   setzeConfig = setCfg || setzeConfig;
   WDIR = path.join(userData, 'apps');
   fs.mkdirSync(WDIR, { recursive: true });
+  umbenennen();
+}
+
+// Umbenannte Empfehlungen: schon hinzugefuegte Apps bekommen den neuen Namen und Link (GitHub leitet den alten weiter)
+const UMBENANNT = [{ alt: 'https://github.com/Moris2255/repo-scanner', neu: 'https://github.com/Moris2255/lastlook', altName: 'Repo-Scanner', name: 'Lastlook' }];
+function umbenennen() {
+  const apps = liste();
+  let geaendert = false;
+  for (const a of apps) {
+    const u = UMBENANNT.find((x) => String(a.quelle || '').replace(/\.git$/i, '').replace(/\/+$/, '').toLowerCase() === x.alt.toLowerCase());
+    if (!u) continue;
+    a.quelle = u.neu;
+    if (a.name === u.altName) a.name = u.name;
+    geaendert = true;
+  }
+  if (geaendert) sichere(apps);
 }
 
 const liste = () => (holeConfig().apps || []).slice();
