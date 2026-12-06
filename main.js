@@ -3910,6 +3910,13 @@ async function testLauf(ordner) {
           await warte(400);
           erg.push(b + ':' + await js(`(() => { const w = $('#leiste .werte').getBoundingClientRect(), m = $('#modell-chip').getBoundingClientRect(), z = $('#einst-chip').getBoundingClientRect(); return (z.right <= w.right + 1 && m.width > 60 ? 'ok' : 'ab' + Math.round(m.right - w.right)) + '/' + document.querySelectorAll('#leiste .eng-weg').length; })()`));
           if (b === 1300) await bild('a-leiste-eng');
+          if (b === 1900) {
+            // Update/Downloads sitzen wie Werkzeug/Modell: gleicher Abstand (8px), gleiche Hoehe, gleiche Schrift
+            const c = await js(`(() => { const k = ['#update-chip', '#dl-chip', '#tool-chip', '#modell-chip'].map((s) => $(s)).filter((e) => e.offsetWidth > 0), r = k.map((e) => e.getBoundingClientRect()); const f = (s) => getComputedStyle($(s)).fontSize + getComputedStyle($(s)).color; return [r.slice(1).map((x, i) => Math.round(x.left - r[i].right)).join('/'), [...new Set(r.map((x) => Math.round(x.height)))].length, f('#update-text') === f('#tool-name'), k[0].id].join(','); })()`);
+            await bild('a-leiste-chips');
+            const nurUpd = await js(`(() => { $('#dl-chip').classList.add('versteckt'); const g = Math.round($('#tool-chip').getBoundingClientRect().left - $('#update-chip').getBoundingClientRect().right); $('#update-chip').classList.add('versteckt'); const ohne = Math.round($('#tool-chip').getBoundingClientRect().left - $('#f-gespart').getBoundingClientRect().right); $('#update-chip').classList.remove('versteckt'); $('#dl-chip').classList.remove('versteckt'); return g + '|' + (ohne >= 26); })()`);
+            console.log('ANSICHT CHIPS', /^8(\/8)+,1,true,update-chip$/.test(c) && nurUpd === '8|true' ? 'ok' : 'FEHLT', c, nurUpd);
+          }
         }
         await js(`$('#update-chip').classList.add('versteckt'); $('#dl-chip').classList.add('versteckt'); 1`);
         win.setSize(b0, h0); await warte(600);

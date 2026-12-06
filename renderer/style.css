@@ -776,7 +776,8 @@ body[data-ansicht="studio"] #f-vram { display: flex; }
 .s-nacht-weg { color: var(--sehrleise); width: 22px; }
 .s-nacht-weg:hover { color: var(--text); }
 .s-nacht-fuss { display: flex; gap: 6px; }
-#update-chip { color: var(--akzent); border-color: color-mix(in srgb, var(--akzent) 45%, var(--linie)); }
+/* Update-Knopf sieht aus wie Werkzeug/Modell (gleicher Rand, gleiche Schrift), nur der Punkt leuchtet */
+#update-chip #update-text { font-variant-numeric: tabular-nums; }
 .anp-zeile button.anp-knopf { width: auto; padding: 0 10px; font-size: 12px; }
 #dl-chip .ein-dreh { width: 9px; height: 9px; }
 
@@ -852,6 +853,8 @@ body.link-app #bib-express { display: none !important; }
 #einst-chip svg { display: block; }
 /* die drei sitzen als Gruppe zusammen (sonst 26px Abstand wie zwischen den Werten) */
 .werte > #tool-chip + #modell-chip, .werte > #modell-chip + #einst-chip { margin-left: -18px; }
+/* Update + Downloads gehoeren mit zur Gruppe: gleicher 8px-Abstand (versteckt = display none, dann zaehlt der Rand nicht) */
+.werte > #update-chip, .werte > #dl-chip { margin-right: -18px; }
 .einst-wert { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .einst-wert .einst-name { flex: none; }
 .einst-wert code { flex: 1; min-width: 0; font: 11.5px var(--mono); color: var(--leise); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: right; }
