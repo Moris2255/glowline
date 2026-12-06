@@ -80,7 +80,7 @@ const STANDARD = {
       CLAUDE_CODE_MAX_CONTEXT_TOKENS: '128000',
       CLAUDE_CODE_AUTO_COMPACT_WINDOW: '100000', // nur reine Zahlen: Claude Code liest "100k" als 100
       CLAUDE_AUTOCOMPACT_PCT_OVERRIDE: '70',
-      CLAUDE_CODE_MAX_OUTPUT_TOKENS: '16000',
+      CLAUDE_CODE_MAX_OUTPUT_TOKENS: '32000', // Denken + eine ganze Datei in einem Write: 16k war zu knapp (Aufgabe brach ab)
       CLAUDE_STREAM_IDLE_TIMEOUT_MS: '1800000',
       CLAUDE_BYTE_STREAM_IDLE_TIMEOUT_MS: '1800000',
       CLAUDE_STREAM_FIRST_BYTE_TIMEOUT_MS: '1800000',
@@ -825,6 +825,7 @@ async function baueBefehl(tool, modellId, tab, aufgabe) {
       // Claude Code liest CLAUDE_CODE_AUTO_COMPACT_WINDOW nur als reine Zahl ("99k" wird 99, dann nimmt es sein Minimum 100000).
       // Alte gespeicherte Werte wie "100k" darum umrechnen.
       const fenster = /^(\d+(?:\.\d+)?)k$/i.exec(String(env.CLAUDE_CODE_AUTO_COMPACT_WINDOW || '').trim());
+      if (env.CLAUDE_CODE_MAX_OUTPUT_TOKENS === '16000') env.CLAUDE_CODE_MAX_OUTPUT_TOKENS = '32000'; // alter Glowline-Standard, nicht vom Nutzer
       if (fenster) env.CLAUDE_CODE_AUTO_COMPACT_WINDOW = String(Math.round(fenster[1] * 1000));
       // Fenster = ganzer Kontext. Claude Code haelt selbst Platz frei (Antwort, 13k Puffer, fasst bei ~80 % davon zusammen):
       // bei 128k ab ca. 90k. Frueher 78 % + 70-%-Grenze obendrauf: fasste schon ab ~59k zusammen und kam aus dem Zusammenfassen nicht raus.
@@ -2677,6 +2678,14 @@ async function testLauf(ordner) {
         };
         const fake = require('http').createServer((q, r) => {
           if (q.url === '/api/v0/models') return r.end(JSON.stringify({ data: [{ id: 'qwen/qwen4-35b-a3b', type: 'vlm', state: lm.state, max_context_length: 1048576, loaded_context_length: lm.ctx || undefined }] }));
+          if (q.url.startsWith('/v1/messages?kaputt')) {
+            r.writeHead(200, { 'content-type': 'text/event-stream' });
+            r.write('event: message_start\ndata: {"type":"message_start","message":{"usage":{"input_tokens":5,"output_tokens":0}}}\n\n');
+            r.write('event: content_block_start\ndata: {"type":"content_block_start","index":0,"content_block":{"type":"text","text":""}}\n\n');
+            r.write('event: content_block_delta\ndata: {"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"Jetzt render.js:"}}\n\n');
+            setTimeout(() => r.end('event: error\ndata: {"type":"error","error":{"type":"api_error","message":"Failed to generate a valid tool call."}}\n\n'), 300);
+            return;
+          }
           if (q.url.startsWith('/v1/messages')) {
             r.writeHead(200, { 'content-type': 'text/event-stream' });
             r.write('event: message_start\ndata: {"type":"message_start"}\n\n');
@@ -2710,8 +2719,11 @@ async function testLauf(ordner) {
         // 128k (wie beim Nutzer): Fenster = ganzer Kontext als reine Zahl, ohne die alte 70-%-Grenze; alte "100k" werden umgerechnet
         lmKontext.set('qwen/qwen4-35b-a3b', 131072);
         const pctVorher = cfg.claude.env.CLAUDE_AUTOCOMPACT_PCT_OVERRIDE, fensterVorher = cfg.claude.env.CLAUDE_CODE_AUTO_COMPACT_WINDOW;
-        Object.assign(cfg.claude.env, { CLAUDE_AUTOCOMPACT_PCT_OVERRIDE: '70', CLAUDE_CODE_AUTO_COMPACT_WINDOW: '100k' });
+        const ausVorher = cfg.claude.env.CLAUDE_CODE_MAX_OUTPUT_TOKENS;
+        Object.assign(cfg.claude.env, { CLAUDE_AUTOCOMPACT_PCT_OVERRIDE: '70', CLAUDE_CODE_AUTO_COMPACT_WINDOW: '100k', CLAUDE_CODE_MAX_OUTPUT_TOKENS: '16000' });
         const lc128 = await baueBefehl('claude', 'lmstudio,qwen/qwen4-35b-a3b', 'tabT', '');
+        cfg.claude.env.CLAUDE_CODE_MAX_OUTPUT_TOKENS = ausVorher;
+        e.lmAusgabe = !!lc128.fehlt || lc128.env.CLAUDE_CODE_MAX_OUTPUT_TOKENS === '32000';
         const lcOl = await baueBefehl('claude', 'ollama,qwen3.5:9b', 'tabT', '');
         Object.assign(cfg.claude.env, { CLAUDE_AUTOCOMPACT_PCT_OVERRIDE: pctVorher, CLAUDE_CODE_AUTO_COMPACT_WINDOW: fensterVorher });
         lmKontext.set('qwen/qwen4-35b-a3b', 98304);
@@ -2735,6 +2747,13 @@ async function testLauf(ordner) {
         proxy.pingMs = 300; lmGeprueft.set('qwen/qwen4-35b-a3b', Date.now());
         const still = await fetch(`http://127.0.0.1:${cfg.port}/s/tabT/lmstudio/v1/messages`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ model: 'qwen/qwen4-35b-a3b', stream: true, max_tokens: 10, messages: [{ role: 'user', content: 'hi' }] }) }).then((x) => x.text());
         proxy.pingMs = 0;
+        // Werkzeug-Aufruf an max_tokens abgeschnitten: statt "event: error" ein sauberes Ende mit max_tokens (Claude Code macht dann weiter)
+        const kaputt = await fetch(`http://127.0.0.1:${cfg.port}/s/tabT/lmstudio/v1/messages?kaputt=1`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ model: 'qwen/qwen4-35b-a3b', stream: true, max_tokens: 32000, messages: [{ role: 'user', content: 'hi' }] }) }).then((x) => x.text());
+        const kEr = kaputt.split('\n\n').filter(Boolean).map((x) => { try { return JSON.parse(x.split('\ndata: ')[1]); } catch { return null; } });
+        e.lmRettung = !/event: error/.test(kaputt) && /Jetzt render\.js/.test(kaputt)
+          && kEr.slice(-3).map((d) => d && d.type).join(',') === 'content_block_stop,message_delta,message_stop'
+          && kEr[kEr.length - 2].delta.stop_reason === 'max_tokens' && kEr[kEr.length - 3].index === 0;
+        if (!e.lmRettung) console.log('RETTUNG', JSON.stringify(kaputt));
         const ereignisse = still.split('\n\n').filter(Boolean);
         e.lmPing = ereignisse.filter((x) => x === 'event: ping\ndata: {"type": "ping"}').length >= 2 && /ganze Datei/.test(still) && ereignisse.every((x) => /^event: [a-z_]+\ndata: \{/.test(x)) && /message_stop/.test(ereignisse[ereignisse.length - 1]);
         lmsAttrappe = null; cfg.backends.lmstudio = lmVorher; lmKontext.clear(); lmGeprueft.clear();
@@ -2775,7 +2794,7 @@ async function testLauf(ordner) {
         && e.namen === 'Glowline Code|Claude Code|Codex|OpenCode|Qwen Code|Antigravity' && e.design && e.vorschau && e.haken && e.hakenGespeichert && e.zusammenfassung && e.glStatus
         && e.modusClaude && e.modusCodex && e.modusQwen && e.modusOpencode && e.modusGl && e.modusFalsch && e.modusNormal
         && e.modusZeile === ',edits,auto,plan' && e.modusGespeichert && e.glModi === ',auto,plan'
-        && e.lmListe && e.lmLaden && e.lmNeu && e.lmRuhe && e.lmKleiner && e.lmClaude && e.lmBleibt && e.lm256 && e.lm32 && e.lmPing;
+        && e.lmListe && e.lmLaden && e.lmNeu && e.lmRuhe && e.lmKleiner && e.lmClaude && e.lmBleibt && e.lm256 && e.lm32 && e.lmPing && e.lmRettung && e.lmAusgabe;
       console.log('CLIS', ok ? 'ok' : 'FEHLT', JSON.stringify(e));
     }
     if (was.includes('kette')) {

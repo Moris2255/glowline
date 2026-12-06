@@ -52,6 +52,33 @@ function liesKoerper(req) {
   });
 }
 
+// Offene Bloecke mitzaehlen; kommt LM Studios "kein gueltiger Werkzeug-Aufruf", das Fehler-Ereignis durch ein
+// regulaeres Ende ersetzen: offene Bloecke schliessen, stop_reason max_tokens, message_stop.
+const KAPUTTER_AUFRUF = 'Failed to generate a valid tool call';
+function rettungsEnde(r, b, maxTokens) {
+  r.rest += r.dec.decode(b, { stream: true });
+  let i;
+  while ((i = r.rest.indexOf('\n')) >= 0) {
+    const z = r.rest.slice(0, i).trim();
+    r.rest = r.rest.slice(i + 1);
+    if (!z.startsWith('data:') || !z.includes('content_block_')) continue;
+    try {
+      const d = JSON.parse(z.slice(5));
+      if (d.type === 'content_block_start') r.offen.add(d.index);
+      else if (d.type === 'content_block_stop') r.offen.delete(d.index);
+    } catch {}
+  }
+  const wo = b.indexOf('event: error');
+  if (wo < 0 || b.indexOf(KAPUTTER_AUFRUF, wo) < 0) return b;
+  r.fertig = true;
+  const ev = (typ, d) => `event: ${typ}\ndata: ${JSON.stringify({ type: typ, ...d })}\n\n`;
+  let ersatz = '';
+  for (const index of [...r.offen].sort((x, y) => x - y)) ersatz += ev('content_block_stop', { index });
+  ersatz += ev('message_delta', { delta: { stop_reason: 'max_tokens', stop_sequence: null }, usage: { output_tokens: maxTokens || 0 } });
+  ersatz += ev('message_stop', {});
+  return Buffer.concat([b.subarray(0, wo), Buffer.from(ersatz)]);
+}
+
 class StatsProxy extends EventEmitter {
   constructor(cfg) {
     super();
@@ -195,6 +222,12 @@ class StatsProxy extends EventEmitter {
     // Nur zwischen zwei Ereignissen (nie mitten in eines hinein).
     let letzte = Date.now(), ende = '\n\n';
     const pingMs = this.pingMs || PING_LOKAL;
+    // LM Studio: stoesst das Modell mitten in einem Werkzeug-Aufruf an max_tokens (z. B. eine ganze Datei in einem Write),
+    // ist das JSON halb und LM Studio schickt nur "event: error – Failed to generate a valid tool call". Claude Code
+    // nennt das "Server error mid-response" und die ganze Aufgabe bleibt stehen. Glowline macht daraus ein sauberes
+    // Ende mit stop_reason "max_tokens": dann macht Claude Code selbst weiter ("Output token limit hit … in kleineren Stuecken").
+    const retten = strom && oben.ok && pfad === '/v1/messages' && !istWolke(backend) && backend !== 'kette'
+      ? { dec: new TextDecoder(), rest: '', offen: new Set(), fertig: false } : null;
     const ping = pingMs && strom && oben.ok && !istWolke(backend) && backend !== 'kette'
       ? setInterval(() => {
         if (Date.now() - letzte < pingMs || res.writableEnded || !/\n\r?\n$/.test(ende)) return;
@@ -202,7 +235,13 @@ class StatsProxy extends EventEmitter {
         letzte = Date.now();
       }, Math.min(5000, pingMs)) : null;
     try {
-      for await (const stueck of oben.body) {
+      for await (const roh of oben.body) {
+        let stueck = roh;
+        if (retten) {
+          if (retten.fertig) continue;
+          stueck = rettungsEnde(retten, Buffer.from(roh), json && json.max_tokens);
+          if (retten.fertig && st) st.gerettet = true;
+        }
         res.write(stueck);
         letzte = Date.now();
         if (ping) ende = (ende + Buffer.from(stueck).toString('latin1')).slice(-4);
