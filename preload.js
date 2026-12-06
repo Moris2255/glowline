@@ -16,6 +16,7 @@ contextBridge.exposeInMainWorld('api', {
   onVollbild: (cb) => ipcRenderer.on('vollbild', (_e, an) => cb(an)),
   onStatus: (cb) => ipcRenderer.on('status', (_e, s) => cb(s)),
   models: () => ipcRenderer.invoke('models:list'),
+  verlaufListe: () => ipcRenderer.invoke('verlauf:liste'),
   loadModel: (id, laden) => ipcRenderer.invoke('models:load', id, laden),
   download: (d) => ipcRenderer.send('download:start', d),
   downloadCancel: (key) => ipcRenderer.send('download:cancel', key),

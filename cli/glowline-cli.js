@@ -20,6 +20,7 @@ let nurAusgabe = false;
 let EINGEBETTET = false; // laeuft als Tab im Glowline-Fenster: die Werte-Leiste und Updates zeigt das Fenster selbst
 let START_MODUS = ''; // ⚙ Settings → CLIs → Start mode (auto / plan)
 let START_MODELL = ''; // im Fenster gewaehltes Modell (z. B. Cloud chain) – bleibt ueber Neustarts des Tabs
+let START_FORTSETZEN = ''; // Seitenleiste "History": diese gespeicherte Sitzung gleich weiterfuehren
 for (let i = 0; i < argv.length; i++) {
   const a = argv[i];
   if (a === '--api') apiDatei = argv[++i];
@@ -28,6 +29,7 @@ for (let i = 0; i < argv.length; i++) {
   else if (a === '--eingebettet') EINGEBETTET = true;
   else if (a === '--modus') START_MODUS = argv[++i] || '';
   else if (a === '--modell') START_MODELL = argv[++i] || '';
+  else if (a === '--fortsetzen') START_FORTSETZEN = argv[++i] || '';
   else if (a === '-h' || a === '--help' || a === '/?') { hilfeText(); process.exit(0); }
   else if (a === '-v' || a === '--version') { const k = liesApi(); console.log('Glowline Code' + (k && k.version ? ' ' + k.version : '')); process.exit(0); }
   else freieArgs.push(a);
@@ -1746,13 +1748,7 @@ async function befehlOderSenden(text) {
       const x = liste[+rest - 1];
       const j = x && A.sitzungLaden(path.dirname(apiDatei), x.id);
       if (!j) { hinweis('No session ' + rest + ' – type /resume for the list'); break; }
-      if (S.laeuft) S.laeuft.stopp();
-      if (j.cwd && j.cwd.toLowerCase() !== process.cwd().toLowerCase() && fs.existsSync(j.cwd)) { try { process.chdir(j.cwd); } catch {} }
-      S.av = j.verlauf || []; S.sid = j.id; S.titel = j.titel; S.todo.length = 0;
-      S.verlauf = (j.anzeige || []).map((n) => ({ role: n.role, content: n.content, text: n.content }));
-      const r = [f(C.hell, '● ') + f(C.hell + C.fett, 'Resumed ') + f(C.text, j.titel) + f(C.leise, ' · ' + kurzPfad(process.cwd()))];
-      for (const n of (j.anzeige || []).slice(-4)) r.push(kuerze(f(C.dunkel, n.role === 'user' ? '  › ' : '  ● ') + f(n.role === 'user' ? C.text : C.leise, n.content.replace(/\s+/g, ' ')), w));
-      lokal(r);
+      sitzungUebernehmen(j, w);
       break;
     }
     case 'diff': {
@@ -2266,6 +2262,17 @@ function beenden(code = 0, abschied = 'Bye – Glowline keeps running in the tra
   }
   process.exit(code);
 }
+// gespeicherte Sitzung weiterfuehren (/resume oder Start aus der Seitenleiste)
+function sitzungUebernehmen(j, w) {
+  if (S.laeuft) S.laeuft.stopp();
+  if (j.cwd && j.cwd.toLowerCase() !== process.cwd().toLowerCase() && fs.existsSync(j.cwd)) { try { process.chdir(j.cwd); } catch {} }
+  S.av = j.verlauf || []; S.sid = j.id; S.titel = j.titel; S.todo.length = 0;
+  S.verlauf = (j.anzeige || []).map((n) => ({ role: n.role, content: n.content, text: n.content }));
+  const r = [f(C.hell, '● ') + f(C.hell + C.fett, 'Resumed ') + f(C.text, j.titel) + f(C.leise, ' · ' + kurzPfad(process.cwd()))];
+  for (const n of (j.anzeige || []).slice(-4)) r.push(kuerze(f(C.dunkel, n.role === 'user' ? '  › ' : '  ● ') + f(n.role === 'user' ? C.text : C.leise, n.content.replace(/\s+/g, ' ')), w));
+  lokal(r);
+}
+
 async function start() {
   const text = freieArgs.join(' ').trim();
   if (nurAusgabe) {
@@ -2328,6 +2335,10 @@ async function start() {
   // App war aus: einmal zeigen, wie gl sofort bereit ist
   if (kaltstart) {
     anfrage('POST', '/autostart', {}).then((r) => { if (r && !r.an) drucke(f(C.dunkel, '  Tip: /autostart on – Glowline starts with Windows, then gl is ready instantly.')); }).catch(() => {});
+  }
+  if (START_FORTSETZEN) {
+    const j = A.sitzungLaden(path.dirname(apiDatei), START_FORTSETZEN);
+    if (j) sitzungUebernehmen(j, spalten() - 1); else hinweis('That session is gone – starting a new chat');
   }
   if (text) befehlOderSenden(text);
 }

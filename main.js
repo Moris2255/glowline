@@ -26,6 +26,7 @@ const gehirn = require('./gehirn');
 const gedaechtnis = require('./gedaechtnis');
 const artex = require('./artex');
 const apps = require('./apps');
+const verlauf = require('./verlauf');
 // eigene App "Glowline Link" (gleicher Code, eigener Installer): nutzt die Modelle eines PCs im Heimnetz
 const LINK_APP = !!require('./package.json').glowlineLink || !!(process.env.GLOWLINE_TEST && process.env.GLOWLINE_TEST_LINKAPP);
 const autoChat = require('./auto');
@@ -775,8 +776,10 @@ function cliEinst(tool) {
   return e;
 }
 
-async function baueBefehl(tool, modellId, tab, aufgabe) {
+async function baueBefehl(tool, modellId, tab, aufgabe, fortsetzen) {
   const { backend, model } = teileModell(modellId || cfg.defaultModel || '');
+  // Seitenleiste "History": diese Sitzung des Werkzeugs weiterfuehren (ID landet in der Befehlszeile – nur harmlose Zeichen)
+  const fort = verlauf.gueltigeId(fortsetzen) ? fortsetzen : '';
   const basis = `http://127.0.0.1:${cfg.port}/s/${tab}/${backend || 'auto'}`;
   const pfad = await frischerPfad();
   const env = mitPfad(sauberesEnv(), pfad);
@@ -788,7 +791,7 @@ async function baueBefehl(tool, modellId, tab, aufgabe) {
     const cmd = path.join(app.getPath('userData'), 'gl-tab.cmd');
     fs.writeFileSync(cmd, terminal.cmdDatei(process.execPath, cliPfad(), path.join(app.getPath('userData'), 'terminal.json')));
     const fest = /^[a-z]+,[^\s"&|<>^%]+$/.test(String(modellId || '')) ? ['--modell', modellId] : [];
-    return { file: 'cmd.exe', args: ['/d', '/c', cmd, '--eingebettet', ...designs.modusArgs('glowline', cliEinst('glowline').modus), ...fest], env: { ...env, GLOWLINE_TAB: tab } };
+    return { file: 'cmd.exe', args: ['/d', '/c', cmd, '--eingebettet', ...designs.modusArgs('glowline', cliEinst('glowline').modus), ...fest, ...(fort ? ['--fortsetzen', fort] : [])], env: { ...env, GLOWLINE_TAB: tab } };
   }
   if (INSTALL[tool]) {
     exe = await findeProgramm(INSTALL[tool].exe || tool, pfad);
@@ -887,6 +890,7 @@ async function baueBefehl(tool, modellId, tab, aufgabe) {
     const startModus = designs.modusArgs('claude', cc.modus);
     if (cfg.claude.skipPermissions && !startModus.length) a.push('--dangerously-skip-permissions');
     a.push(...startModus);
+    if (fort) a.push('--resume', q(fort));
     a.push('--model', q(wolke ? model : (backend || 'ollama') + ',' + model));
     zeile = '& ' + a.join(' ');
   } else if (tool === 'codex' && backend === 'chatgpt') {
@@ -932,10 +936,11 @@ async function baueBefehl(tool, modellId, tab, aufgabe) {
     env.OPENCODE_CONFIG_CONTENT = JSON.stringify(oc);
     if (cliEinst('opencode').theme) env.OPENCODE_CLI_CONFIG_CONTENT = JSON.stringify({ theme: { name: cliEinst('opencode').theme } });
     // --standalone: eigener Server, sonst nimmt OpenCode 2 den Hintergrund-Dienst ohne unsere Einstellungen
-    zeile = [`& ${q(exe)} --standalone`, ...designs.modusArgs('opencode', ocModus)].join(' ');
+    zeile = [`& ${q(exe)} --standalone`, ...designs.modusArgs('opencode', ocModus), ...(fort ? ['--session', q(fort)] : [])].join(' ');
   } else if (tool === 'qwen') {
     // Qwen Code spricht OpenAI-Format: lokale Modelle und Cloud-Schluessel laufen ueber den Proxy
     const a = [q(exe), '--openai-base-url', q(basis + '/v1'), '--openai-api-key', 'glowline', '-m', q(model)];
+    if (fort) a.push('--resume', q(fort));
     if (mitStudio || mitGehirn || mitGedaechtnis) {
       const server = {};
       if (mitStudio) server['glowline-studio'] = { httpUrl: agenten.url(), timeout: 1800000 };
@@ -955,6 +960,8 @@ async function baueBefehl(tool, modellId, tab, aufgabe) {
     }
     zeile = '& ' + a.join(' ');
   }
+  // Codex: "resume <id>" muss direkt hinter dem Programm stehen, die anderen Angaben gelten auch dort
+  if (tool === 'codex' && zeile && fort) zeile = zeile.replace(`& ${q(exe)}`, `& ${q(exe)} resume ${q(fort)}`);
   // Start-Modus (⚙ Settings → CLIs): Codex und Qwen Code bekommen ihn als Argument
   if ((tool === 'codex' || tool === 'qwen') && zeile) zeile = [zeile, ...designs.modusArgs(tool, cliEinst(tool).modus)].join(' ');
   // Codex: Syntax-Theme nur fuer diesen Start
@@ -1150,7 +1157,7 @@ ipcMain.handle('pty:spawn', async (_e, o) => {
   const id = naechsteId++;
   const tab = 't' + id;
   const cwd = o.cwd && fs.existsSync(o.cwd) ? o.cwd : HOME;
-  const { file, args, env, fehlt } = await baueBefehl(o.tool, o.model, tab, o.aufgabe);
+  const { file, args, env, fehlt } = await baueBefehl(o.tool, o.model, tab, o.aufgabe, o.fortsetzen);
   const p = pty.spawn(file, args, { name: 'xterm-256color', cols: o.cols || 120, rows: o.rows || 30, cwd, env, useConpty: true });
   // Ausgabe buendeln, damit schnelle Modelle das Fenster nicht mit IPC fluten
   let puffer = '', geplant = false, ende = '';
@@ -1182,6 +1189,9 @@ function ptyWeg(p) {
 ipcMain.on('pty:kill', (_e, id) => { const p = ptys.get(id); if (p) { ptys.delete(id); ptyWeg(p); } blase.weg('t' + id); });
 
 ipcMain.handle('models:list', () => modellListe(true));
+// Seitenleiste "History": Chats aller CLIs (nur gelesen)
+let verlaufHome; // nur im Selbsttest: erfundene CLI-Speicher statt der echten
+ipcMain.handle('verlauf:liste', () => verlauf.liste({ home: verlaufHome, userData: app.getPath('userData') }).catch(() => []));
 ipcMain.handle('tools:check', () => werkzeugeInstalliert());
 ipcMain.handle('konten:status', () => konten.status());
 ipcMain.handle('konten:setzen', (_e, id, wert) => { konten.setzeSchluessel(id, wert); return konten.status(); });
@@ -1469,6 +1479,7 @@ ipcMain.on('einrichtung:abbrechen', () => einrichtung.abbrechen());
 ipcMain.handle('config:set', (_e, patch) => {
   Object.assign(cfg, mische(cfg, patch)); speichereConfig();
   if (patch && 'steuerung' in patch && steuerung) { if (cfg.steuerung === 'an') steuerung.an(); else steuerung.aus(); }
+  if (patch && ('durchsicht' in patch || 'durchsichtArt' in patch)) durchsichtMaterial();
   if (patch && 'lmKontext' in patch) { lmGeprueft.clear(); lmZuGross.clear(); } // neue Kontext-Stufe: LM-Studio-Modelle bei der naechsten Anfrage passend neu laden
   return cfg;
 });
@@ -1519,6 +1530,16 @@ function setzeZoom() {
 }
 // Einstellung "Window buttons" = Windows: echte Windows-Knoepfe oben rechts (gilt ab dem naechsten Start – Electron kann das nur beim Erstellen)
 const windowsKnoepfe = () => !process.env.GLOWLINE_TEST && cfg && cfg.ampelSeite === 'windows';
+// Einstellung "Window transparency": "Clear" (Desktop scharf sichtbar) braucht ein beim Erstellen durchsichtiges Fenster
+// (gilt ab dem naechsten Start), "Blurred" ist das Acryl von Windows und laesst sich jederzeit umschalten
+const durchsichtAn = () => !!cfg && +cfg.durchsicht > 0;
+const durchsichtKlar = () => (process.env.GLOWLINE_TEST ? !!process.env.GLOWLINE_TEST_DURCHSICHT : durchsichtAn() && cfg.durchsichtArt !== 'blur');
+function durchsichtMaterial() {
+  if (!win || win.isDestroyed()) return;
+  const blur = durchsichtAn() && cfg.durchsichtArt === 'blur';
+  try { win.setBackgroundMaterial(blur ? 'acrylic' : 'none'); } catch {}
+  try { win.setBackgroundColor(blur || win.durchsichtKlar ? '#00000000' : '#0e0e0e'); } catch {}
+}
 
 // ---------- Fenster: Startart, Schliessen, Infobereich ----------
 let wirklichBeenden = false, tray = null;
@@ -1617,7 +1638,7 @@ function fenster() {
     width: test ? +(process.env.GLOWLINE_TEST_B || 1900) : wa.width - 2 * RAND, height: test ? +(process.env.GLOWLINE_TEST_H || 1012) : wa.height - 2 * RAND,
     minWidth: 640, minHeight: 360,
     show: false,
-    backgroundColor: '#0e0e0e',
+    ...(durchsichtKlar() ? { transparent: true, backgroundColor: '#00000000' } : { backgroundColor: '#0e0e0e' }),
     title: LINK_APP ? 'Glowline Link' : 'Glowline',
     icon: path.join(__dirname, 'build', 'icon.ico'),
     roundedCorners: true,
@@ -1648,7 +1669,9 @@ function fenster() {
   for (const ev of ['focus', 'blur', 'minimize', 'restore', 'hide', 'show']) win.on(ev, () => blase.aendern());
   // Ampel oben links: grau, wenn das Fenster keinen Fokus hat; gruener Knopf weiss, ob maximiert
   win.windowsKnoepfe = windowsKnoepfe();
-  const zustand = () => { if (!win.isDestroyed()) win.webContents.send('fenster:zustand', { fokus: win.isFocused(), gross: win.isMaximized(), windows: win.windowsKnoepfe }); };
+  win.durchsichtKlar = durchsichtKlar();
+  durchsichtMaterial();
+  const zustand = () => { if (!win.isDestroyed()) win.webContents.send('fenster:zustand', { fokus: win.isFocused(), gross: win.isMaximized(), windows: win.windowsKnoepfe, klar: win.durchsichtKlar }); };
   for (const ev of ['focus', 'blur', 'maximize', 'unmaximize', 'restore']) win.on(ev, zustand);
   win.webContents.on('did-finish-load', zustand);
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
@@ -3374,6 +3397,119 @@ async function testLauf(ordner) {
       // fremde Datei wird nie ueberschrieben, Oeffnen nur fuer eigene
       console.log('DATEI EIGENE', JSON.stringify(cfg.erstellteDateien.map((p) => path.basename(p))), eigeneDatei(path.join(ziel, 'hopser-spiel.html')) ? 'eigen' : 'fremd', eigeneDatei('C:\\Windows\\win.ini') ? 'FEHLER' : 'win.ini fremd');
       await bild('d-ende');
+    }
+    if (was.includes('durchsicht')) {
+      // Einstellung "Window transparency": Flaechen durchscheinend, Menues deckend; Clear braucht ein so gestartetes Fenster
+      const e = {};
+      const alpha = () => { const bm = win.letztesBild; if (!bm) return -1; const { width: b, height: h } = bm.getSize(); const px = bm.toBitmap(); const i = (Math.round(h * 0.4) * b + Math.round(b * 0.6)) * 4; return px[i + 3]; };
+      await js(`zeigeTerminal(); 1`);
+      e.klar = await js(`document.body.classList.contains('fenster-klar')`) === !!process.env.GLOWLINE_TEST_DURCHSICHT;
+      await js(`oeffneEinstellungen('allgemein')`); await warte(600);
+      await bild('t-einst');
+      e.zeilen = await js(`!!document.querySelector('.einst-durchsicht input[type=range]') && document.querySelectorAll('.einst-durchsicht .durchsicht-art button').length === 2 && $('.durchsicht-zahl').textContent`);
+      await js(`(() => { const w = document.querySelector('.einst-durchsicht input[type=range]'); w.value = 35; w.dispatchEvent(new Event('input')); w.dispatchEvent(new Event('change')); })(); 1`); await warte(300);
+      e.zahl = await js(`$('.durchsicht-zahl').textContent + '|' + $('.einst-durchsicht input[type=range]').style.getPropertyValue('--wert')`);
+      await bild('t-einst-an');
+      e.hinweis = await js(`$('#hinweis').textContent`);
+      e.cfg = cfg.durchsicht;
+      await js(`schliesseBib(); zeigeTerminal(); 1`); await warte(600);
+      e.an = await js(`document.body.classList.contains('durchsicht') + '|' + getComputedStyle(document.body).backgroundColor + '|' + term.options.allowTransparency + '|' + term.options.theme.background + '|' + getComputedStyle($('#leiste')).backgroundColor`);
+      await js(`(() => { const E = String.fromCharCode(27); term.write(E + '[1mGlowline' + E + '[0m text stays readable ' + E + '[32mgreen' + E + '[0m ' + E + '[44m blue cell ' + E + '[0m'); return 1; })()`); await warte(400);
+      await bild('t-durchsicht');
+      e.alphaAn = alpha();
+      // Menue darueber bleibt deckend
+      await js(`document.querySelector('#modell-chip').click()`); await warte(400);
+      e.menue = await js(`getComputedStyle(document.querySelector('#modelle')).backgroundColor`);
+      await js(`schliesseMenues(); 1`);
+      await js(`oeffneEinstellungen('allgemein')`); await warte(500);
+      await js(`document.querySelector('.durchsicht-art [data-art="blur"]').click(); 1`); await warte(300);
+      e.blur = cfg.durchsichtArt === 'blur' && (await js(`durchsichtHinweis() + '|' + $('#hinweis').textContent`)) === '|Transparency look: blurred';
+      await js(`schliesseBib(); 1`);
+      await js(`cfg.durchsicht = 0; cfg.durchsichtArt = 'klar'; window.api.setConfig({ durchsicht: 0, durchsichtArt: 'klar' }).then(() => durchsichtAnwenden())`); await warte(600);
+      e.aus = await js(`document.body.classList.contains('durchsicht') + '|' + getComputedStyle(document.body).backgroundColor + '|' + term.options.allowTransparency + '|' + term.options.theme.background`);
+      await bild('t-durchsicht-aus');
+      e.alphaAus = alpha();
+      const klarTest = !!process.env.GLOWLINE_TEST_DURCHSICHT;
+      const ok = e.klar && e.zeilen && e.zeilen === 'Off' && e.zahl === '35 %|43.75%' && (klarTest ? e.hinweis === 'Transparency: 35 %' : /^Transparency: 35 % – restart Glowline/.test(e.hinweis)) && e.cfg === 35
+        && e.an === 'true|rgba(14, 14, 14, 0.65)|true|#00000000|rgba(0, 0, 0, 0)' && !/rgba\(.*0\.\d+\)/.test(e.menue) && e.blur
+        && e.aus === 'false|rgb(14, 14, 14)|false|#0e0e0e' && (klarTest ? e.alphaAn > 160 && e.alphaAn < 170 && e.alphaAus === 255 : true);
+      console.log('DURCHSICHT', ok ? 'ok' : 'FEHLT', JSON.stringify(e));
+    }
+    if (was.includes('verlauf')) {
+      // Seitenleiste "History": erfundene Chats aller CLIs in einem Test-Home (die echten Speicher bleiben unberuehrt)
+      const e = {};
+      const home = path.join(ordner, 'vl-home');
+      fs.rmSync(home, { recursive: true, force: true });
+      const da = path.join(ordner, 'vl-projekt'); fs.mkdirSync(da, { recursive: true });
+      const weg = path.join(ordner, 'vl-gibts-nicht');
+      const schreib = (rel, zeilen, alterTage) => {
+        const d = path.join(home, rel); fs.mkdirSync(path.dirname(d), { recursive: true });
+        fs.writeFileSync(d, zeilen.map((z) => JSON.stringify(z)).join('\n') + '\n');
+        const t = (Date.now() - alterTage * 86400000) / 1000; fs.utimesSync(d, t, t);
+      };
+      schreib('.claude/projects/C--p/c1-aaaa.jsonl', [{ type: 'user', cwd: da, message: { role: 'user', content: '<command-name>/clear</command-name>' } }, { type: 'user', cwd: da, message: { role: 'user', content: [{ type: 'text', text: 'Fix the login bug in auth.js' }] } }, { type: 'ai-title', aiTitle: 'Login bug fix' }], 0);
+      schreib('.claude/projects/C--p/c2-leer.jsonl', [{ type: 'user', isMeta: true, cwd: da, message: { role: 'user', content: 'meta' } }], 0);
+      schreib('.claude/projects/C--q/c3-weg.jsonl', [{ type: 'user', cwd: weg, message: { role: 'user', content: 'Old project that was deleted' } }], 40);
+      schreib('.codex/sessions/2026/12/05/rollout-2026-12-05-x.jsonl', [{ type: 'session_meta', payload: { id: '019a-codex-1', cwd: da } }, { type: 'event_msg', payload: { type: 'user_message', message: 'Build a snake game in one HTML file' } }], 1);
+      schreib('.qwen/projects/p/chats/q-1.jsonl', [{ type: 'user', cwd: da, provenance: 'real_user', message: { parts: [{ text: 'Explain what this repo does' }] } }], 3);
+      {
+        const { DatabaseSync } = require('node:sqlite');
+        const dbp = path.join(home, '.local', 'share', 'opencode', 'opencode.db'); fs.mkdirSync(path.dirname(dbp), { recursive: true });
+        const db = new DatabaseSync(dbp);
+        db.exec('CREATE TABLE session (id TEXT, title TEXT, directory TEXT, time_updated INTEGER, tokens_input INTEGER, parent_id TEXT, time_archived INTEGER)');
+        const ins = db.prepare('INSERT INTO session VALUES (?, ?, ?, ?, ?, ?, ?)');
+        ins.run('ses_oc1', 'Refactor the parser', da.replace(/\\/g, '/'), Date.now() - 2 * 3600000, 500, null, null);
+        ins.run('ses_oc2', 'New session - 2026-12-06', da, Date.now(), 0, null, null);
+        ins.run('ses_oc3', 'Sub task', da, Date.now(), 10, 'ses_oc1', null);
+        db.close();
+      }
+      // Glowline-Code-Sitzungen frueherer Testgruppen kurz beiseite, damit die Liste genau bekannt ist
+      const gls = path.join(app.getPath('userData'), 'gl-sitzungen');
+      if (fs.existsSync(gls)) fs.renameSync(gls, gls + '-beiseite');
+      verlaufHome = home;
+      await js(`zeigeTerminal(); verlaufZeigen(true); 1`);
+      for (let i = 0; i < 20 && !(await js(`document.querySelectorAll('#vl-liste .vl-zeile').length`)); i++) await warte(300);
+      const zeilen = () => js(`[...document.querySelectorAll('#vl-liste .vl-zeile')].map((z) => z.dataset.id).join(',')`);
+      const gruppen = () => js(`[...document.querySelectorAll('#vl-liste .vl-gruppe')].map((z) => z.textContent).join(',')`);
+      e.liste = await zeilen();
+      e.gruppen = await gruppen();
+      e.chips = await js(`[...document.querySelectorAll('#vl-filter button')].map((b) => b.textContent).join(',')`);
+      e.titel = await js(`$('#vl-liste .vl-zeile b').textContent`);
+      e.platz = await js(`(() => { const v = $('#verlauf').getBoundingClientRect(), t = $('#terms').getBoundingClientRect(); return Math.round(v.width) + '|' + (t.left >= v.right - 1) + '|' + $('#verlauf-knopf').classList.contains('an'); })()`);
+      await bild('v-verlauf');
+      await js(`$('#vl-art [data-art="cli"]').click(); 1`); await warte(300);
+      e.cliGruppen = await gruppen();
+      await bild('v-verlauf-cli');
+      await js(`$('#vl-art [data-art="zeit"]').click(); $('#vl-filter [data-cli="codex"]').click(); 1`); await warte(300);
+      e.filter = await zeilen();
+      await js(`$('#vl-filter [data-cli="alle"]').click(); $('#vl-suche').value = 'snake'; $('#vl-suche').dispatchEvent(new Event('input')); 1`); await warte(300);
+      e.suche = await zeilen();
+      await js(`$('#vl-suche').value = ''; $('#vl-suche').dispatchEvent(new Event('input')); 1`);
+      // Klick: startet das richtige Werkzeug mit der Sitzungs-ID im Ordner des Chats (hier abgefangen, nichts wird wirklich gestartet)
+      e.klick = await js(`(() => { const alt = starteSitzung; let n = null; starteSitzung = (x) => { n = x; }; $('#vl-liste [data-id="019a-codex-1"]').click(); starteSitzung = alt; return JSON.stringify(n); })()`);
+      e.wegKlick = await js(`(() => { const alt = starteSitzung; let n = 'nichts'; starteSitzung = (x) => { n = x; }; $('#vl-liste [data-id="c3-weg"]').click(); starteSitzung = alt; return n + '|' + $('#hinweis').textContent; })()`);
+      // Strg+Shift+H schliesst und oeffnet die Leiste, die Wahl bleibt gespeichert
+      await js(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'H', ctrlKey: true, shiftKey: true, bubbles: true })); 1`); await warte(200);
+      e.taste = (await js(`$('#verlauf').classList.contains('versteckt') + '|' + cfg.verlauf.offen`)) + '|' + (cfg.verlauf || {}).offen;
+      await js(`verlaufUmschalten(); 1`); await warte(300);
+      e.tasteAuf = await js(`!$('#verlauf').classList.contains('versteckt')`);
+      // Befehlszeilen zum Fortsetzen – eine ID mit Sonderzeichen wird nie angehaengt
+      const arg = async (tool, id) => { const x = await baueBefehl(tool, 'lmstudio,test/m', 'vltest', null, id); return x.args.join(' '); };
+      e.cmdClaude = /--resume 'c1-aaaa'/.test(await arg('claude', 'c1-aaaa'));
+      e.cmdCodex = /codex\.exe' resume '019a-codex-1' /.test(await arg('codex', '019a-codex-1'));
+      e.cmdQwen = /--resume 'q-1'/.test(await arg('qwen', 'q-1'));
+      e.cmdOpen = /--session 'ses_oc1'/.test(await arg('opencode', 'ses_oc1'));
+      e.cmdGl = / --fortsetzen gl-1$/.test(await arg('glowline', 'gl-1'));
+      e.cmdBoese = !/resume|evil/.test(await arg('claude', 'x"; evil')) && !/evil/.test(await arg('codex', 'a&evil'));
+      verlaufHome = undefined;
+      if (fs.existsSync(gls + '-beiseite')) fs.renameSync(gls + '-beiseite', gls);
+      await js(`verlaufZeigen(false); 1`);
+      const ok = e.liste === 'c1-aaaa,ses_oc1,019a-codex-1,q-1,c3-weg' && e.gruppen === 'Today,Yesterday,Previous 7 days,Older'
+        && e.chips === 'All5,Claude Code2,OpenCode1,Codex1,Qwen Code1' && e.titel === 'Login bug fix' && e.platz === '280|true|true'
+        && e.cliGruppen === 'Claude Code,OpenCode,Codex,Qwen Code' && e.filter === '019a-codex-1' && e.suche === '019a-codex-1'
+        && e.klick === JSON.stringify({ tool: 'codex', cwd: da, fortsetzen: '019a-codex-1' }) && /^nichts\|The folder of this chat is gone/.test(e.wegKlick)
+        && e.taste === 'true|false|false' && e.tasteAuf && e.cmdClaude && e.cmdCodex && e.cmdQwen && e.cmdOpen && e.cmdGl && e.cmdBoese;
+      console.log('VERLAUF', ok ? 'ok' : 'FEHLT', JSON.stringify(e));
     }
     if (was.includes('ansicht')) {
       // alle Ansichten fotografieren (Groessen-Check)

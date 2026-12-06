@@ -133,8 +133,9 @@ async function starteSitzung(neu) {
   }
   term.reset();
   try { fit.fit(); } catch {}
-  const r = await window.api.spawn({ tool, model, cwd, cols: term.cols, rows: term.rows, aufgabe });
-  sitzung = { id: r.id, kennung: r.tab, tool, model, cwd: r.cwd, beendet: false };
+  const fortsetzen = neu.fortsetzen || null; // Chat aus dem Verlauf weiterfuehren
+  const r = await window.api.spawn({ tool, model, cwd, cols: term.cols, rows: term.rows, aufgabe, fortsetzen });
+  sitzung = { id: r.id, kennung: r.tab, tool, model, cwd: r.cwd, beendet: false, fortsetzen };
   if (r.fehlt) hinweis('Installing ' + WERKZEUG_NAME[r.fehlt] + ' – it starts by itself when done');
   else if (model) warneKlein(model, tool);
   if (tool !== 'shell') { cfg.defaultTool = tool; if (model) cfg.defaultModel = model; }
@@ -148,8 +149,116 @@ async function starteSitzung(neu) {
   window.api.setTitle(`Glowline · ${WERKZEUG_NAME[tool]} · ${r.cwd}`);
   term.focus();
   zeichneLeiste();
+  zeichneVerlauf();
 }
 window.starteSitzung = starteSitzung;
+
+// ---------------- Verlauf (Seitenleiste links) ----------------
+// Chats aller CLIs aus deren eigenen Speichern (main: verlauf.js, nur lesen). Klick = Chat im Terminal fortsetzen.
+const vl = { eintraege: [], laedt: null };
+const vlCfg = () => ({ offen: false, art: 'zeit', filter: 'alle', ...(cfg.verlauf || {}) });
+const vlOffen = () => !$('#verlauf').classList.contains('versteckt');
+function vlSpeichern(patch) { cfg.verlauf = { ...vlCfg(), ...patch }; window.api.setConfig({ verlauf: cfg.verlauf }); }
+function ladeVerlauf() {
+  if (!vl.laedt) {
+    vl.laedt = window.api.verlaufListe().then((l) => { vl.eintraege = Array.isArray(l) ? l : []; zeichneVerlauf(); })
+      .catch(() => {}).finally(() => { vl.laedt = null; });
+  }
+  return vl.laedt;
+}
+const ordnerName = (p) => String(p || '').split(/[\\/]/).filter(Boolean).pop() || '';
+function vlZeit(ms) {
+  const s = (Date.now() - ms) / 1000;
+  if (s < 60) return 'now';
+  if (s < 3600) return Math.floor(s / 60) + 'm';
+  if (s < 86400) return Math.floor(s / 3600) + 'h';
+  if (s < 86400 * 30) return Math.floor(s / 86400) + 'd';
+  return new Date(ms).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+}
+function vlZeitGruppe(ms) {
+  const heute = new Date(); heute.setHours(0, 0, 0, 0);
+  const t = heute.getTime(), tag = 86400000;
+  if (ms >= t) return 'Today';
+  if (ms >= t - tag) return 'Yesterday';
+  if (ms >= t - 6 * tag) return 'Previous 7 days';
+  if (ms >= t - 29 * tag) return 'Previous 30 days';
+  return 'Older';
+}
+function zeichneVerlauf() {
+  if (!vlOffen()) return;
+  const c = vlCfg();
+  for (const b of document.querySelectorAll('#vl-art button')) b.classList.toggle('an', b.dataset.art === c.art);
+  // Filter-Chips: "All" + nur die CLIs, von denen es Chats gibt (meiste zuerst)
+  const anzahl = {};
+  for (const e of vl.eintraege) anzahl[e.cli] = (anzahl[e.cli] || 0) + 1;
+  const filter = anzahl[c.filter] ? c.filter : 'alle';
+  const f = $('#vl-filter');
+  f.innerHTML = '';
+  for (const [id, name, n] of [['alle', 'All', vl.eintraege.length], ...Object.keys(anzahl).sort((a, b) => anzahl[b] - anzahl[a]).map((k) => [k, WERKZEUG_NAME[k] || k, anzahl[k]])]) {
+    const b = elem('button', id === filter ? 'an' : '', name);
+    b.dataset.cli = id;
+    b.append(elem('i', null, String(n)));
+    b.onclick = () => { vlSpeichern({ filter: id }); zeichneVerlauf(); };
+    f.append(b);
+  }
+  const such = $('#vl-suche').value.trim().toLowerCase();
+  const l = vl.eintraege.filter((e) => (filter === 'alle' || e.cli === filter) && (!such || (e.titel + ' ' + e.cwd).toLowerCase().includes(such)));
+  const ziel = $('#vl-liste');
+  const oben = ziel.scrollTop;
+  ziel.innerHTML = '';
+  if (!l.length) {
+    ziel.append(elem('div', 'vl-leer', such ? 'No chat matches your search.' : vl.laedt ? 'Loading…' : 'No chats yet. Chats from Claude Code, Codex, OpenCode, Qwen Code and Glowline Code show up here.'));
+    return;
+  }
+  // Gruppen nach Datum oder nach CLI; die Liste ist schon nach Zeit sortiert, also stehen die zuletzt benutzten CLIs oben
+  const gruppen = new Map();
+  for (const e of l) {
+    const g = c.art === 'cli' ? WERKZEUG_NAME[e.cli] || e.cli : vlZeitGruppe(e.zeit);
+    if (!gruppen.has(g)) gruppen.set(g, []);
+    gruppen.get(g).push(e);
+  }
+  for (const [g, es] of gruppen) {
+    ziel.append(elem('div', 'vl-gruppe', g));
+    for (const e of es) {
+      const z = elem('button', 'vl-zeile' + (e.ordnerFehlt ? ' fehlt' : '') + (sitzung && sitzung.fortsetzen === e.id ? ' aktuell' : ''));
+      z.dataset.id = e.id;
+      z.title = e.titel + '\n' + (e.cwd || '') + (e.ordnerFehlt ? '\n(this folder is gone)' : '');
+      const info = elem('span');
+      if (c.art !== 'cli') info.append(elem('em', null, WERKZEUG_NAME[e.cli] || e.cli));
+      info.append(elem('u', null, ordnerName(e.cwd)), elem('s', null, vlZeit(e.zeit)));
+      z.append(elem('b', null, e.titel), info);
+      z.onclick = () => setzeChatFort(e);
+      ziel.append(z);
+    }
+  }
+  ziel.scrollTop = oben;
+}
+function setzeChatFort(e) {
+  if (e.ordnerFehlt) { hinweis('The folder of this chat is gone'); return; }
+  if (ansicht !== 'terminal') zeigeTerminal();
+  if (sitzung && sitzung.fortsetzen === e.id && !sitzung.beendet) { term.focus(); return; }
+  starteSitzung({ tool: e.cli, cwd: e.cwd, fortsetzen: e.id });
+}
+function verlaufZeigen(an) {
+  $('#verlauf').classList.toggle('versteckt', !an);
+  $('#verlauf-knopf').classList.toggle('an', an);
+  if (an) { zeichneVerlauf(); ladeVerlauf(); }
+}
+function verlaufUmschalten() { const an = !vlOffen(); vlSpeichern({ offen: an }); verlaufZeigen(an); if (!an) fokus(); }
+$('#verlauf-knopf').addEventListener('click', verlaufUmschalten);
+for (const b of document.querySelectorAll('#vl-art button')) b.addEventListener('click', () => { vlSpeichern({ art: b.dataset.art }); zeichneVerlauf(); });
+$('#vl-suche').addEventListener('input', zeichneVerlauf);
+$('#vl-suche').addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') { e.stopPropagation(); if (e.target.value) { e.target.value = ''; zeichneVerlauf(); } else fokus(); }
+  else if (e.key === 'Enter') { const z = $('#vl-liste .vl-zeile'); if (z) z.click(); }
+});
+// Strg+Shift+H blendet den Verlauf ein/aus (auch aus dem Terminal heraus)
+document.addEventListener('keydown', (e) => {
+  if (e.ctrlKey && e.shiftKey && !e.altKey && e.key.toLowerCase() === 'h') { e.preventDefault(); verlaufUmschalten(); }
+}, true);
+// neue Chats tauchen auf: beim Zurueckkommen ins Fenster und alle 20 s, solange die Leiste offen ist
+window.addEventListener('focus', () => { if (vlOffen()) ladeVerlauf(); });
+setInterval(() => { if (vlOffen() && !document.hidden) ladeVerlauf(); }, 20000);
 
 // Erklaerung, warum kein Modell da ist: nichts installiert, nicht gestartet oder noch keine Modelle
 function keinModellText() {
@@ -214,6 +323,7 @@ term.attachCustomKeyEventHandler((e) => {
     window.api.clipRead().then((t) => { if (t) term.paste(t); else if (sitzung) window.api.write(sitzung.id, '\x16'); });
     return false;
   }
+  if (e.ctrlKey && e.shiftKey && k === 'h') return false; // Verlauf (siehe document-keydown)
   // Shift+Enter = neue Zeile in Claude Code / Codex
   if (e.shiftKey && e.key === 'Enter') { if (sitzung && !sitzung.beendet) window.api.write(sitzung.id, '\x1b\r'); e.preventDefault(); return false; }
   return true;
@@ -342,6 +452,8 @@ function zeichneEinstellungen() {
     zeile('Full-screen button', 'Keep the mouse on the green button and a blue fourth button pops out for full screen. Off: green only maximizes, F11 still switches full screen',
       auswahl('vollbildPunkt', [['an', 'On'], ['aus', 'Off']], cfg.vollbildPunkt === 'aus' ? 'aus' : 'an',
         (n) => n === 'On' ? 'Keep the mouse on green to get the full-screen button' : 'No full-screen button – F11 still works', (v) => vierterPunktAn(v !== 'aus'))).classList.add('einst-vollbildpunkt');
+    zeile('Window transparency', 'Let the desktop shine through. Clear keeps it sharp (needs one restart after turning it on), Blurred is the frosted look of Windows',
+      durchsichtRegler()).classList.add('einst-durchsicht');
     zeile('Close button (X)', 'What happens when you close the window', auswahl('beimSchliessen', [['beenden', 'Quit'], ['minimieren', 'Minimize'], ['tray', 'Keep running in tray']], cfg.beimSchliessen || 'beenden',
       (n) => 'Close button: ' + n));
 
@@ -833,6 +945,7 @@ $('#ax-zurueck').addEventListener('click', () => oeffneEinstellungen('apps'));
 // art 'artex' = eigene ARTEX-Ansicht (Postgres + eigener Installer), sonst wird das Repo wie eine eigene App geklont.
 const APPS_EMPFOHLEN = [
   { id: 'artex', name: 'ARTEX', text: 'Autonomous LLM pentest tool – runs locally, only for your own targets', quelle: 'https://github.com/BaaRai/ARTEX', art: 'artex' },
+  { id: 'repo-scanner', name: 'Repo-Scanner', text: 'Finds leaked keys and private data in a project before you publish it – local and read-only', quelle: 'https://github.com/Moris2255/repo-scanner' },
 ];
 let appsL = [];        // Liste der Apps
 let appAktiv = null;   // aktuell gewaehlte App-ID
@@ -1219,6 +1332,7 @@ for (const b of document.querySelectorAll('#ampel .ampel')) {
 }
 window.api.onFensterZustand((z) => {
   document.body.classList.toggle('win-knoepfe', !!z.windows);
+  document.body.classList.toggle('fenster-klar', !!z.klar);
   document.body.classList.toggle('ohne-fokus', !z.fokus);
   document.body.classList.toggle('maximiert', !!z.gross);
   ampelTitel();
@@ -1235,6 +1349,48 @@ const ampelTitel = () => {
 // Einstellung "Full-screen button": aus = kein vierter Punkt, kein Ring (F11 geht weiter)
 // Einstellung "Window buttons": oben links (Mac) oder oben rechts (rot ganz aussen in der Ecke)
 const ampelSeite = (v) => document.body.classList.toggle('ampel-rechts', v === 'rechts');
+// Einstellung "Window transparency" (Schieber 0–80 %): Flaechen des Fensters scheinen durch, Menues und Fenster darueber bleiben deckend.
+// Clear = Desktop scharf dahinter (Fenster muss so gestartet sein), Blurred = verschwommenes Acryl von Windows.
+const durchsichtWert = () => Math.max(0, Math.min(80, Math.round(+cfg.durchsicht || 0)));
+function durchsichtAnwenden(wert = durchsichtWert()) {
+  const an = wert > 0;
+  document.body.classList.toggle('durchsicht', an);
+  document.documentElement.style.setProperty('--deck', String(1 - wert / 100));
+  // Terminal: Zellen ohne eigene Farbe durchsichtig (kostet die Subpixel-Glaettung, darum nur wenn an)
+  if (term.options.allowTransparency !== an) term.options.allowTransparency = an;
+  if ((term.options.theme.background === '#00000000') !== an) term.options.theme = { ...THEMA, background: an ? '#00000000' : THEMA.background };
+}
+const durchsichtHinweis = () => (durchsichtWert() && cfg.durchsichtArt !== 'blur' && !document.body.classList.contains('fenster-klar') ? ' – restart Glowline to see the desktop through it' : '');
+// Schieber wie bei macOS + Clear/Blurred daneben
+function durchsichtRegler() {
+  const box = elem('div', 'durchsicht-regler');
+  const r = elem('input');
+  Object.assign(r, { type: 'range', min: 0, max: 80, step: 5, value: durchsichtWert() });
+  const zahl = elem('span', 'durchsicht-zahl');
+  const art = elem('div', 'chat-modi durchsicht-art');
+  const zeig = () => { r.style.setProperty('--wert', (r.value / 80 * 100) + '%'); zahl.textContent = +r.value ? r.value + ' %' : 'Off'; };
+  r.addEventListener('input', () => { zeig(); durchsichtAnwenden(+r.value); });
+  r.addEventListener('change', () => {
+    cfg.durchsicht = +r.value;
+    window.api.setConfig({ durchsicht: cfg.durchsicht });
+    hinweis('Transparency: ' + (cfg.durchsicht ? cfg.durchsicht + ' %' : 'off') + durchsichtHinweis(), 4000);
+  });
+  for (const [id, name] of [['klar', 'Clear'], ['blur', 'Blurred']]) {
+    const b = elem('button', (cfg.durchsichtArt === 'blur' ? 'blur' : 'klar') === id ? 'an' : '', name);
+    b.dataset.art = id;
+    b.addEventListener('click', () => {
+      cfg.durchsichtArt = id;
+      for (const x of art.children) x.classList.toggle('an', x === b);
+      window.api.setConfig({ durchsichtArt: id });
+      durchsichtAnwenden();
+      hinweis('Transparency look: ' + name.toLowerCase() + durchsichtHinweis(), 4000);
+    });
+    art.append(b);
+  }
+  zeig();
+  box.append(r, zahl, art);
+  return box;
+}
 const vierterPunktAn = (an) => { document.body.classList.toggle('ohne-vierten', !an); if (!an) $('#ampel').classList.remove('vierter'); };
 const vierterWeg = (ms) => { clearTimeout(ampelWeg); ampelWeg = setTimeout(() => $('#ampel').classList.remove('vierter'), ms); };
 // nur mit der Maus: ein Tipp am Touchscreen schickt sonst Ersatz-Mausereignisse (dort zeigt der erste Tipp alle vier)
@@ -2107,6 +2263,8 @@ window.api.onStatus((s) => {
   cfg = await window.api.getConfig();
   vierterPunktAn(cfg.vollbildPunkt !== 'aus');
   ampelSeite(cfg.ampelSeite);
+  durchsichtAnwenden();
+  verlaufZeigen(!TESTMODUS && vlCfg().offen);
   ordneMenue();
   // Umstellung von altem "gespart"-Betrag auf Token-Zaehler: der bisherige Betrag bleibt erhalten
   if (!cfg.tokens && !cfg.kosten) {
