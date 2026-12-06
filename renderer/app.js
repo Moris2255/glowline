@@ -679,10 +679,13 @@ function zeichneEinstellungen() {
     zeile('Window', 'Window size at start · F11 switches full screen', auswahl('startFenster', [['vollbild', 'Full screen'], ['gross', 'Maximized'], ['normal', 'Window'], ['minimiert', 'Minimized']],
       ['vollbild', 'gross', 'normal', 'minimiert'].includes(cfg.startFenster) ? cfg.startFenster : cfg.startVollbild === false ? 'gross' : 'vollbild',
       (n) => 'Glowline starts: ' + n + ' (F11 switches full screen)'));
-    zeile('Window buttons', 'Colored dots top left or top right (on the right, red is in the outer corner), or the normal Windows buttons. Switching to or from the Windows buttons needs a restart of Glowline',
+    zeile('Window buttons', 'Colored dots top left or top right, or the normal Windows buttons. Switching to or from the Windows buttons needs a restart of Glowline',
       auswahl('ampelSeite', [['links', 'Dots top left'], ['rechts', 'Dots top right'], ['windows', 'Windows buttons']], ['rechts', 'windows'].includes(cfg.ampelSeite) ? cfg.ampelSeite : 'links',
         (n) => 'Window buttons: ' + n.toLowerCase() + ((n === 'Windows buttons') !== document.body.classList.contains('win-knoepfe') && (n === 'Windows buttons' || document.body.classList.contains('win-knoepfe')) ? ' – restart Glowline to switch' : ''),
-        (v) => ampelSeite(v))).classList.add('einst-ampelseite');
+        (v) => { ampelSeite(v); zeichneEinstellungen(); })).classList.add('einst-ampelseite');
+    if (cfg.ampelSeite !== 'windows') {
+      zeile('Button order', 'Order of the dots from left to right – use the arrows or drag them. Minimize and maximize can be hidden, close always stays', ampelEditor()).classList.add('einst-ampelreihe');
+    }
     zeile('Full-screen button', 'Keep the mouse on the green button and a blue fourth button pops out for full screen. Off: green only maximizes, F11 still switches full screen',
       auswahl('vollbildPunkt', [['an', 'On'], ['aus', 'Off']], cfg.vollbildPunkt === 'aus' ? 'aus' : 'an',
         (n) => n === 'On' ? 'Keep the mouse on green to get the full-screen button' : 'No full-screen button – F11 still works', (v) => vierterPunktAn(v !== 'aus'))).classList.add('einst-vollbildpunkt');
@@ -1588,7 +1591,73 @@ const ampelTitel = () => {
 };
 // Einstellung "Full-screen button": aus = kein vierter Punkt, kein Ring (F11 geht weiter)
 // Einstellung "Window buttons": oben links (Mac) oder oben rechts (rot ganz aussen in der Ecke)
-const ampelSeite = (v) => document.body.classList.toggle('ampel-rechts', v === 'rechts');
+// Einstellung "Button order": Reihenfolge von links nach rechts und welche Punkte zu sehen sind (Schliessen bleibt immer).
+// Ohne eigene Wahl: links wie am Mac (rot gelb gruen), rechts wie bei Windows (gelb gruen rot, rot aussen in der Ecke).
+// Der blaue Vollbild-Punkt sitzt immer direkt rechts neben Gruen.
+const AMPEL_NAMEN = { zu: 'Close', min: 'Minimize', max: 'Maximize' };
+const ampelStandard = () => document.body.classList.contains('ampel-rechts') ? ['min', 'max', 'zu'] : ['zu', 'min', 'max'];
+const ampelReihe = () => {
+  const r = cfg.ampelReihe;
+  return Array.isArray(r) && r.length === 3 && ['zu', 'min', 'max'].every((k) => r.includes(k)) ? r.slice() : ampelStandard();
+};
+const ampelVersteckt = () => new Set((Array.isArray(cfg.ampelAus) ? cfg.ampelAus : []).filter((k) => k === 'min' || k === 'max'));
+function ampelAnwenden() {
+  const reihe = ampelReihe(), aus = ampelVersteckt();
+  reihe.forEach((k, i) => { const b = $('#ampel .' + k); b.style.order = String(i * 2); b.style.display = aus.has(k) ? 'none' : ''; });
+  const ganz = $('#ampel .ganz');
+  ganz.style.order = String(reihe.indexOf('max') * 2 + 1);
+  ganz.style.display = aus.has('max') ? 'none' : '';
+}
+const ampelSeite = (v) => { document.body.classList.toggle('ampel-rechts', v === 'rechts'); ampelAnwenden(); };
+function ampelSpeichern(reihe, aus) {
+  cfg.ampelReihe = reihe; cfg.ampelAus = aus;
+  window.api.setConfig({ ampelReihe: reihe, ampelAus: aus });
+  ampelAnwenden();
+  hinweis('Window buttons: ' + reihe.filter((k) => !aus.includes(k)).map((k) => AMPEL_NAMEN[k].toLowerCase()).join(' · '));
+}
+// Editor fuer Settings → General → Button order
+function ampelEditor() {
+  const box = elem('div', 'ampel-editor');
+  let gezogen = null;
+  const zeichne = () => {
+    box.innerHTML = '';
+    const reihe = ampelReihe(), aus = [...ampelVersteckt()];
+    const setze = (r, a = aus) => { ampelSpeichern(r, a); zeichne(); };
+    const leiste = elem('div', 'ae-leiste');
+    reihe.forEach((k, i) => {
+      const c = elem('div', 'ae-punkt' + (aus.includes(k) ? ' aus' : ''));
+      c.dataset.k = k;
+      c.draggable = true;
+      c.title = 'Drag to move' + (k === 'zu' ? '' : ' · click the name to hide or show');
+      const links = elem('button', null, '‹'); links.title = 'Move left'; links.disabled = i === 0;
+      const rechts = elem('button', null, '›'); rechts.title = 'Move right'; rechts.disabled = i === reihe.length - 1;
+      const schiebe = (d) => { const r = reihe.slice(); [r[i], r[i + d]] = [r[i + d], r[i]]; setze(r); };
+      links.addEventListener('click', () => schiebe(-1));
+      rechts.addEventListener('click', () => schiebe(1));
+      const name = elem('span', null, AMPEL_NAMEN[k]);
+      if (k !== 'zu') name.addEventListener('click', () => setze(reihe, aus.includes(k) ? aus.filter((x) => x !== k) : [...aus, k]));
+      c.append(links, elem('i', k), name, rechts);
+      c.addEventListener('dragstart', (e) => { gezogen = k; c.classList.add('zieht'); e.dataTransfer.effectAllowed = 'move'; });
+      c.addEventListener('dragend', () => { gezogen = null; c.classList.remove('zieht'); });
+      c.addEventListener('dragover', (e) => { if (gezogen && gezogen !== k) { e.preventDefault(); c.classList.add('ziel'); } });
+      c.addEventListener('dragleave', () => c.classList.remove('ziel'));
+      c.addEventListener('drop', (e) => {
+        e.preventDefault(); c.classList.remove('ziel');
+        if (!gezogen || gezogen === k) return;
+        const r = reihe.filter((x) => x !== gezogen);
+        r.splice(r.indexOf(k) + (reihe.indexOf(gezogen) < i ? 1 : 0), 0, gezogen);
+        setze(r);
+      });
+      leiste.append(c);
+    });
+    const vorlagen = elem('div', 'ae-vorlagen');
+    const vorlage = (text, titel, r) => { const b = elem('button', 'anp-knopf', text); b.title = titel; b.addEventListener('click', () => setze(r, [])); return b; };
+    vorlagen.append(vorlage('Mac', 'Red · yellow · green', ['zu', 'min', 'max']), vorlage('Windows', 'Yellow · green · red – like the Windows buttons', ['min', 'max', 'zu']));
+    box.append(leiste, vorlagen);
+  };
+  zeichne();
+  return box;
+}
 // Einstellung "Window transparency" (Schieber 0–80 %): Flaechen des Fensters scheinen durch, Menues und Fenster darueber bleiben deckend.
 // Clear = Desktop scharf dahinter (Fenster muss so gestartet sein), Blurred = verschwommenes Acryl von Windows.
 const durchsichtWert = () => Math.max(0, Math.min(80, Math.round(+cfg.durchsicht || 0)));

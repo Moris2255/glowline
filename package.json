@@ -1,7 +1,7 @@
 {
   "name": "glowline",
   "productName": "Glowline",
-  "version": "8.1.0",
+  "version": "8.1.1",
   "description": "Glowline - local AI workspace: terminal, chat and studio for local models",
   "author": "Moris2255",
   "license": "MIT",
@@ -10,7 +10,7 @@
   "scripts": {
     "start": "electron .",
     "logo": "python build/logo.py",
-    "dist": "node build/alte-installer.js && electron-builder --win nsis",
+    "dist": "node build/alte-installer.js && node build/xterm-flicken.js && electron-builder --win nsis",
     "dist:link": "electron-builder --win nsis --config build/link.config.js"
   },
   "dependencies": {

@@ -3491,9 +3491,20 @@ async function testLauf(ordner) {
       e.cfg = cfg.durchsicht;
       await js(`schliesseBib(); zeigeTerminal(); 1`); await warte(600);
       e.an = await js(`document.body.classList.contains('durchsicht') + '|' + getComputedStyle(document.body).backgroundColor + '|' + term.options.allowTransparency + '|' + term.options.theme.background + '|' + getComputedStyle($('#leiste')).backgroundColor`);
-      await js(`(() => { const E = String.fromCharCode(27); term.write(E + '[1mGlowline' + E + '[0m text stays readable ' + E + '[32mgreen' + E + '[0m ' + E + '[44m blue cell ' + E + '[0m'); return 1; })()`); await warte(400);
+      await js(`(() => { const E = String.fromCharCode(27); term.write(E + '[1mGlowline' + E + '[0m text stays readable ' + E + '[32mgreen' + E + '[0m ' + E + '[44m blue cell ' + E + '[0m'); term.write('\\r\\n\\u276f\\u00a0' + E + '[2mTry "refactor <filepath>"' + E + '[22m' + E + '[K'); return 1; })()`); await warte(400);
       await bild('t-durchsicht');
       e.alphaAn = alpha();
+      // grauer (dim) Text darf keinen schwarzen Block bekommen (Fehler im WebGL-Addon, build/xterm-flicken.js):
+      // Pixel im Leerzeichen hinter "Try" muss so hell sein wie der freie Hintergrund daneben
+      {
+        const [x, y, x2, iw] = await js(`(() => { const r = term.element.querySelector('.xterm-screen').getBoundingClientRect(), d = term._core._renderService.dimensions.css.cell; return [r.left + d.width * 5.5, r.top + d.height * 1.5, r.left + d.width * 60, innerWidth]; })()`);
+        const bm = win.letztesBild;
+        if (bm) {
+          const { width: b } = bm.getSize(), px = bm.toBitmap(), s = b / iw;
+          const hell = (cx) => { const i = (Math.round(y * s) * b + Math.round(cx * s)) * 4; return px[i + 3]; }; // Deckkraft: der Block war voll deckend
+          e.dim = Math.abs(hell(x) - hell(x2)) < 30 ? 'ok' : hell(x) + '/' + hell(x2);
+        } else e.dim = 'kein Bild';
+      }
       // Menue darueber bleibt deckend
       await js(`document.querySelector('#modell-chip').click()`); await warte(400);
       e.menue = await js(`getComputedStyle(document.querySelector('#modelle')).backgroundColor`);
@@ -3509,7 +3520,7 @@ async function testLauf(ordner) {
       const klarTest = !!process.env.GLOWLINE_TEST_DURCHSICHT;
       const ok = e.klar && e.zeilen && e.zeilen === 'Off' && e.zahl === '35 %|43.75%' && (klarTest ? e.hinweis === 'Transparency: 35 %' : /^Transparency: 35 % – restart Glowline/.test(e.hinweis)) && e.cfg === 35
         && e.an === 'true|rgba(14, 14, 14, 0.65)|true|#00000000|rgba(0, 0, 0, 0)' && !/rgba\(.*0\.\d+\)/.test(e.menue) && e.blur
-        && e.aus === 'false|rgb(14, 14, 14)|false|#0e0e0e' && (klarTest ? e.alphaAn > 160 && e.alphaAn < 170 && e.alphaAus === 255 : true);
+        && e.aus === 'false|rgb(14, 14, 14)|false|#0e0e0e' && (klarTest ? e.alphaAn > 160 && e.alphaAn < 170 && e.alphaAus === 255 && e.dim === 'ok' : true);
       console.log('DURCHSICHT', ok ? 'ok' : 'FEHLT', JSON.stringify(e));
     }
     if (was.includes('verlauf')) {
@@ -3847,15 +3858,33 @@ async function testLauf(ordner) {
         await js(`window.api.fenster('voll'); 1`); await warte(1200);
         await js(`vierterPunktAn(true); 1`);
         const einstAus = !ausHalten && ausVoll;
-        // Einstellung "Window buttons" oben rechts: rot ganz aussen rechts in der Ecke, Reihenfolge gespiegelt
-        await js(`ampelSeite('rechts'); 1`); await warte(300);
-        const rechts = await js(`(() => { const r = (s) => $(s).getBoundingClientRect(); return innerWidth - r('#ampel .zu').right < 30 && r('#ampel .zu').left > r('#ampel .min').left && r('#ampel .min').left > r('#ampel .max').left; })()`);
+        // Einstellung "Window buttons" oben rechts: wie Windows gelb · gruen · rot, rot ganz aussen rechts in der Ecke
+        const altReihe = cfg.ampelReihe, altAus = cfg.ampelAus;
+        await js(`cfg.ampelReihe = null; cfg.ampelAus = []; ampelSeite('rechts'); 1`); await warte(300);
+        const folge = `(() => { const l = (k) => $('#ampel .' + k).getBoundingClientRect().left; return ['zu', 'min', 'max'].filter((k) => getComputedStyle($('#ampel .' + k)).display !== 'none').sort((a, b) => l(a) - l(b)).join(','); })()`;
+        const rechts = await js(`innerWidth - $('#ampel .zu').getBoundingClientRect().right < 30`) && await js(folge) === 'min,max,zu';
         await bild('a-ampel-rechts');
-        await js(`ampelSeite('links'); 1`); await warte(300);
-        const links = await js(`$('#ampel .zu').getBoundingClientRect().left < 30`);
-        const seite = rechts && links;
+        // Settings → Button order: Vorlage Mac, Pfeil, Minimieren ausblenden, ziehen – wirkt sofort und wird gespeichert
+        await js(`oeffneEinstellungen('allgemein')`); await warte(600);
+        const reihe = {};
+        reihe.da = await js(`document.querySelectorAll('.einst-ampelreihe .ae-punkt').length + '|' + [...document.querySelectorAll('.einst-ampelreihe .ae-punkt')].map((c) => c.dataset.k).join(',')`);
+        await js(`[...document.querySelectorAll('.einst-ampelreihe .ae-vorlagen button')].find((b) => b.textContent === 'Mac').click(); 1`); await warte(200);
+        reihe.mac = await js(folge) + '|' + JSON.stringify(cfg.ampelReihe);
+        await js(`document.querySelector('.einst-ampelreihe .ae-punkt[data-k="zu"] button:last-of-type').click(); 1`); await warte(200);
+        reihe.pfeil = await js(folge);
+        await js(`document.querySelector('.einst-ampelreihe .ae-punkt[data-k="min"] span').click(); 1`); await warte(200);
+        reihe.weg = await js(folge) + '|' + JSON.stringify(cfg.ampelAus) + '|' + await js(`getComputedStyle($('#ampel .ganz')).order === String(ampelReihe().indexOf('max') * 2 + 1)`);
+        await js(`(() => { const ziel = document.querySelector('.einst-ampelreihe .ae-punkt[data-k="max"]'), von = document.querySelector('.einst-ampelreihe .ae-punkt[data-k="zu"]'); const dt = new DataTransfer(); von.dispatchEvent(new DragEvent('dragstart', { dataTransfer: dt, bubbles: true })); ziel.dispatchEvent(new DragEvent('dragover', { dataTransfer: dt, bubbles: true, cancelable: true })); ziel.dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true })); von.dispatchEvent(new DragEvent('dragend', { bubbles: true })); })(); 1`); await warte(200);
+        reihe.ziehen = JSON.stringify(cfg.ampelReihe);
+        await bild('a-ampel-reihe');
+        await js(`schliesseBib(); 1`);
+        const reiheOk = reihe.da === '3|min,max,zu' && reihe.mac === 'zu,min,max|["zu","min","max"]' && reihe.pfeil === 'min,zu,max' && reihe.weg === 'zu,max|["min"]|true' && reihe.ziehen === '["min","max","zu"]';
+        cfg.ampelReihe = altReihe; cfg.ampelAus = altAus;
+        await js(`cfg.ampelReihe = ${JSON.stringify(altReihe || null)}; cfg.ampelAus = ${JSON.stringify(altAus || [])}; ampelSeite('links'); 1`); await warte(300);
+        const links = await js(`$('#ampel .zu').getBoundingClientRect().left < 30`) && await js(folge) === 'zu,min,max';
+        const seite = rechts && links && reiheOk;
         const ok = halb === 'false|true|false' && auf === 'false|true|true' && voll === 'true|true|none|Exit full screen|Exit full screen' && raus === 'false|false' && nachlauf && f11 && !kurz && !touch && f11Term && einstAus && seite;
-        console.log('AMPEL VOLLBILD', ok ? 'ok' : 'FEHLT', JSON.stringify({ halb, auf, voll, raus, nachlauf, f11, kurz, touch, f11Term, einstAus, rechts, links }));
+        console.log('AMPEL VOLLBILD', ok ? 'ok' : 'FEHLT', JSON.stringify({ halb, auf, voll, raus, nachlauf, f11, kurz, touch, f11Term, einstAus, rechts, links, reihe }));
       } await js(`schliesseMenues()`);
       await js(`starteSitzung({ modus: 'auto' })`).catch(() => {}); await warte(1500); await bild('a-chat');
       for (const t of ['meine', 'laden', 'konten', 'cowork']) { await js(`oeffneBib('${t}')`).catch((e) => console.log('BIB', e.message)); await warte(1000); await bild('a-bib-' + t); }
