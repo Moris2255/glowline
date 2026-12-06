@@ -172,6 +172,8 @@ body.ampel-rechts #verlauf-knopf { order: -1; margin-right: auto; }
 .chip span:not(.pfeil):not(.punkt) { overflow: hidden; text-overflow: ellipsis; }
 /* die Knoepfe schrumpfen nicht – fehlt Platz, blendet leisteEinpassen() (app.js) erst Werte aus */
 .werte > .chip { flex: none; }
+/* alle Knoepfe unten exakt gleich hoch (das Zahnrad-Symbol ist sonst 1 px hoeher als Text) */
+.werte > .chip { box-sizing: border-box; height: 30px; padding-top: 0; padding-bottom: 0; }
 .werte .eng-weg { display: none !important; }
 /* sehr eng: Knopf-Texte werden gekuerzt (Ordner, Update, Downloads zuerst, Werkzeug und Modell nur wenig) */
 .werte.eng > .chip { flex: 0 1 auto; min-width: 44px; }
@@ -848,7 +850,7 @@ body.link-app #bib-express { display: none !important; }
 .f-figurbild img { max-height: 120px; width: auto; max-width: 100%; object-fit: contain; border-radius: 8px; }
 
 /* ---------- Einstellungen: Zahnrad direkt vor Werkzeug und Modell ---------- */
-#einst-chip { padding: 7px 9px; color: var(--leise); }
+#einst-chip { padding: 0 9px; color: var(--leise); }
 #einst-chip:hover, #einst-chip.offen { color: var(--weiss); }
 #einst-chip svg { display: block; }
 /* die drei sitzen als Gruppe zusammen (sonst 26px Abstand wie zwischen den Werten) */
@@ -929,7 +931,9 @@ body.link-app #bib-express { display: none !important; }
 .einst-zeile + .einst-zeile { border-top: 1px solid var(--linie); }
 .einst-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
 .einst-text b { font-size: 13.5px; font-weight: 500; color: var(--text); }
-.einst-text small { font-size: 12px; color: var(--sehrleise); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Beschreibung darf zwei Zeilen haben (vorher nach einer Zeile mit … abgeschnitten); laenger: ganzer Text im Tooltip */
+.einst-text small { font-size: 12px; color: var(--sehrleise); line-height: 1.4; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; }
+.einst-text small.einst-pfad { display: block; white-space: nowrap; text-overflow: ellipsis; }
 .einst-text small.einst-pfad { font: 11.5px var(--mono); }
 .einst-zeile select { flex: none; width: 210px; font-size: 13px; padding: 6px 8px; border-radius: 8px; border: 1px solid var(--linie); background: var(--bg3); color: var(--text); }
 .einst-zeile .anp-knopf { flex: none; height: 30px; padding: 0 14px; border-radius: 8px; border: 1px solid var(--linie); color: var(--text); background: transparent; font-size: 12.5px; }

@@ -3117,7 +3117,7 @@ async function testLauf(ordner) {
       const { execFileSync } = require('child_process');
       const g = (cwd, ...args) => execFileSync('git', ['-c', 'user.name=test', '-c', 'user.email=test@example.invalid', ...args], { cwd, windowsHide: true, stdio: 'pipe' }).toString().trim();
       const ur = path.join(process.env.GLOWLINE_TEST, 'ursprung-upd');
-      fs.rmSync(ur, { recursive: true, force: true }); fs.mkdirSync(ur, { recursive: true });
+      await apps.ordnerWeg(ur); fs.mkdirSync(ur, { recursive: true }); // Git-Ordner: normales rmSync scheitert an schreibgeschuetzten Dateien
       const schreib = (port, dep) => {
         fs.writeFileSync(path.join(ur, 'package.json'), JSON.stringify({ name: 'upd', scripts: { start: 'node server.js' }, dependencies: dep ? { leer: '1.0.0' } : {} }));
         fs.writeFileSync(path.join(ur, 'README.md'), `Open http://localhost:${port}`);
@@ -3126,7 +3126,7 @@ async function testLauf(ordner) {
       schreib(41001, false);
       g(ur, 'init', '-q'); g(ur, 'add', '-A'); g(ur, 'commit', '-q', '-m', 'Erste Version');
       const ziel = path.join(app.getPath('userData'), 'apps', 'upd');
-      fs.rmSync(ziel, { recursive: true, force: true });
+      await apps.ordnerWeg(ziel);
       g(process.env.GLOWLINE_TEST, 'clone', '-q', '--depth', '1', 'file:///' + ur.replace(/\\/g, '/'), ziel);
       const v = apps.analysiere(ziel);
       const e = apps.speichere({ name: 'Upd', quelle: 'https://github.com/test/upd', ordner: ziel, install: v.install, start: v.start, port: v.port });
@@ -3157,8 +3157,12 @@ async function testLauf(ordner) {
       const karteNach = await js(`(() => { const k = document.querySelector('#bib-apps-inhalt [data-app="${e.id}"]'); return !!k && !k.querySelector('.app-update'); })()`);
       const schon = await apps.aktualisiere(e.id);
       await js(`schliesseBib()`);
-      await apps.entfernen(e.id);
-      const ok = p1.ok && !p1.neu && p2.ok && p2.neu && p2.titel === 'Neue Version mit Port 41002' && karteVor
+      // Deinstallieren eines echten Git-Klons: Ordner muss weg sein (frueher blieb er wegen schreibgeschuetzter .git-Dateien liegen)
+      const wegGit = await apps.entfernen(e.id);
+      const gitWeg = wegGit.ordnerOk && !fs.existsSync(ziel);
+      console.log('APP DEINSTALLIEREN GIT', gitWeg ? 'ok' : 'FEHLT ' + JSON.stringify(wegGit));
+      await apps.ordnerWeg(ur);
+      const ok = gitWeg && p1.ok && !p1.neu && p2.ok && p2.neu && p2.titel === 'Neue Version mit Port 41002' && karteVor
         && !lokal.ok && lokal.grund === 'lokale-aenderungen' && lokal.dateien === 1
         && r.ok && r.neuInstall && nach.port === 41002 && nach.start === 'node server.js --mein' && !nach.eingerichtet && !nach.updateDa && inhaltNeu
         && klick && karteNach && schon.ok && schon.schon;
@@ -3255,6 +3259,29 @@ async function testLauf(ordner) {
       await bild('apps-deinstalliert');
       const weg = { ok: !!bleibt && karteWeg && !apps.hol(eintrag.id) };
       console.log('APPS DEINSTALLIEREN', weg.ok && !fs.existsSync(appDir) ? 'ok' : 'FEHLT ' + JSON.stringify({ bleibt, karteWeg, eintrag: !!apps.hol(eintrag.id), ordner: fs.existsSync(appDir) }));
+      // pnpm/yarn fehlen: ueber npx holen (sonst scheitert z. B. IT-Tools mit "pnpm not found"); npm bleibt wie es ist
+      const pmErw = (b, exe) => (apps.hatProgramm(exe) ? b : 'npx --yes ' + b);
+      const pmFall = apps.mitPm('pnpm install') === pmErw('pnpm install', 'pnpm') && apps.mitPm('yarn run dev') === pmErw('yarn run dev', 'yarn') && apps.mitPm('npm start') === 'npm start' && apps.mitPm('pnpmx a') === 'pnpmx a';
+      console.log('APPS PM', pmFall ? 'ok' : 'FEHLT', apps.mitPm('pnpm install'));
+      // Port nur aus dem Startskript (IT-Tools: dev = vite, daneben "preview --port 5050"); README-Docker-Port zaehlt bei Vite nicht
+      const itt = apps.analysiere(mk('itt', { 'package.json': JSON.stringify({ scripts: { dev: 'vite', preview: 'vite preview --port 5050' }, devDependencies: { vite: '4' } }), 'pnpm-lock.yaml': '', 'README.md': 'docker run -p 8080:80 x · open http://localhost:8080' }));
+      const vcfg = apps.analysiere(mk('vcfg', { 'package.json': JSON.stringify({ scripts: { dev: 'vite' } }), 'vite.config.ts': 'export default { server: { port: 3333 } }' }));
+      const nodeReadme = apps.analysiere(mk('nrd', { 'package.json': JSON.stringify({ scripts: { start: 'node s.js' } }), 'README.md': 'open http://localhost:4000' }));
+      const portOk = itt.port === 5173 && vcfg.port === 3333 && nodeReadme.port === 4000;
+      console.log('APPS PORT', portOk ? 'ok' : 'FEHLT ' + JSON.stringify({ itt: itt.port, vcfg: vcfg.port, nodeReadme: nodeReadme.port }));
+      // Server, der nur auf IPv6 (::1) lauscht – so wie Vite mit "localhost" unter neuem Node – muss als laufend gelten
+      const v6 = require('http').createServer((q, r) => r.end('ok'));
+      const v6da = await new Promise((x) => { v6.once('error', () => x(false)); v6.listen(39877, '::1', () => x(true)); });
+      const v6e = apps.speichere({ name: 'V6', ordner: mk('v6', {}), install: '', start: 'x', port: 39877 });
+      const v6Ok = v6da ? (await apps.status(v6e.id)).laeuft : 'kein-ipv6';
+      v6.close(); await apps.entfernen(v6e.id);
+      console.log('APPS IPV6', v6Ok === true || v6Ok === 'kein-ipv6' ? 'ok' : 'FEHLT', v6Ok);
+      // Install scheitert: verstaendliche Zeile aus der Ausgabe zurueckgeben (nach einem zweiten Versuch)
+      const instDir = mk('inst', { 'x.txt': '' });
+      const inst = apps.speichere({ name: 'Inst', ordner: instDir, install: 'node -e "console.log(\'lade\');console.error(\'ERR_PNPM_FETCH_404 paket fehlt\');process.exit(1)"', start: 'node s.js', port: 39879 });
+      const instR = await apps.start(inst.id);
+      await apps.entfernen(inst.id);
+      console.log('APPS INSTALL FEHLER', !instR.ok && instR.grund === 'install-fehler' && /ERR_PNPM_FETCH_404 paket fehlt/.test(instR.fehler || '') ? 'ok' : 'FEHLT ' + JSON.stringify(instR));
       await js(`schliesseBib()`);
       console.log('APPS', node.start === 'npm run dev' && node.port === 5173 && node.install === 'npm install' && py.start === 'python app.py' && py.install === 'pip install -r requirements.txt'
         && go.start === 'go run .' && stat.start.includes('serve') && gh && gh.repo === 'ARTEX' && !ghBad && bose && editOk && editForm && pmOk && schnellOk && wegTerminal && wegCowork && risiko && idsOk
@@ -3953,14 +3980,15 @@ async function testLauf(ordner) {
         const erg = [];
         for (const b of [1900, 1300, 1000, 700]) {
           win.setSize(b, h0); await warte(b === 1900 ? 1500 : 500); // erster Schritt kommt direkt aus maximiert: Leiste braucht etwas laenger
-          await js(`$('#update-chip').classList.remove('versteckt'); $('#update-text').textContent = 'Restart to update (9.9.9)'; $('#dl-chip').classList.remove('versteckt'); $('#dl-chip-text').textContent = '2 downloads · 45%'; 1`);
+          await js(`$('#update-chip').classList.remove('versteckt'); $('#update-text').textContent = 'Update 45%'; $('#dl-chip').classList.remove('versteckt'); $('#dl-chip-text').textContent = '2 downloads · 45%'; 1`);
           await warte(400);
           erg.push(b + ':' + await js(`(() => { const w = $('#leiste .werte').getBoundingClientRect(), m = $('#modell-chip').getBoundingClientRect(), z = $('#einst-chip').getBoundingClientRect(); return (z.right <= w.right + 1 && m.width > 60 ? 'ok' : 'ab' + Math.round(m.right - w.right)) + '/' + document.querySelectorAll('#leiste .eng-weg').length; })()`));
           if (b === 1300) await bild('a-leiste-eng');
           if (b === 1900) {
             // Update/Downloads sitzen wie Werkzeug/Modell: gleicher Abstand (8px), gleiche Hoehe, gleiche Schrift
-            const c = await js(`(() => { const k = ['#update-chip', '#dl-chip', '#tool-chip', '#modell-chip'].map((s) => $(s)).filter((e) => e.offsetWidth > 0), r = k.map((e) => e.getBoundingClientRect()); const f = (s) => getComputedStyle($(s)).fontSize + getComputedStyle($(s)).color; return [r.slice(1).map((x, i) => Math.round(x.left - r[i].right)).join('/'), [...new Set(r.map((x) => Math.round(x.height)))].length, f('#update-text') === f('#tool-name'), k[0].id].join(','); })()`);
+            const c = await js(`(() => { const k = ['#update-chip', '#dl-chip', '#tool-chip', '#modell-chip'].map((s) => $(s)).filter((e) => e.offsetWidth > 0), r = k.map((e) => e.getBoundingClientRect()); const f = (s) => getComputedStyle($(s)).fontSize + getComputedStyle($(s)).color; return [r.slice(1).map((x, i) => Math.round(x.left - r[i].right)).join('/'), [...new Set([...r, $('#einst-chip').getBoundingClientRect()].map((x) => x.height.toFixed(1)))].length, f('#update-text') === f('#tool-name'), k[0].id].join(','); })()`);
             await bild('a-leiste-chips');
+            if (process.env.GLOWLINE_TEST_MESSEN) console.log('CHIP MASSE', await js(`(() => { $('#update-text').textContent = 'Update 31%'; return ['#update-chip', '#dl-chip', '#tool-chip', '#modell-chip', '#einst-chip'].map((s) => { const e = $(s), r = e.getBoundingClientRect(), c = getComputedStyle(e); return s + ' h=' + r.height.toFixed(2) + ' top=' + r.top.toFixed(2) + ' w=' + r.width.toFixed(1) + ' pad=' + c.padding + ' bw=' + c.borderTopWidth + ' font=' + c.fontSize + '/' + c.lineHeight + ' ' + c.fontFamily.slice(0, 20) + ' kids=' + [...e.children].map((k) => k.tagName + ':' + k.getBoundingClientRect().height.toFixed(2)).join(','); }).join(' || '); })()`));
             const nurUpd = await js(`(() => { $('#dl-chip').classList.add('versteckt'); const g = Math.round($('#tool-chip').getBoundingClientRect().left - $('#update-chip').getBoundingClientRect().right); $('#update-chip').classList.add('versteckt'); const ohne = Math.round($('#tool-chip').getBoundingClientRect().left - $('#f-gespart').getBoundingClientRect().right); $('#update-chip').classList.remove('versteckt'); $('#dl-chip').classList.remove('versteckt'); return g + '|' + (ohne >= 26); })()`);
             console.log('ANSICHT CHIPS', /^8(\/8)+,1,true,update-chip$/.test(c) && nurUpd === '8|true' ? 'ok' : 'FEHLT', c, nurUpd);
           }

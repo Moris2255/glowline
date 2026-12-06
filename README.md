@@ -37,7 +37,7 @@ Glowline updates itself from the [releases on GitHub](https://github.com/Moris22
 | **tok/s** | output speed, with a gauge and the session peak |
 | **First token** | time until the first token arrives |
 | **Prefill** | prompt processing speed (or `cached`) |
-| **Prompt** | prompt tokens vs. the model's context window |
+| **Prompt** | prompt tokens vs. the model's context window – click it to change the context size of LM Studio models (32k–256k); the loaded model is reloaded right away |
 | **Output / Turn** | tokens of the last reply, duration of the current turn |
 | **GPU power / VRAM** | live from `nvidia-smi` |
 | **Saved costs** | what the same work would have cost in the cloud – split into Coding, Reasoning, Chat, Images, Video and Voice. Click it to compare each one with a well-known model (Claude, GPT-5, Gemini, GPT Image, Sora, Veo, ElevenLabs …) or enter your own prices |
@@ -255,6 +255,9 @@ Besides ARTEX, you can add your own local web tools. **⚙ Settings → Apps** s
 - **Check before anything runs.** Glowline shows the guessed commands – you can edit all of them – and nothing runs until you click **Save & run**. Only run code you trust.
 - **Or let an agent set it up.** The button opens the cloned folder in a terminal with your agent (e.g. Claude Code) and asks it to read the README, install and start the project – handy for trickier repos.
 - Once it answers on its port, the app shows up embedded, just like ARTEX, with **Start / Stop / ⟳ / Browser ↗**. Pick between your apps with the dropdown, or **Remove** one (that also deletes its files).
+- **Uninstall from the card:** every added app has a small trash button on its card in **⚙ Settings → Apps**. It stops the app and deletes its folder (also git clones with write-protected files); recommended apps show **Add** again afterwards.
+- **No pnpm or yarn on your PC?** Projects that use them (many Vite apps) still work: Glowline fetches the tool on the fly with `npx`. If an install fails, Glowline tries once more and then shows the actual error line instead of just "install failed".
+- **Right port, also for Vite:** the port is taken from the script that really starts the app (not from a `preview` script or a Docker example in the README), and apps that only listen on IPv6 `localhost` are detected as running.
 - **Edit** lets you change an app's name, commands or port later – e.g. to fill in the port an agent found for it.
 - **Updates:** when an app has a new version on GitHub, its card in **⚙ Settings → Apps** shows a yellow **↻ Update** badge (hover it for the latest change). Glowline checks when you open that page and once a day in the background, and then only shows a short hint – nothing changes until you click. An update stops the app if Glowline started it, gets the new version, re-installs only if its dependencies changed, follows a new port or start command (unless you set your own) and starts it again. If files in the app folder were changed by hand or by an agent, Glowline asks before overwriting them.
 - The embedded page is sandboxed and limited to its own `localhost` port; other links open in your browser. Apps Glowline started are stopped when you quit.

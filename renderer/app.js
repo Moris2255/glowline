@@ -688,7 +688,7 @@ function kurzPfad(p, max = 40) {
 // Einstellungs-Seiten im grossen Fenster (Seitenleiste: General, Agents & tools, Glowline Brain)
 const EINST_SEITEN = { allgemein: 'General', agenten: 'Agents & tools', clis: 'CLIs' };
 const EINST_INFO = {
-  allgemein: 'How Glowline starts and closes, voice input and updates.',
+  allgemein: 'How Glowline starts, how its window looks and closes, the bubble, voice input and updates.',
   agenten: 'Where the agents work, what they remember, the Glowline Brain and what the tool menu shows.',
   clis: 'How each coding tool looks in its Glowline tab. Themes only apply inside Glowline – your own settings in the tools stay as they are.',
 };
@@ -726,9 +726,13 @@ function zeichneEinstellungen() {
   if (teil === 'allgemein') {
     gruppe('Start');
     zeile('Open at start', 'What Glowline shows when it starts', auswahl('startMit', START_WAHL, cfg.startMit || '', (n) => 'On start: ' + n));
-    zeile('Window', 'Window size at start · F11 switches full screen', auswahl('startFenster', [['vollbild', 'Full screen'], ['gross', 'Maximized'], ['normal', 'Window'], ['minimiert', 'Minimized']],
+    zeile('Window size', 'Window size at start · F11 switches full screen', auswahl('startFenster', [['vollbild', 'Full screen'], ['gross', 'Maximized'], ['normal', 'Window'], ['minimiert', 'Minimized']],
       ['vollbild', 'gross', 'normal', 'minimiert'].includes(cfg.startFenster) ? cfg.startFenster : cfg.startVollbild === false ? 'gross' : 'vollbild',
       (n) => 'Glowline starts: ' + n + ' (F11 switches full screen)'));
+    zeile('Close button (X)', 'What happens when you close the window', auswahl('beimSchliessen', [['beenden', 'Quit'], ['minimieren', 'Minimize'], ['tray', 'Keep running in tray']], cfg.beimSchliessen || 'beenden',
+      (n) => 'Close button: ' + n));
+    // Aussehen des Fensters: eigene Gruppe (vorher alles unter "Start")
+    gruppe('Window');
     zeile('Window buttons', 'Colored dots top left or top right, or the normal Windows buttons. Switching to or from the Windows buttons needs a restart of Glowline',
       auswahl('ampelSeite', [['links', 'Dots top left'], ['rechts', 'Dots top right'], ['windows', 'Windows buttons']], ['rechts', 'windows'].includes(cfg.ampelSeite) ? cfg.ampelSeite : 'links',
         (n) => 'Window buttons: ' + n.toLowerCase() + ((n === 'Windows buttons') !== document.body.classList.contains('win-knoepfe') && (n === 'Windows buttons' || document.body.classList.contains('win-knoepfe')) ? ' – restart Glowline to switch' : ''),
@@ -741,8 +745,6 @@ function zeichneEinstellungen() {
         (n) => n === 'On' ? 'Keep the mouse on green to get the full-screen button' : 'No full-screen button – F11 still works', (v) => vierterPunktAn(v !== 'aus'))).classList.add('einst-vollbildpunkt');
     zeile('Window transparency', 'Let the desktop shine through. Clear keeps it sharp (needs one restart after turning it on), Blurred is the frosted look of Windows',
       durchsichtRegler()).classList.add('einst-durchsicht');
-    zeile('Close button (X)', 'What happens when you close the window', auswahl('beimSchliessen', [['beenden', 'Quit'], ['minimieren', 'Minimize'], ['tray', 'Keep running in tray']], cfg.beimSchliessen || 'beenden',
-      (n) => 'Close button: ' + n));
 
     gruppe('Bubble');
     zeile('Bubble outside Glowline', 'When you’re in another app, a small drop at the top of the screen shows what the agent is doing – and asks you when it needs your OK',
@@ -1551,7 +1553,8 @@ async function appStarten() {
   await appsAktualisieren();
   const r = await window.api.appsStart(appAktiv).catch(() => ({ ok: false }));
   appLaedt = false;
-  if (!r.ok) hinweis(r.grund === 'install-fehler' ? 'Install failed – check the command' : r.grund === 'kein-port' ? 'The app did not come up on its port' : r.grund === 'kein-start' ? 'No start command or port set' : 'Could not start the app');
+  if (!r.ok && r.grund === 'install-fehler' && r.fehler) hinweis('Install failed: ' + r.fehler, 9000);
+  else if (!r.ok) hinweis(r.grund === 'install-fehler' ? 'Install failed – check the command' : r.grund === 'kein-port' ? 'The app did not come up on its port' : r.grund === 'kein-start' ? 'No start command or port set' : 'Could not start the app');
   await appsAktualisieren();
 }
 async function appStoppen() {
@@ -1565,11 +1568,14 @@ async function appEntfernen(id = appAktiv, { ohneFrage = false } = {}) {
   if (!id) return false;
   const a = appsL.find((x) => x.id === id);
   if (!ohneFrage && !confirm('Uninstall ' + (a ? a.name : 'this app') + '? It is stopped and its downloaded files are deleted. You can add it again any time.')) return false;
-  await window.api.appsEntfernen(id).catch(() => {});
+  // grosse Web-Apps haben ~100 000 Dateien in node_modules – das Loeschen dauert dann bis zu einer Minute
+  hinweis('Uninstalling ' + (a ? a.name : 'app') + ' – deleting its files …', 120000);
+  const r = await window.api.appsEntfernen(id).catch(() => null);
   if (imMenue(id)) setzeImMenue(id, false);
   const warAktiv = appAktiv === id;
   if (warAktiv) appAktiv = null;
-  hinweis((a ? a.name : 'App') + ' uninstalled');
+  // Ordner liess sich nicht ganz loeschen (z. B. Datei noch offen): sagen, wo er liegt
+  hinweis(r && r.ordnerOk === false ? (a ? a.name : 'App') + ' removed, but some files are still in use – delete the folder later: ' + r.ordner : (a ? a.name : 'App') + ' uninstalled', r && r.ordnerOk === false ? 8000 : undefined);
   await appsLaden();
   if (warAktiv) oeffneEinstellungen('apps'); else if (bibOffen() && bibTab === 'apps') appsStartseite();
   return true;
@@ -2697,8 +2703,9 @@ function zeigeUpdate(s) {
   chip.classList.toggle('versteckt', !zeigen);
   if (!zeigen) return;
   if (s.bereit && updateGewollt) { updateGewollt = false; updatePopup(s, true); } else updatePopup(s);
-  $('#update-text').textContent = s.laedt ? `Update ${s.neu} · ${s.gesamt ? Math.floor((s.geladen / s.gesamt) * 100) : 0}%` : s.bereit ? `Restart to update (${s.neu})` : `Update ${s.neu}`;
-  chip.title = (s.fehler ? s.fehler + '\n\n' : '') + (s.bereit ? 'Downloaded and checked. Click to install – Glowline asks before it restarts. Or it installs by itself when you quit.' : 'Click to download Glowline ' + s.neu + ' – it asks you before it restarts') + ((s.punkte || []).length ? '\n\nWhat\'s new:\n' + s.punkte.filter((p) => !p.startsWith('  ')).map((p) => '• ' + p).join('\n') : '');
+  // kurz halten, damit der Knopf nicht breiter ist als Werkzeug/Modell daneben – die Version steht im Tooltip
+  $('#update-text').textContent = s.laedt ? `Update ${s.gesamt ? Math.floor((s.geladen / s.gesamt) * 100) : 0}%` : s.bereit ? 'Restart' : 'Update';
+  chip.title = 'Glowline ' + s.neu + '\n\n' + (s.fehler ? s.fehler + '\n\n' : '') + (s.bereit ? 'Downloaded and checked. Click to install – Glowline asks before it restarts. Or it installs by itself when you quit.' : 'Click to download Glowline ' + s.neu + ' – it asks you before it restarts') + ((s.punkte || []).length ? '\n\nWhat\'s new:\n' + s.punkte.filter((p) => !p.startsWith('  ')).map((p) => '• ' + p).join('\n') : '');
 }
 // Pop-up "New update available": einmal pro Version (und nochmal, wenn es fertig geladen ist)
 let updateGewollt = false; // Nutzer hat "Update" geklickt: wenn es fertig geladen ist, Fenster zum Bestaetigen zeigen

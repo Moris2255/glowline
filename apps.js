@@ -38,22 +38,37 @@ const hol = (id) => liste().find((a) => a.id === id) || null;
 function sichere(apps) { const c = holeConfig(); c.apps = apps; setzeConfig(); }
 
 // Hilfsprogramm starten und auf sein Ende warten (ohne Ausgabe-Kanaele, sonst haengt ein Server die offen)
-function lauf(exe, args, { cwd, ms = 180000, los = false, shell = false } = {}) {
+// mit { aus: [] } wird die Ausgabe (die letzten ~8 KB) mitgeschrieben – fuer verstaendliche Fehlermeldungen
+function lauf(exe, args, { cwd, ms = 180000, los = false, shell = false, aus = null } = {}) {
   return new Promise((loese) => {
     let p;
-    try { p = spawn(exe, args, { cwd, windowsHide: true, stdio: 'ignore', detached: los, shell }); } catch { return loese(false); }
+    try { p = spawn(exe, args, { cwd, windowsHide: true, stdio: aus ? ['ignore', 'pipe', 'pipe'] : 'ignore', detached: los, shell }); } catch { return loese(false); }
     if (los) { p.unref(); return loese(true); }
+    if (aus) {
+      const mit = (d) => { aus.push(String(d)); while (aus.length > 1 && aus.join('').length > 8000) aus.shift(); };
+      p.stdout.on('data', mit); p.stderr.on('data', mit);
+    }
     const t = setTimeout(() => { try { p.kill(); } catch {} loese(false); }, ms);
     p.on('error', () => { clearTimeout(t); loese(false); });
     p.on('exit', (code) => { clearTimeout(t); loese(code === 0); });
   });
 }
-function erreichbar(port, ms = 1200) {
+// aus der Ausgabe die Zeilen holen, die nach Fehler aussehen (ohne Farb-Codes), sonst die letzte Zeile
+function fehlerZeilen(aus) {
+  const z = aus.join('').replace(/\x1b\[[0-9;]*m/g, '').split(/\r?\n/).map((t) => t.trim()).filter(Boolean);
+  const f = z.filter((t) => /\b(err(or)?|ERR_\w+|failed|could not|not found|ENOENT|EACCES)\b/i.test(t) && !/A complete log|^npm (error|ERR!)\s*$/i.test(t));
+  return (f.length ? f.slice(-2) : z.slice(-1)).join(' · ').slice(0, 240);
+}
+// Vite & Co. lauschen mit "localhost" unter neuem Node oft nur auf IPv6 (::1) – darum beide Adressen probieren
+function erreichbarAuf(host, port, ms) {
   return new Promise((loese) => {
-    const req = http.get({ host: '127.0.0.1', port, timeout: ms }, (res) => { res.resume(); loese(true); });
+    const req = http.get({ host, port, timeout: ms }, (res) => { res.resume(); loese(true); });
     req.on('error', () => loese(false));
     req.on('timeout', () => { req.destroy(); loese(false); });
   });
+}
+async function erreichbar(port, ms = 1200) {
+  return (await erreichbarAuf('127.0.0.1', port, ms)) || erreichbarAuf('::1', port, ms);
 }
 function warteAufPort(port, versuche = 60, abstand = 500, lebt = () => true) {
   return new Promise((loese) => {
@@ -94,7 +109,7 @@ async function klonen(url) {
   if (!t) return { ok: false, grund: 'kein-github' };
   const ordner = freierOrdner(t.repo);
   const ok = await lauf('git', ['clone', '--depth', '1', `https://github.com/${t.nutzer}/${t.repo}.git`, ordner], { ms: 240000 });
-  if (!ok || !fs.existsSync(ordner)) { try { fs.rmSync(ordner, { recursive: true, force: true }); } catch {} return { ok: false, grund: 'klon-fehler' }; }
+  if (!ok || !fs.existsSync(ordner)) { await ordnerWeg(ordner); return { ok: false, grund: 'klon-fehler' }; }
   const vorschlag = analysiere(ordner);
   return { ok: true, name: t.repo, ordner, ...vorschlag };
 }
@@ -119,7 +134,10 @@ function analysiere(ordner) {
     const skript = s.dev ? 'dev' : s.start ? 'start' : s.serve ? 'serve' : 'start';
     const start = skript === 'start' ? `${pm} start` : `${pm} run ${skript}`;
     const vite = /\bvite\b/.test(JSON.stringify(pkg)) || da('vite.config.js') || da('vite.config.ts');
-    const port = suchePort([readme, JSON.stringify(s), liesDatei(ordner, 'vite.config.js'), liesDatei(ordner, 'vite.config.ts')], vite ? 5173 : 3000);
+    // Port nur aus dem Skript, das wirklich startet ("preview --port 5050" daneben zaehlt nicht).
+    // Bei Vite entscheidet die Config, nicht die README (dort steht oft nur der Docker-Port)
+    const viteCfg = ['vite.config.js', 'vite.config.ts', 'vite.config.mjs'].map((f) => liesDatei(ordner, f));
+    const port = suchePort([s[skript] || '', ...(vite ? viteCfg : [readme])], vite ? 5173 : 3000);
     return { install: `${pm} install`, start, port, art: 'node' };
   }
   // Python
@@ -159,21 +177,60 @@ function speichere({ id, name, quelle, ordner, install, start, port }) {
   sichere(apps);
   return eintrag;
 }
+// Ordner sicher loeschen. Git legt Dateien schreibgeschuetzt an (.git/objects/pack) – daran scheitert Electrons
+// fs.rmSync mit EPERM, der Ordner blieb dann einfach liegen. Darum: Schreibschutz weg, nochmal (mit Wiederholungen,
+// falls die gerade gestoppte App noch kurz eine Datei offen hat)
+// Asynchron: ein node_modules mit 100 000 Dateien braucht ~45 s, das darf Glowline nicht einfrieren.
+async function ordnerWeg(ordner) {
+  const fsp = fs.promises;
+  const weg = async () => { try { await fsp.rm(ordner, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 }); } catch {} return !fs.existsSync(ordner); };
+  if (!fs.existsSync(ordner) || await weg()) return true;
+  const frei = async (p) => {
+    let l = []; try { l = await fsp.readdir(p, { withFileTypes: true }); } catch { return; }
+    for (const d of l) { const q = path.join(p, d.name); if (d.isDirectory() && !d.isSymbolicLink()) await frei(q); else try { await fsp.chmod(q, 0o666); } catch {} }
+  };
+  // Schreibschutz weg, dann noch ein paar Versuche mit Pause (gestoppte Dev-Server/esbuild geben Dateien erst kurz danach frei)
+  await frei(ordner);
+  for (const pause of [0, 1500, 4000]) {
+    if (pause) await new Promise((x) => setTimeout(x, pause));
+    if (await weg()) return true;
+  }
+  return false;
+}
 async function entfernen(id) {
   const a = hol(id);
   await stop(id);
-  if (a && a.ordner && imOrdner(a.ordner) && path.resolve(a.ordner) !== path.resolve(WDIR)) { try { fs.rmSync(a.ordner, { recursive: true, force: true }); } catch {} }
+  let ordnerOk = true;
+  if (a && a.ordner && imOrdner(a.ordner) && path.resolve(a.ordner) !== path.resolve(WDIR)) ordnerOk = await ordnerWeg(a.ordner);
   sichere(liste().filter((x) => x.id !== id));
-  return { ok: true };
+  return { ok: true, ordnerOk, ordner: ordnerOk ? '' : (a && a.ordner) || '' };
 }
 
 // ---------- Starten / Stoppen ----------
+// pnpm/yarn fehlen auf vielen PCs (Node bringt nur npm mit) – dann ueber npx holen statt mit "nicht gefunden" zu scheitern
+const PM_DA = new Map();
+function hatProgramm(exe) {
+  if (!PM_DA.has(exe)) {
+    let ok = false;
+    try { require('child_process').execFileSync(process.platform === 'win32' ? 'where' : 'which', [exe], { stdio: 'ignore', windowsHide: true, timeout: 5000 }); ok = true; } catch {}
+    PM_DA.set(exe, ok);
+  }
+  return PM_DA.get(exe);
+}
+function mitPm(befehl) {
+  const b = String(befehl || '').trim();
+  const m = /^(pnpm|yarn)(\s|$)/.exec(b);
+  return m && !hatProgramm(m[1]) ? 'npx --yes ' + b : befehl;
+}
 async function einrichten(id) {
   const a = hol(id);
   if (!a) return { ok: false, grund: 'weg' };
   if (a.install && !a.eingerichtet) {
-    const ok = await lauf(a.install, [], { cwd: a.ordner, shell: true, ms: 900000 });
-    if (!ok) return { ok: false, grund: 'install-fehler' };
+    // zweiter Versuch: der erste npx-/Netz-Download bricht gelegentlich einfach ab
+    let aus = [];
+    let ok = await lauf(mitPm(a.install), [], { cwd: a.ordner, shell: true, ms: 900000, aus });
+    if (!ok) { aus = []; ok = await lauf(mitPm(a.install), [], { cwd: a.ordner, shell: true, ms: 900000, aus }); }
+    if (!ok) return { ok: false, grund: 'install-fehler', fehler: fehlerZeilen(aus) };
     const apps = liste(); const x = apps.find((p) => p.id === id); if (x) { x.eingerichtet = true; sichere(apps); }
   }
   return { ok: true };
@@ -186,7 +243,7 @@ async function start(id) {
   const vor = await einrichten(id);
   if (!vor.ok) return vor;
   try {
-    const p = spawn(a.start, [], { cwd: a.ordner, windowsHide: true, stdio: 'ignore', shell: true });
+    const p = spawn(mitPm(a.start), [], { cwd: a.ordner, windowsHide: true, stdio: 'ignore', shell: true });
     p.on('error', () => { if (prozesse.get(id) === p) prozesse.delete(id); });
     p.on('exit', () => { if (prozesse.get(id) === p) prozesse.delete(id); });
     prozesse.set(id, p);
@@ -273,4 +330,4 @@ async function pruefeAlle(abstand = 0) {
   return da;
 }
 
-module.exports = { init, liste, hol, klonen, analysiere, speichere, entfernen, start, stop, status, beimBeenden, pruefeUpdate, aktualisiere, pruefeAlle, githubTeile, sichererName, freierOrdner, imOrdner, WDIR: () => WDIR };
+module.exports = { init, ordnerWeg, fehlerZeilen, lauf, mitPm, hatProgramm, liste, hol, klonen, analysiere, speichere, entfernen, start, stop, status, beimBeenden, pruefeUpdate, aktualisiere, pruefeAlle, githubTeile, sichererName, freierOrdner, imOrdner, WDIR: () => WDIR };
