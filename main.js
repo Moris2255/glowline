@@ -530,6 +530,24 @@ function lmBereit(model) {
   return p;
 }
 
+// Neue Kontext-Stufe sofort anwenden (nicht erst bei der naechsten Anfrage): jedes geladene Sprachmodell in LM Studio
+// mit der Stufe neu laden. Liefert [{ model, ctx }] – ctx kleiner als gewuenscht = passte nicht in den Speicher
+let lmUmladenLaeuft = null;
+function lmUmladen() {
+  if (lmUmladenLaeuft) return lmUmladenLaeuft.then(() => lmUmladen()); // erst die laufende Runde fertig, dann mit dem neuesten Wert
+  lmUmladenLaeuft = (async () => {
+    if (!cfg.backends.lmstudio) return [];
+    let l; try { l = (await holeJson(cfg.backends.lmstudio + '/api/v0/models', { zeit: 2500 })).data || []; } catch { return []; }
+    const erg = [];
+    for (const m of l.filter((x) => x.state === 'loaded' && x.type !== 'embeddings' && x.max_context_length)) {
+      lmGeprueft.delete(m.id);
+      erg.push({ model: m.id, ctx: await lmBereit(m.id), max: m.max_context_length });
+    }
+    return erg;
+  })().finally(() => { lmUmladenLaeuft = null; });
+  return lmUmladenLaeuft;
+}
+
 async function modellLaden(id, laden) {
   const { backend, model } = teileModell(id);
   if (istWolke(backend) || backend === 'kette') return 'ok';
@@ -1554,8 +1572,14 @@ ipcMain.handle('config:set', (_e, patch) => {
   Object.assign(cfg, mische(cfg, patch)); speichereConfig();
   if (patch && 'steuerung' in patch && steuerung) { if (cfg.steuerung === 'an') steuerung.an(); else steuerung.aus(); }
   if (patch && ('durchsicht' in patch || 'durchsichtArt' in patch)) durchsichtMaterial();
-  if (patch && 'lmKontext' in patch) { lmGeprueft.clear(); lmZuGross.clear(); } // neue Kontext-Stufe: LM-Studio-Modelle bei der naechsten Anfrage passend neu laden
+  if (patch && 'lmKontext' in patch) { lmGeprueft.clear(); lmZuGross.clear(); lmUmladen().catch(() => {}); } // neue Kontext-Stufe: geladene LM-Studio-Modelle sofort passend neu laden
   return cfg;
+});
+// Kontext-Regler (Leiste unten): Stufe setzen und die geladenen LM-Studio-Modelle gleich damit neu laden
+ipcMain.handle('lm:kontext', async (_e, wert) => {
+  if (!LM_STUFEN.includes(+wert)) return { ok: false };
+  cfg.lmKontext = String(+wert); speichereConfig(); lmGeprueft.clear(); lmZuGross.clear();
+  return { ok: true, modelle: await lmUmladen() };
 });
 // Glowline steuern (MCP): Adresse + fertiger Befehl fuer Claude Code (nur wenn eingeschaltet)
 let steuerung = null;
@@ -2840,6 +2864,18 @@ async function testLauf(ordner) {
         cfg.lmKontext = '32768'; lmGeprueft.clear(); aufrufe.length = 0;
         await lmBereit('qwen/qwen4-35b-a3b');
         e.lm32 = aufrufe.join('|') === 'unload qwen/qwen4-35b-a3b|load qwen/qwen4-35b-a3b -y -c 32768';
+        // Regler unten (Klick auf "Prompt"): 96k waehlen -> sofort entladen + mit 96k laden, Anzeige sagt es
+        aufrufe.length = 0;
+        await js(`if (bibOffen()) schliesseBib(); zeigeTerminal(); 1`); await warte(400);
+        await js(`cfg.lmKontext = '32768'; kontextRegler(); 1`); await warte(300);
+        const kpOffen = await js(`!$('#kontext-pop').classList.contains('versteckt') && $('#kp-stufen').textContent === '32k64k96k128k192k256k' && $('#kp-regler').value === '0'`);
+        await js(`kpSetzen(98304).then(() => window.__kp = 1); 1`);
+        for (let i = 0; i < 40 && !(await js(`window.__kp === 1`)); i++) await warte(100);
+        await warte(200); await bild('lm-kontext-regler');
+        const kpStand = await js(`$('#kp-stand').textContent + '|' + $('#kp-stand').className + '|' + $('#kp-regler').value`);
+        await js(`schliesseMenues(); delete window.__kp; 1`);
+        e.lmRegler = kpOffen && aufrufe.join('|') === 'unload qwen/qwen4-35b-a3b|load qwen/qwen4-35b-a3b -y -c 98304' && kpStand === 'qwen4-35b-a3b now has 96k|kp-stand ok|2' && cfg.lmKontext === '98304';
+        console.log('LM REGLER', e.lmRegler ? 'ok' : 'FEHLT ' + JSON.stringify({ kpOffen, aufrufe, kpStand, lmKontext: cfg.lmKontext }));
         delete cfg.lmKontext; lmZuGross.clear();
         // lange Stille mitten in der Antwort: Glowline schickt Pings (sonst legt Claude Code nach ~6 min auf), nur zwischen Ereignissen
         proxy.pingMs = 300; lmGeprueft.set('qwen/qwen4-35b-a3b', Date.now());
@@ -3100,7 +3136,7 @@ async function testLauf(ordner) {
       schreib(41002, true); g(ur, 'add', '-A'); g(ur, 'commit', '-q', '-m', 'Neue Version mit Port 41002');
       const p2 = await apps.pruefeUpdate(e.id);
       await js(`oeffneEinstellungen('apps')`); await warte(1200);
-      const karteVor = await js(`(() => { const k = document.querySelector('#bib-apps-inhalt [data-app="${e.id}"]'); return !!k && !!k.querySelector('.app-karte-kopf .app-update') && k.querySelectorAll('.app-karte-reihe button').length === 2; })()`);
+      const karteVor = await js(`(() => { const k = document.querySelector('#bib-apps-inhalt [data-app="${e.id}"]'); return !!k && !!k.querySelector('.app-karte-kopf .app-update') && k.querySelectorAll('.app-karte-reihe button:not(.app-weg)').length === 2 && !!k.querySelector('.app-karte-reihe .app-weg'); })()`);
       await bild('apps-update');
       // lokal geaenderte Datei: nicht einfach ueberschreiben
       fs.writeFileSync(path.join(ziel, 'server.js'), '// von Hand geaendert');
@@ -3208,7 +3244,18 @@ async function testLauf(ordner) {
       await js(`zeigeApps('${eintrag.id}')`); await warte(300); await js(`zeigeWorkspace('auto')`); await warte(300);
       const wegCowork = await js(`document.querySelector('#apps').classList.contains('versteckt')`);
       await js(`zeigeTerminal()`); await warte(200);
-      const weg = await apps.entfernen(eintrag.id);
+      // Deinstallieren ueber den Knopf auf der Karte (Rueckfrage abbrechen = bleibt, bestaetigen = Ordner + Karte weg)
+      await js(`oeffneEinstellungen('apps')`); await warte(900);
+      const abbrechen = await js(`(() => { const alt = window.confirm; window.confirm = () => false; document.querySelector('#bib-apps-inhalt [data-app="${eintrag.id}"] .app-weg').click(); window.confirm = alt; return 1; })()`);
+      await warte(500);
+      const bleibt = abbrechen && apps.hol(eintrag.id) && fs.existsSync(appDir);
+      await js(`(() => { const alt = window.confirm; window.confirm = () => true; document.querySelector('#bib-apps-inhalt [data-app="${eintrag.id}"] .app-weg').click(); setTimeout(() => { window.confirm = alt; }, 50); return 1; })()`);
+      await warte(1500);
+      const karteWeg = await js(`bibOffen() && !document.querySelector('#bib-apps-inhalt [data-app="${eintrag.id}"]') && !!document.querySelector('#bib-apps-inhalt .app-karte-neu')`);
+      await bild('apps-deinstalliert');
+      const weg = { ok: !!bleibt && karteWeg && !apps.hol(eintrag.id) };
+      console.log('APPS DEINSTALLIEREN', weg.ok && !fs.existsSync(appDir) ? 'ok' : 'FEHLT ' + JSON.stringify({ bleibt, karteWeg, eintrag: !!apps.hol(eintrag.id), ordner: fs.existsSync(appDir) }));
+      await js(`schliesseBib()`);
       console.log('APPS', node.start === 'npm run dev' && node.port === 5173 && node.install === 'npm install' && py.start === 'python app.py' && py.install === 'pip install -r requirements.txt'
         && go.start === 'go run .' && stat.start.includes('serve') && gh && gh.repo === 'ARTEX' && !ghBad && bose && editOk && editForm && pmOk && schnellOk && wegTerminal && wegCowork && risiko && idsOk
         && startR.ok && stLauf.laeuft && stLauf.unser && !stAus.laeuft && ansichtApps === 'apps' && inListe && inSettings && startseite && geoeffnet && formular && weg.ok && !fs.existsSync(appDir)

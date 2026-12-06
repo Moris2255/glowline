@@ -57,6 +57,7 @@ contextBridge.exposeInMainWorld('api', {
   getConfig: () => ipcRenderer.invoke('config:get'),
   cliDesigns: () => ipcRenderer.invoke('cli:designs'),
   setConfig: (p) => ipcRenderer.invoke('config:set', p),
+  lmKontext: (wert) => ipcRenderer.invoke('lm:kontext', wert),
   onGlModell: (f) => ipcRenderer.on('gl-modell', (_e, x) => f(x)),
   pickDir: (s) => ipcRenderer.invoke('dir:pick', s),
   clipRead: () => ipcRenderer.invoke('clip:read'),

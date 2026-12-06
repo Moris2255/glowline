@@ -577,6 +577,56 @@ document.addEventListener('keydown', (e) => {
 });
 
 // ---------------- Menues ----------------
+// Kontext-Regler: Klick auf "Prompt" in der Leiste. Stufe fuer LM-Studio-Modelle, laedt geladene Modelle sofort neu
+const KP_STUFEN = [32768, 65536, 98304, 131072, 196608, 262144];
+const kpWert = () => (KP_STUFEN.includes(+cfg.lmKontext) ? +cfg.lmKontext : 131072);
+function kpZeichne(wert) {
+  $('#kp-regler').value = String(KP_STUFEN.indexOf(wert));
+  $('#kp-stufen').replaceChildren(...KP_STUFEN.map((k) => { const s = elem('span', k === wert ? 'an' : null, kurz(k)); s.addEventListener('click', () => kpSetzen(k)); return s; }));
+}
+function kontextRegler() {
+  const pop = $('#kontext-pop');
+  if (!pop.classList.contains('versteckt')) { schliesseMenues(); return; }
+  schliesseMenues();
+  const r = $('#f-kontext').getBoundingClientRect();
+  const da = r.width > 0 && r.top > 0; // Feld ausgeblendet (enge Leiste): ueber der Leiste links
+  pop.style.left = (da ? Math.max(12, Math.min(r.left - 12, window.innerWidth - 332)) : 16) + 'px';
+  pop.style.bottom = (da ? Math.round(window.innerHeight - r.top + 10) : 104) + 'px';
+  kpZeichne(kpWert());
+  const lm = (status.loaded || []).length || (liste && liste.lmstudio && (liste.lmstudio.models || []).some((m) => m.loaded));
+  $('#kp-stand').textContent = cfg.backends && cfg.backends.lmstudio === null ? 'LM Studio is not set up' : 'Now: ' + kurz(kpWert()) + (lm ? '' : ' · applies when a model loads');
+  $('#kp-stand').className = 'kp-stand';
+  pop.classList.remove('versteckt');
+}
+let kpNr = 0;
+async function kpSetzen(wert) {
+  if (!KP_STUFEN.includes(wert)) return;
+  const nr = ++kpNr;
+  cfg.lmKontext = String(wert);
+  kpZeichne(wert);
+  const st = $('#kp-stand');
+  st.textContent = 'Reloading with ' + kurz(wert) + ' …'; st.className = 'kp-stand laedt';
+  const r = await window.api.lmKontext(wert).catch(() => null);
+  if (nr !== kpNr) return; // inzwischen schon wieder verstellt
+  if (!r || !r.ok) { st.textContent = 'Could not change it'; st.className = 'kp-stand fehler'; return; }
+  const m = r.modelle || [];
+  const kurzName = (x) => x.model.replace(/^.*\//, '');
+  if (!m.length) { st.textContent = 'Set to ' + kurz(wert) + ' · no model loaded – applies when one loads'; st.className = 'kp-stand'; }
+  else {
+    const passt = m.filter((x) => x.ctx === Math.min(wert, x.max || wert));
+    const klein = m.filter((x) => x.ctx && x.ctx < Math.min(wert, x.max || wert));
+    const weg = m.filter((x) => !x.ctx);
+    st.textContent = [passt.length ? kurzName(passt[0]) + (passt.length > 1 ? ' +' + (passt.length - 1) : '') + ' now has ' + kurz(passt[0].ctx) : '',
+      ...klein.map((x) => kurzName(x) + ': ' + kurz(wert) + ' did not fit – loaded with ' + kurz(x.ctx)),
+      ...weg.map((x) => kurzName(x) + ' could not be loaded')].filter(Boolean).join(' · ');
+    st.className = 'kp-stand' + (weg.length ? ' fehler' : klein.length ? ' warn' : ' ok');
+  }
+  liste = await window.api.models().catch(() => liste);
+}
+$('#f-kontext').addEventListener('click', kontextRegler);
+$('#kp-regler').addEventListener('input', () => kpZeichne(KP_STUFEN[+$('#kp-regler').value]));
+$('#kp-regler').addEventListener('change', () => kpSetzen(KP_STUFEN[+$('#kp-regler').value]));
+
 function schliesseMenues() {
   for (const m of document.querySelectorAll('.menue')) m.classList.add('versteckt');
   $('#agent-neu').classList.remove('an');
@@ -585,7 +635,7 @@ function schliesseMenues() {
 }
 function fokus() { if (ansicht === 'chat') $('#chat-text').focus(); else if (ansicht === 'terminal') term.focus(); }
 document.addEventListener('mousedown', (e) => {
-  if (!e.target.closest('.menue') && !e.target.closest('.chip') && !e.target.closest('#f-gespart') && !e.target.closest('#agent-neu')) {
+  if (!e.target.closest('.menue') && !e.target.closest('.chip') && !e.target.closest('#f-gespart') && !e.target.closest('#f-kontext') && !e.target.closest('#agent-neu')) {
     if (document.querySelector('.menue:not(.versteckt)')) schliesseMenues();
   }
 });
@@ -761,7 +811,7 @@ function zeichneEinstellungen() {
     const LM_STUFEN = [32768, 65536, 98304, 131072, 196608, 262144];
     zeile('Context for LM Studio models', 'How much an LM Studio model can keep in mind at once – more needs more memory. Glowline reloads the model with this size; if it doesn’t fit, it takes the next smaller one',
       auswahl('lmKontext', LM_STUFEN.map((k) => [String(k), kurz(k)]), LM_STUFEN.includes(+cfg.lmKontext) ? String(cfg.lmKontext) : '131072',
-        (n) => `LM Studio models get ${n} context – reloads with the next request, new Claude Code sessions use it`)).classList.add('einst-lmkontext');
+        (n) => `LM Studio models get ${n} context – reloading now, new Claude Code sessions use it`)).classList.add('einst-lmkontext');
 
     // Glowline steuern (MCP): Claude darf das Fenster sehen und bedienen – aus, bis man es einschaltet
     {
@@ -1250,7 +1300,7 @@ async function appsStartseite() {
       const k = elem('div', 'apps-teil'); k.append(elem('b', null, titel)); if (info) k.append(elem('small', null, info));
       const r = elem('div', 'apps-raster'); box.append(k, r); return r;
     };
-    const karte = (r, { name, text, quelle, knopf, los, attr, marke, pin, app }) => {
+    const karte = (r, { name, text, quelle, knopf, los, attr, marke, pin, app, weg }) => {
       const k = elem('div', 'app-karte');
       if (attr) k.dataset[attr[0]] = attr[1];
       const kopf = elem('div', 'app-karte-kopf'); kopf.append(elem('b', null, name));
@@ -1262,10 +1312,19 @@ async function appsStartseite() {
       const b = elem('button', 'ax-knopf', knopf); b.addEventListener('click', los); reihe.append(b);
       if (pin) {
         const p = elem('button', 'app-pin');
-        const zeige = () => { const an = imMenue(pin); p.textContent = an ? '★ In tool menu' : '☆ Show in tool menu'; p.classList.toggle('an', an); };
+        const zeige = () => { const an = imMenue(pin); p.textContent = an ? '★ In tool menu' : '☆ Tool menu'; p.classList.toggle('an', an); };
         p.title = 'Show this app in the tool menu at the bottom right';
         p.addEventListener('click', () => { setzeImMenue(pin, !imMenue(pin)); zeige(); });
         zeige(); reihe.append(p);
+      }
+      if (weg) {
+        // Deinstallieren direkt auf der Karte (danach steht bei Empfehlungen wieder "Add")
+        const w = elem('button', 'app-weg');
+        w.innerHTML = '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14M10 11v5M14 11v5"/></svg>';
+        w.title = 'Uninstall ' + weg.name + ' – stops it and deletes its downloaded files';
+        w.setAttribute('aria-label', 'Uninstall ' + weg.name);
+        w.addEventListener('click', () => appEntfernen(weg.id));
+        reihe.append(w);
       }
       if (app && app.updateDa) {
         // Neue Version auf GitHub: Abzeichen oben rechts wird zum Update-Knopf (Karte bleibt gleich hoch)
@@ -1282,7 +1341,7 @@ async function appsStartseite() {
     for (const e of APPS_EMPFOHLEN) {
       const eigen = e.art !== 'artex' && appsL.find((a) => istEmpfehlung(e, a));
       const marke = elem('span', 'app-marke');
-      karte(empf, { name: e.name, text: e.text, quelle: e.quelle, attr: ['empf', e.id], marke, app: eigen || null, pin: e.art === 'artex' ? 'artex' : eigen ? eigen.id : null,
+      karte(empf, { name: e.name, text: e.text, quelle: e.quelle, attr: ['empf', e.id], marke, app: eigen || null, weg: eigen || null, pin: e.art === 'artex' ? 'artex' : eigen ? eigen.id : null,
         knopf: e.art === 'artex' || eigen ? 'Open' : 'Add',
         los: () => e.art === 'artex' ? (schliesseBib(), zeigeArtex()) : eigen ? appAnzeigen(eigen.id) : appAddPanel(e.quelle) });
       if (e.art === 'artex') window.api.artexStatus().then((st) => { marke.textContent = st.laeuft ? 'running' : st.installiert ? 'installed' : 'not installed'; marke.classList.toggle('an', !!st.installiert); }).catch(() => {});
@@ -1291,7 +1350,7 @@ async function appsStartseite() {
     const meine = teil('My apps', 'your own projects from a GitHub link – at your own risk');
     for (const a of appsL) {
       if (APPS_EMPFOHLEN.some((e) => istEmpfehlung(e, a))) continue;
-      karte(meine, { name: a.name, quelle: a.quelle, knopf: 'Open', attr: ['app', a.id], los: () => appAnzeigen(a.id), pin: a.id, app: a });
+      karte(meine, { name: a.name, quelle: a.quelle, knopf: 'Open', attr: ['app', a.id], los: () => appAnzeigen(a.id), pin: a.id, app: a, weg: a });
     }
     const neu = elem('button', 'app-karte app-karte-neu');
     neu.append(elem('b', null, '+ Add app'), elem('small', null, 'paste a GitHub link'));
@@ -1501,16 +1560,19 @@ async function appStoppen() {
   try { $('#apps-view').src = AX_LEER; } catch {}
   await appsAktualisieren();
 }
-async function appEntfernen() {
-  if (!appAktiv) return;
-  const a = appsL.find((x) => x.id === appAktiv);
-  if (!confirm('Remove ' + (a ? a.name : 'this app') + '? Its downloaded files are deleted too.')) return;
-  await window.api.appsEntfernen(appAktiv).catch(() => {});
-  if (imMenue(appAktiv)) setzeImMenue(appAktiv, false);
-  appAktiv = null;
-  hinweis('App removed');
+// Deinstallieren: stoppt die App, loescht ihren Ordner unter apps/ und den Eintrag (aus der App-Ansicht oder von der Karte)
+async function appEntfernen(id = appAktiv, { ohneFrage = false } = {}) {
+  if (!id) return false;
+  const a = appsL.find((x) => x.id === id);
+  if (!ohneFrage && !confirm('Uninstall ' + (a ? a.name : 'this app') + '? It is stopped and its downloaded files are deleted. You can add it again any time.')) return false;
+  await window.api.appsEntfernen(id).catch(() => {});
+  if (imMenue(id)) setzeImMenue(id, false);
+  const warAktiv = appAktiv === id;
+  if (warAktiv) appAktiv = null;
+  hinweis((a ? a.name : 'App') + ' uninstalled');
   await appsLaden();
-  oeffneEinstellungen('apps');
+  if (warAktiv) oeffneEinstellungen('apps'); else if (bibOffen() && bibTab === 'apps') appsStartseite();
+  return true;
 }
 $('#apps-wahl').addEventListener('change', () => appOeffnen($('#apps-wahl').value));
 $('#apps-home').addEventListener('click', () => oeffneEinstellungen('apps'));
@@ -1519,7 +1581,7 @@ $('#apps-stop').addEventListener('click', appStoppen);
 $('#apps-neu').addEventListener('click', () => { const v = $('#apps-view'); try { v.reload(); } catch {} });
 $('#apps-extern').addEventListener('click', () => { if (appAktiv) window.api.appsExtern(appAktiv); });
 $('#apps-edit').addEventListener('click', appBearbeiten);
-$('#apps-weg').addEventListener('click', appEntfernen);
+$('#apps-weg').addEventListener('click', () => appEntfernen());
 // Arbeitsgedaechtnis der Aufgabe: eingestellt und angezeigt nur in ⚙ Settings → Agents & tools → Working memory
 // (kein Knopf in der Leiste). Groessen: aus | nur Notiz | Notiz + Archiv 256k … 1.5M Tokens
 const kTokens = (n) => n >= 1e6 ? (n / 1e6).toFixed(n % 1e6 ? 1 : 0) + 'M' : n < 1000 ? String(n) : Math.round(n / 1000) + 'k';

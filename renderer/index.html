@@ -119,7 +119,7 @@
       <div class="feld" title="Prompt processing (prefill) in tokens per second">
         <label>Prefill</label><b id="prefill">–</b>
       </div>
-      <div class="feld breit" title="Prompt tokens of the last request vs. the model's context window">
+      <div class="feld breit" id="f-kontext" title="Prompt tokens of the last request vs. the model's context window – click to change the context size of LM Studio models">
         <label>Prompt</label>
         <div class="balkenzeile"><b id="kontext">–</b><div class="balken"><i id="kontext-b"></i></div></div>
       </div>
@@ -155,6 +155,13 @@
 
 
   <!-- Werkzeug-Menue -->
+  <div id="kontext-pop" class="menue versteckt">
+    <div class="kp-kopf"><b>Context size</b><small>LM Studio models</small></div>
+    <input type="range" id="kp-regler" min="0" max="5" step="1">
+    <div class="kp-stufen" id="kp-stufen"></div>
+    <div class="kp-stand" id="kp-stand"></div>
+    <small class="kp-info">More context = the model keeps more in mind, but needs more video memory and gets slower. Open Claude Code sessions keep their old size – start a new session to use the new one.</small>
+  </div>
   <div id="tools" class="menue versteckt">
     <div class="m-gruppe" id="tools-kopf">Open</div>
     <button data-tool="glowline"><b>Glowline Code</b><small>Cowork in the terminal – made for local models</small></button>

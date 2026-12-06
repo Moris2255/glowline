@@ -900,10 +900,15 @@ body.link-app #bib-express { display: none !important; }
 .app-karte p { margin: 0; color: var(--leise); font-size: 12.5px; line-height: 1.45; }
 .app-karte small { color: var(--sehrleise); font: 11px var(--mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .app-karte-reihe { display: flex; align-items: center; gap: 8px; margin-top: auto; flex-wrap: wrap; }
+.app-karte-reihe:has(.app-weg) { flex-wrap: nowrap; }
+.app-karte-reihe .app-pin { white-space: nowrap; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .app-karte .ax-knopf { padding: 6px 14px; font-size: 12px; }
 .app-pin { font-size: 12px; padding: 5px 10px; border: 1px solid var(--linie); border-radius: 8px; color: var(--leise); background: transparent; }
 .app-pin:hover { color: var(--text); border-color: var(--leise); }
 .app-pin.an { color: #fbbf24; border-color: rgba(251, 191, 36, .5); }
+.app-weg { flex: none; margin-left: auto; display: flex; align-items: center; justify-content: center; width: 30px; height: 30px; padding: 0; border: 1px solid transparent; border-radius: 8px; color: var(--sehrleise); background: transparent; }
+.app-weg svg { display: block; }
+.app-weg:hover { color: var(--rot); border-color: color-mix(in srgb, var(--rot) 45%, var(--linie)); }
 .app-marke.app-update { color: #fbbf24; border-color: rgba(251, 191, 36, .5); background: transparent; cursor: pointer; }
 .app-marke.app-update:hover:not(:disabled) { border-color: #fbbf24; }
 .app-marke { margin-left: auto; font-size: 11px; color: var(--sehrleise); border: 1px solid var(--linie); border-radius: 20px; padding: 1px 8px; }
@@ -1222,3 +1227,22 @@ body.durchsicht .raster.mehrere .ag-feld { background: transparent; }
 .ae-punkt button:hover:not(:disabled) { color: var(--text); }
 .ae-punkt button:disabled { opacity: .25; cursor: default; }
 .ae-vorlagen { display: flex; gap: 6px; }
+
+/* Kontext-Regler (Klick auf "Prompt" in der Leiste) */
+#f-kontext { cursor: pointer; border-radius: 8px; }
+#f-kontext:hover label { color: var(--text); }
+#kontext-pop { width: 320px; padding: 14px 16px; gap: 10px; overflow: visible; }
+.kp-kopf { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+.kp-kopf b { color: var(--weiss); font-size: 13px; }
+.kp-kopf small { color: var(--sehrleise); font-size: 11px; }
+#kp-regler { width: 100%; accent-color: var(--akzent); margin: 2px 0 0; }
+.kp-stufen { display: flex; justify-content: space-between; font: 11px var(--mono); color: var(--sehrleise); margin-top: -4px; }
+.kp-stufen span { cursor: pointer; padding: 2px 3px; border-radius: 4px; }
+.kp-stufen span:hover { color: var(--text); }
+.kp-stufen span.an { color: var(--weiss); font-weight: 600; }
+.kp-stand { font-size: 12px; color: var(--leise); min-height: 16px; }
+.kp-stand.laedt { color: var(--text); }
+.kp-stand.ok { color: var(--akzent); }
+.kp-stand.warn { color: var(--gelb); }
+.kp-stand.fehler { color: var(--rot); }
+.kp-info { color: var(--sehrleise); font-size: 11px; line-height: 1.45; white-space: normal; }
