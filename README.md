@@ -153,6 +153,16 @@ Glowline Code works **in the folder you start it in**, like Claude Code, Codex o
 - `gl "question"` starts with a message, `gl -p "question"` answers once and exits (for scripts).
 - The Glowline app does the work: if it isn't running, `gl` starts it in the tray. Type `/autostart on` once and Glowline starts with Windows (hidden in the tray), so `gl` is ready right after you turn on your PC. Set up automatically after the update – open a **new** terminal window once. In PowerShell, `gl` normally means *Get-Location*; Glowline turns that alias off in your PowerShell profile so `gl` starts Glowline (`Get-Location` / `pwd` still work).
 
+## Several agents side by side
+
+Run up to **16 coding agents at once** in the terminal view: the **+** button adds one (any CLI, any folder, any model), each agent gets its own colour and name.
+
+- **Ctrl+1 … Ctrl+9** jumps to agent 1–9 (AltGr combos for `@ { [` are left alone).
+- **Agents sidebar** (top left, **Ctrl+Shift+H**, above the chat history): every agent sorted into **Needs you**, **Working**, **Done** and **Idle**. Working agents show how long they've been busy and which tool runs right now. A permission question shows up as a card with **Allow / Deny** – answer it without switching to that agent. *Done* stays green until you've looked at it.
+- **Light-up:** the frame of an agent pulses yellow when it needs you, its dot pulses while it works and turns green when it's done; the taskbar icon flashes when a question comes in while Glowline is in the background.
+- **Agents work together (Bridge):** every agent (Claude Code, Codex, OpenCode, Qwen Code) gets the `glowline-agents` tools – `list_agents`, `send_message`, `read_agent`, `wait_for_agent`. Say *“ask agent 2 to write the tests when you're done”* and they talk to each other. A message never interrupts: it waits until the other agent is free and you haven't typed for a few seconds, the header shows **✉ n** while messages wait. Turn it off in **⚙ Settings → Agents & tools → Agents work together**.
+- Closing an agent asks once (*Close?*), opening a chat from the history while the current agent is busy starts it as a new agent.
+
 ## CLIs – themes and Claude Code for local models
 
 **⚙ Settings → CLIs** has one card per coding tool: **Glowline Code, Claude Code, Codex, OpenCode and Qwen Code**. Open a card to change how that tool looks in its Glowline tab.

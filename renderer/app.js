@@ -141,6 +141,7 @@ function neuesTerminal() {
 
 function waehleAgent(a, fokussieren) {
   if (!a || !agenten.includes(a)) return;
+  if (a.ungelesen && typeof agentGesehen === 'function') agentGesehen(a);
   if (aktiv !== a) {
     aktiv = a;
     term = a.term; fit = a.fit; sitzung = a.sitzung; aufgabe = a.aufgabe;
@@ -210,9 +211,17 @@ function zeichneAgenten() {
     zoom.addEventListener('click', (e) => { e.stopPropagation(); agentZoomen(agentZoom === a ? null : a); });
     const zu = elem('button', 'agent-zu', '✕');
     zu.title = 'Close this agent';
-    zu.addEventListener('click', (e) => { e.stopPropagation(); schliesseAgent(a); });
+    zu.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const arbeitet = a.zustand && a.zustand.art !== 'ruhe' && a.sitzung && !a.sitzung.beendet;
+      if (!arbeitet || zu.classList.contains('sicher')) { schliesseAgent(a); return; }
+      zu.classList.add('sicher');
+      zu.textContent = 'Close?';
+      zu.title = a.name + ' is still working – click again to stop and close it';
+      setTimeout(() => { if (zu.isConnected) { zu.classList.remove('sicher'); zu.textContent = '✕'; zu.title = 'Close this agent'; } }, 3000);
+    });
     knoepfe.append(zoom, zu);
-    a.kopf.append(elem('i', 'agent-punkt'), name, elem('span', 'agent-was', was), ...(ort ? [elem('span', 'agent-ort', ort)] : []), knoepfe);
+    a.kopf.append(elem('i', 'agent-punkt'), name, elem('span', 'agent-was', was), ...(ort ? [elem('span', 'agent-ort', ort)] : []), elem('span', 'agent-status'), knoepfe);
     a.kopf.ondblclick = (e) => { if (!e.target.closest('button, .agent-name, input')) agentZoomen(agentZoom === a ? null : a); };
   }
   // Reiter im Zoom: alle Agents, Klick wechselt
@@ -221,6 +230,7 @@ function zeichneAgenten() {
     for (const a of agenten) {
       const r = elem('button', 'agent-tab' + (a === agentZoom ? ' an' : ''));
       r.style.setProperty('--agent', a.farbe);
+      a.reiter = r;
       r.append(elem('i', 'agent-punkt'), elem('span', null, a.name));
       r.title = a.sitzung ? WERKZEUG_NAME[a.sitzung.tool] + ' · ' + (a.sitzung.cwd || '') : a.name;
       r.addEventListener('click', () => { agentZoom = a; waehleAgent(a, true); zeichneAgenten(); });
@@ -232,6 +242,7 @@ function zeichneAgenten() {
     agentReiter.append(alle);
   }
   if (window.glowlineBereit && typeof ansicht !== 'undefined') titelZeigen();
+  if (typeof agentenGeaendert === 'function') agentenGeaendert(); // Agent-Leiste, Zustand, Bridge-Liste (agentleiste.js)
   const nk = document.querySelector('#agent-neu');
   if (nk) nk.title = n >= AGENT_MAX ? `That’s the maximum of ${AGENT_MAX} agents` : 'New agent (Ctrl+Shift+N)';
 }
@@ -310,6 +321,7 @@ window.api.onExit((id, code) => {
 });
 
 async function starteSitzung(neu, a = aktiv) {
+  const lauf = a.startNr = (a.startNr || 0) + 1; // nur der neueste Start zaehlt (z. B. zweimal Enter im beendeten Terminal)
   const alt = a.sitzung;
   const tool = neu.tool || (alt && alt.tool) || cfg.defaultTool || 'claude';
   const ohneModell = tool === 'shell' || tool === 'glowline' || !!KONTO[tool];
@@ -321,7 +333,9 @@ async function starteSitzung(neu, a = aktiv) {
   }
   const cwd = neu.cwd || (alt && alt.cwd) || cfg.lastDir;
   // ohne Modell: Hinweis zum Modell-Server - ausser das Werkzeug fehlt, dann zeigt das Terminal die Installationshilfe
-  if (!model && !ohneModell && (await window.api.tools().catch(() => ({})))[tool] !== false) {
+  const fehltWerkzeug = !model && !ohneModell && (await window.api.tools().catch(() => ({})))[tool] === false;
+  if (lauf !== a.startNr || !agenten.includes(a)) return; // inzwischen neu gestartet oder geschlossen
+  if (!model && !ohneModell && !fehltWerkzeug) {
     if (alt && !alt.beendet && alt.id) window.api.kill(alt.id);
     a.sitzung = { id: null, kennung: null, tool, model: null, cwd, beendet: true };
     agentGeaendert(a);
@@ -343,7 +357,7 @@ async function starteSitzung(neu, a = aktiv) {
   try { a.fit.fit(); } catch {}
   const fortsetzen = neu.fortsetzen || null; // Chat aus dem Verlauf weiterfuehren
   const r = await window.api.spawn({ tool, model, cwd, cols: a.term.cols, rows: a.term.rows, aufgabe: a.aufgabe, fortsetzen });
-  if (!agenten.includes(a)) { window.api.kill(r.id); return; } // inzwischen geschlossen
+  if (!agenten.includes(a) || lauf !== a.startNr) { window.api.kill(r.id); return; } // inzwischen geschlossen oder neu gestartet
   a.sitzung = { id: r.id, kennung: r.tab, tool, model, cwd: r.cwd, beendet: false, fortsetzen };
   agentGeaendert(a);
   if (r.fehlt) hinweis('Installing ' + WERKZEUG_NAME[r.fehlt] + ' – it starts by itself when done');
@@ -446,12 +460,15 @@ function setzeChatFort(e) {
   // laeuft der Chat schon in einem Agent: dorthin wechseln
   const da = agenten.find((a) => a.sitzung && a.sitzung.fortsetzen === e.id && !a.sitzung.beendet);
   if (da) { if (agentZoom) agentZoom = da; waehleAgent(da, true); zeichneAgenten(); return; }
+  const beschaeftigt = aktiv && aktiv.zustand && aktiv.zustand.art !== 'ruhe' && aktiv.sitzung && !aktiv.sitzung.beendet;
+  if (beschaeftigt && agenten.length < AGENT_MAX) { neuerAgent({ tool: e.cli, cwd: e.cwd, fortsetzen: e.id }); return; }
   starteSitzung({ tool: e.cli, cwd: e.cwd, fortsetzen: e.id });
 }
 function verlaufZeigen(an) {
   $('#verlauf').classList.toggle('versteckt', !an);
   $('#verlauf-knopf').classList.toggle('an', an);
   if (an) { zeichneVerlauf(); ladeVerlauf(); }
+  if (typeof zeichneAgentZustand === 'function') zeichneAgentZustand(); // Punkt am Knopf nur bei geschlossener Leiste
 }
 function verlaufUmschalten() { const an = !vlOffen(); vlSpeichern({ offen: an }); verlaufZeigen(an); if (!an) fokus(); }
 $('#verlauf-knopf').addEventListener('click', verlaufUmschalten);
@@ -464,12 +481,15 @@ $('#vl-suche').addEventListener('keydown', (e) => {
 // Strg+Shift+H blendet den Verlauf ein/aus (auch aus dem Terminal heraus)
 document.addEventListener('keydown', (e) => {
   if (e.ctrlKey && e.shiftKey && !e.altKey && e.key.toLowerCase() === 'h') { e.preventDefault(); verlaufUmschalten(); }
-  // Strg+Shift+N: neuer Agent · Strg+Alt+1–9: zu Agent 1–9 wechseln
+  // Strg+Shift+N: neuer Agent · Strg+1–9: zu Agent 1–9 wechseln. Nicht Strg+Alt: das ist AltGr – damit tippt man
+  // auf deutscher Tastatur { [ ] } und @. Nur abfangen, wenn es den Agent gibt, sonst geht die Taste normal weiter.
   else if (e.ctrlKey && e.shiftKey && !e.altKey && e.key.toLowerCase() === 'n') { e.preventDefault(); oeffneAgentMenue(); }
-  else if (e.ctrlKey && e.altKey && !e.shiftKey && /^Digit[1-9]$/.test(e.code) && ansicht === 'terminal') {
-    const a = agenten[+e.code.slice(5) - 1];
+  else if (agentTaste(e)) {
+    const a = agenten[+e.key - 1];
     e.preventDefault();
-    if (a) { if (agentZoom) agentZoom = a; waehleAgent(a, true); zeichneAgenten(); }
+    if (agentZoom) agentZoom = a;
+    waehleAgent(a, true);
+    zeichneAgenten();
   }
 }, true);
 // neue Chats tauchen auf: beim Zurueckkommen ins Fenster und alle 20 s, solange die Leiste offen ist
@@ -517,6 +537,8 @@ function hinweis(text, ms) {
 }
 
 // ---------------- Tastatur ----------------
+const agentTaste = (e) => e.type === 'keydown' && e.ctrlKey && !e.altKey && !e.shiftKey && !e.metaKey && /^[1-9]$/.test(e.key)
+  && !e.getModifierState('AltGraph') && agenten.length > 1 && !!agenten[+e.key - 1] && ansicht === 'terminal';
 function terminalTaste(e, a) {
   if (e.type !== 'keydown') return true;
   const k = e.key.toLowerCase();
@@ -540,7 +562,7 @@ function terminalTaste(e, a) {
     return false;
   }
   if (e.ctrlKey && e.shiftKey && (k === 'h' || k === 'n')) return false; // Verlauf / neuer Agent (siehe document-keydown)
-  if (e.ctrlKey && e.altKey && /^[1-9]$/.test(e.key)) return false; // Agent wechseln
+  if (agentTaste(e)) return false; // Agent wechseln (siehe document-keydown)
   // Shift+Enter = neue Zeile in Claude Code / Codex
   if (e.shiftKey && e.key === 'Enter') { if (a.sitzung && !a.sitzung.beendet) window.api.write(a.sitzung.id, '\x1b\r'); e.preventDefault(); return false; }
   return true;
@@ -726,6 +748,10 @@ function zeichneEinstellungen() {
       z.querySelector('small').title = 'What an agent remembers for the current task – a note (always read) plus a searchable archive (a virtual extension of its context). Only this task: gone when you change the folder or quit Glowline.'
         + (geStand.text ? '\n\nNote:\n' + geStand.text : '');
     }
+    // Bridge: Agents sehen sich gegenseitig, schicken sich Nachrichten und lesen den Bildschirm der anderen (bruecke.js)
+    zeile('Agents work together', 'Bridge: agents you started side by side can see each other, send each other messages and read each other’s screen – e.g. one writes code and asks another for a review',
+      auswahl('bruecke', [['an', 'On'], ['aus', 'Off']], cfg.bruecke === 'aus' ? 'aus' : 'an',
+        (n) => n === 'On' ? 'Agents can talk to each other (new sessions)' : 'Bridge off – agents don’t see each other (new sessions)')).classList.add('einst-bruecke');
 
     // Kontext fuer LM-Studio-Modelle: Glowline laedt sie mit dieser Stufe (passt sie nicht in den Speicher, eine kleiner).
     // Ab 64k mit Zwischenstufen (Stufe + Haelfte): mehr Kontext kostet auf kleinen Grafikkarten Tempo

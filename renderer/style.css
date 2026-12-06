@@ -11,6 +11,7 @@
   --akzent: #ebe8e3;
   --gelb: #e8b04a;
   --rot: #ef5f58;
+  --gruen: #5fd39a;
   --mono: 'Cascadia Mono', 'Cascadia Code', Consolas, monospace;
   --sans: 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
 }
@@ -1153,3 +1154,54 @@ body.durchsicht .raster.mehrere .ag-feld { background: transparent; }
 #b-seite { display: flex; align-items: center; }
 .bib-leiste #b-seite .m-seite { height: 100%; align-items: center; }
 .bib-leiste #b-seite button { width: auto; border: 0; padding: 5px 12px; font-size: 12px; }
+
+/* ---------- Agent-Leiste (ueber dem Verlauf) und Aufleuchten: braucht dich / arbeitet / fertig ---------- */
+#ag-leiste { display: flex; flex-direction: column; gap: 4px; padding-bottom: 8px; border-bottom: 1px solid var(--linie); max-height: 58%; min-height: 0; flex: none; }
+#ag-leiste.versteckt { display: none; }
+#ag-zahl { font: 400 11px var(--mono); color: var(--sehrleise); }
+#ag-liste { overflow-y: auto; min-height: 0; display: flex; flex-direction: column; gap: 3px; margin-right: -4px; padding-right: 4px; scrollbar-width: thin; scrollbar-color: #2f2e2c transparent; }
+.ag-gruppe { font: 11px var(--sans); color: var(--sehrleise); padding: 6px 8px 2px; }
+.ag-gruppe i { font-style: normal; margin-left: 6px; opacity: .7; }
+.ag-gruppe[data-art="frage"] { color: var(--gelb); }
+.ag-gruppe[data-art="fertig"] { color: var(--gruen); }
+.ag-karte { padding: 7px 9px; border-radius: 9px; border: 1px solid transparent; cursor: pointer; }
+.ag-karte:hover { background: var(--bg2); }
+.ag-karte.an { background: var(--bg3); }
+.ag-k1 { display: flex; align-items: center; gap: 8px; }
+.ag-k1 b { flex: 1; min-width: 0; font: 600 12.5px var(--sans); color: var(--weiss); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ag-k1 span { flex: none; font: 11px var(--mono); color: var(--sehrleise); }
+.ag-k2, .ag-k3 { margin-left: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ag-k2 { font: 11px var(--mono); color: var(--sehrleise); margin-top: 2px; }
+.ag-k3 { font: 12px var(--sans); color: var(--leise); margin-top: 3px; }
+.ag-karte[data-zustand="frage"] { border-color: color-mix(in srgb, var(--gelb) 55%, transparent); background: color-mix(in srgb, var(--gelb) 8%, transparent); animation: ag-ruf 1.6s ease-in-out infinite; }
+.ag-karte[data-zustand="frage"] .ag-k3 { color: var(--text); white-space: normal; line-height: 1.4; }
+.ag-karte[data-zustand="fertig"] .ag-k3 { color: var(--gruen); }
+.ag-wahl { display: flex; gap: 6px; margin: 8px 0 1px 15px; }
+.ag-wahl button { font: 600 11.5px var(--sans); padding: 4px 13px; border-radius: 7px; border: 1px solid var(--linie); color: var(--text); background: var(--bg2); }
+.ag-wahl button:hover { border-color: #4a4845; }
+.ag-wahl button.ja { background: var(--gelb); border-color: var(--gelb); color: #1a1408; }
+.ag-wahl button.ja:hover { filter: brightness(1.1); }
+/* Punkt: pulsiert beim Arbeiten, blinkt gelb, wenn er dich braucht, gruen, wenn er fertig ist */
+[data-zustand="arbeitet"] .agent-punkt { animation: ag-puls 1.3s ease-in-out infinite; }
+[data-zustand="frage"] .agent-punkt { background: var(--gelb); box-shadow: 0 0 0 3px color-mix(in srgb, var(--gelb) 28%, transparent); animation: ag-blink 1s steps(2, jump-none) infinite; }
+[data-zustand="fertig"] .agent-punkt { background: var(--gruen); box-shadow: 0 0 0 3px color-mix(in srgb, var(--gruen) 22%, transparent); }
+.raster.mehrere .ag-feld[data-zustand="frage"] { border-color: var(--gelb); animation: ag-rahmen 1.6s ease-in-out infinite; }
+.raster.mehrere .ag-feld[data-zustand="fertig"]:not(.aktiv) { border-color: color-mix(in srgb, var(--gruen) 45%, var(--linie)); }
+.agent-status { flex: none; font: 11px var(--mono); color: var(--sehrleise); }
+.agent-status:empty { display: none; }
+[data-zustand="frage"] > .agent-kopf .agent-status { color: #1a1408; background: var(--gelb); padding: 1px 8px; border-radius: 999px; font-weight: 600; }
+[data-zustand="fertig"] > .agent-kopf .agent-status { color: var(--gruen); }
+.agent-tab[data-zustand="frage"] { color: var(--gelb); border-color: color-mix(in srgb, var(--gelb) 50%, transparent); animation: ag-ruf 1.6s ease-in-out infinite; }
+.agent-knoepfe .agent-zu.sicher { width: auto; padding: 0 7px; color: #1a1408; background: var(--rot); font-weight: 600; font-size: 11px; }
+.ag-feld:has(.agent-zu.sicher) .agent-knoepfe { opacity: 1; }
+#verlauf-knopf { position: relative; }
+#verlauf-knopf.ruft { color: var(--gelb); }
+#verlauf-knopf.ruft::after { content: ''; position: absolute; top: 1px; right: 2px; width: 7px; height: 7px; border-radius: 50%; background: var(--gelb); animation: ag-blink 1s steps(2, jump-none) infinite; }
+@keyframes ag-puls { 50% { opacity: .3; transform: scale(.7); } }
+@keyframes ag-blink { 50% { opacity: .25; } }
+@keyframes ag-rahmen { 50% { box-shadow: 0 0 0 3px color-mix(in srgb, var(--gelb) 32%, transparent); } }
+@keyframes ag-ruf { 50% { box-shadow: 0 0 0 2px color-mix(in srgb, var(--gelb) 28%, transparent); } }
+@media (prefers-reduced-motion: reduce) { [data-zustand] .agent-punkt, .ag-karte, .ag-feld, .agent-tab, #verlauf-knopf.ruft::after { animation: none !important; } }
+.ag-karte.knapp { padding: 5px 9px; }
+.ag-k1 b:has(+ .ag-was) { flex: none; max-width: 45%; }
+.ag-was { flex: 1; min-width: 0; font: normal 11px var(--mono); color: var(--sehrleise); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

@@ -776,6 +776,12 @@ function cliEinst(tool) {
   return e;
 }
 
+// Dateien je Agent (MCP-Liste, Zusatz-Prompt): mehrere Agents starten fast gleichzeitig – aus einer gemeinsamen Datei
+// koennte das Programm des einen schon die Angaben des naechsten lesen (z. B. dessen Arbeitsgedaechtnis)
+const tabOrdner = () => path.join(app.getPath('userData'), 'tabs');
+function tabDatei(tab, name) { fs.mkdirSync(tabOrdner(), { recursive: true }); return path.join(tabOrdner(), String(tab).replace(/[^\w-]/g, '') + '-' + name); }
+function tabDateienWeg(tab) { try { for (const n of fs.readdirSync(tabOrdner())) if (n.startsWith(tab + '-')) fs.rmSync(path.join(tabOrdner(), n), { force: true }); } catch {} }
+
 async function baueBefehl(tool, modellId, tab, aufgabe, fortsetzen) {
   const { backend, model } = teileModell(modellId || cfg.defaultModel || '');
   // Seitenleiste "History": diese Sitzung des Werkzeugs weiterfuehren (ID landet in der Befehlszeile – nur harmlose Zeichen)
@@ -819,6 +825,7 @@ async function baueBefehl(tool, modellId, tab, aufgabe, fortsetzen) {
   const mitStudio = studio.status().eingerichtet; // Agenten bekommen die Studio-Werkzeuge (MCP)
   const mitGehirn = !LINK_APP && !!gehirn.aktiv(); // und den Obsidian-Vault – Lesen und Schreiben ohne Nachfrage
   const mitGedaechtnis = !LINK_APP && cfg.arbeitsgedaechtnis !== false && cfg.arbeitsgedaechtnis !== 'aus' && gedaechtnis.gueltig(aufgabe); // und ein Arbeitsgedaechtnis fuer diese Aufgabe
+  const mitBruecke = !LINK_APP && cfg.bruecke !== 'aus' && /^t\d+$/.test(tab); // und die Bridge zu den anderen Agents (bruecke.js)
   if (tool === 'claude') {
     if (!wolke) {
       Object.assign(env, cfg.claude.env, { ANTHROPIC_BASE_URL: basis, ANTHROPIC_AUTH_TOKEN: 'glowline' });
@@ -858,16 +865,17 @@ async function baueBefehl(tool, modellId, tab, aufgabe, fortsetzen) {
     const einstPfad = path.join(app.getPath('userData'), 'claude-settings.json');
     fs.writeFileSync(einstPfad, JSON.stringify(einst, null, 2));
     a.push('--settings', q(einstPfad));
-    if (mitStudio || mitGehirn || mitGedaechtnis) {
+    if (mitStudio || mitGehirn || mitGedaechtnis || mitBruecke) {
       const server = {};
       if (mitStudio) server['glowline-studio'] = { type: 'http', url: agenten.url() };
       if (mitGehirn) server['glowline-obsidian'] = { type: 'http', url: agenten.urlObsidian() };
       if (mitGedaechtnis) server['glowline-memory'] = { type: 'http', url: agenten.urlGedaechtnis(aufgabe) };
-      const mcpPfad = path.join(app.getPath('userData'), 'claude-mcp.json');
+      if (mitBruecke) server['glowline-agents'] = { type: 'http', url: agenten.urlBruecke(tab) };
+      const mcpPfad = tabDatei(tab, 'claude-mcp.json');
       fs.writeFileSync(mcpPfad, JSON.stringify({ mcpServers: server }, null, 2));
       a.push('--mcp-config', q(mcpPfad));
       // ohne Nachfrage; mit = – sonst schluckt die Liste folgende Argumente
-      const frei = [mitGehirn && 'mcp__glowline-obsidian', mitGedaechtnis && 'mcp__glowline-memory'].filter(Boolean);
+      const frei = [mitGehirn && 'mcp__glowline-obsidian', mitGedaechtnis && 'mcp__glowline-memory', mitBruecke && 'mcp__glowline-agents'].filter(Boolean);
       if (frei.length) a.push('--allowedTools=' + frei.join(','));
     }
     // Zusatz zum System-Prompt: eigene Datei des Nutzers + Startanweisung fuers Arbeitsgedaechtnis (sonst liest
@@ -876,7 +884,7 @@ async function baueBefehl(tool, modellId, tab, aufgabe, fortsetzen) {
     if (cfg.claude.systemPromptFile && fs.existsSync(cfg.claude.systemPromptFile)) { try { anhang.push(fs.readFileSync(cfg.claude.systemPromptFile, 'utf8')); } catch {} }
     if (mitGedaechtnis) anhang.push('This session belongs to a task with a working memory (glowline-memory MCP server). Before doing anything else in this session – and again after the context was cleared or compacted – call mcp__glowline-memory__read_memory. Keep the memory note current while you work, and save details (analyses, docs you read, logs, findings) with mcp__glowline-memory__archive_save if it is available. When the user asks about earlier work, search with mcp__glowline-memory__archive_search before saying you do not know.');
     if (anhang.length) {
-      const anhangPfad = path.join(app.getPath('userData'), 'claude-anhang.md');
+      const anhangPfad = tabDatei(tab, 'claude-anhang.md');
       fs.writeFileSync(anhangPfad, anhang.join('\n\n'));
       a.push('--append-system-prompt-file', q(anhangPfad));
     }
@@ -929,6 +937,7 @@ async function baueBefehl(tool, modellId, tab, aufgabe, fortsetzen) {
     if (mitStudio) oc.mcp = { 'glowline-studio': { type: 'remote', url: agenten.url(), enabled: true, timeout: 1800000 } };
     if (mitGehirn) oc.mcp = { ...(oc.mcp || {}), 'glowline-obsidian': { type: 'remote', url: agenten.urlObsidian(), enabled: true } };
     if (mitGedaechtnis) oc.mcp = { ...(oc.mcp || {}), 'glowline-memory': { type: 'remote', url: agenten.urlGedaechtnis(aufgabe), enabled: true } };
+    if (mitBruecke) oc.mcp = { ...(oc.mcp || {}), 'glowline-agents': { type: 'remote', url: agenten.urlBruecke(tab), enabled: true, timeout: 960000 } };
     // Start-Modus: Bearbeiten ohne Nachfrage / nur planen ueber die Konfiguration, „ohne Fragen“ per --auto
     const ocModus = cliEinst('opencode').modus;
     if (ocModus === 'edits') oc.permission = { edit: 'allow', bash: 'ask', webfetch: 'ask' };
@@ -941,12 +950,13 @@ async function baueBefehl(tool, modellId, tab, aufgabe, fortsetzen) {
     // Qwen Code spricht OpenAI-Format: lokale Modelle und Cloud-Schluessel laufen ueber den Proxy
     const a = [q(exe), '--openai-base-url', q(basis + '/v1'), '--openai-api-key', 'glowline', '-m', q(model)];
     if (fort) a.push('--resume', q(fort));
-    if (mitStudio || mitGehirn || mitGedaechtnis) {
+    if (mitStudio || mitGehirn || mitGedaechtnis || mitBruecke) {
       const server = {};
       if (mitStudio) server['glowline-studio'] = { httpUrl: agenten.url(), timeout: 1800000 };
+      if (mitBruecke) server['glowline-agents'] = { httpUrl: agenten.urlBruecke(tab), trust: true, timeout: 960000 };
       if (mitGehirn) server['glowline-obsidian'] = { httpUrl: agenten.urlObsidian(), trust: true }; // trust = ohne Nachfrage
       if (mitGedaechtnis) server['glowline-memory'] = { httpUrl: agenten.urlGedaechtnis(aufgabe), trust: true };
-      const mcpPfad = path.join(app.getPath('userData'), 'qwen-mcp.json');
+      const mcpPfad = tabDatei(tab, 'qwen-mcp.json');
       fs.writeFileSync(mcpPfad, JSON.stringify({ mcpServers: server }, null, 2));
       a.push('--mcp-config', q(mcpPfad));
     }
@@ -969,6 +979,7 @@ async function baueBefehl(tool, modellId, tab, aufgabe, fortsetzen) {
 
   if (tool === 'codex' && zeile && mitStudio) zeile += ` -c ${q(`mcp_servers.glowline_studio.url="${agenten.url()}"`)} -c mcp_servers.glowline_studio.tool_timeout_sec=1800`;
   if (tool === 'codex' && zeile && mitGedaechtnis) zeile += ` -c ${q(`mcp_servers.glowline_memory.url="${agenten.urlGedaechtnis(aufgabe)}"`)} -c ${q('mcp_servers.glowline_memory.default_tools_approval_mode="approve"')}`;
+  if (tool === 'codex' && zeile && mitBruecke) zeile += ` -c ${q(`mcp_servers.glowline_agents.url="${agenten.urlBruecke(tab)}"`)} -c ${q('mcp_servers.glowline_agents.default_tools_approval_mode="approve"')} -c mcp_servers.glowline_agents.tool_timeout_sec=960`;
   if (tool === 'codex' && zeile && mitGehirn) zeile += ` -c ${q(`mcp_servers.glowline_obsidian.url="${agenten.urlObsidian()}"`)} -c ${q('mcp_servers.glowline_obsidian.default_tools_approval_mode="approve"')}`;
   const args = zeile ? ['-NoLogo', '-NoProfile', '-NoExit', '-Command', zeile] : ['-NoLogo'];
   if (exe && /\.ps1$/i.test(exe)) args.splice(2, 0, '-ExecutionPolicy', 'Bypass');
@@ -1165,12 +1176,13 @@ ipcMain.handle('pty:spawn', async (_e, o) => {
     // Werkzeug wurde eben installiert: Oberflaeche startet es neu
     if (fehlt) { ende = (ende + d.replace(/\x1b\[[0-9;?]*[A-Za-z]/g, '')).slice(-300); if (ende.includes(FERTIG_MARKE)) { ende = ''; setTimeout(() => sende('werkzeug:installiert', id, fehlt), 400); } }
     blase.schirm(tab, d);
+    ausgabeMerken(tab);
     puffer += d;
     if (geplant) return;
     geplant = true;
     setTimeout(() => { sende('pty:data', id, puffer); puffer = ''; geplant = false; }, 8);
   });
-  p.onExit(({ exitCode }) => { ptys.delete(id); blase.weg(tab); setTimeout(() => sende('pty:exit', id, exitCode), 20); });
+  p.onExit(({ exitCode }) => { ptys.delete(id); blase.weg(tab); aktivitaet.delete(tab); tabDateienWeg(tab); setTimeout(() => sende('pty:exit', id, exitCode), 20); });
   ptys.set(id, p);
   blase.werkzeug(tab, o.tool);
   if (o.model) cfg.defaultModel = o.model;
@@ -1179,14 +1191,76 @@ ipcMain.handle('pty:spawn', async (_e, o) => {
   speichereConfig();
   return { id, tab, cwd, fehlt };
 });
-ipcMain.on('pty:write', (_e, id, d) => { const p = ptys.get(id); if (p) { p.write(d); blase.eingabe('t' + id, d); } });
+ipcMain.on('pty:write', (_e, id, d) => { const p = ptys.get(id); if (p) { p.write(d); blase.eingabe('t' + id, d); eingabeMerken('t' + id, d); } });
 ipcMain.on('pty:resize', (_e, id, c, r) => { const p = ptys.get(id); if (p && c > 0 && r > 0) try { p.resize(c, r); } catch {} });
 // ganzen Baum beenden: manche Werkzeuge (z. B. Cline) laufen sonst nach dem Wechsel im Hintergrund weiter
 function ptyWeg(p) {
   try { execFileSync('taskkill', ['/PID', String(p.pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore', timeout: 5000 }); } catch {}
   try { p.kill(); } catch {}
 }
-ipcMain.on('pty:kill', (_e, id) => { const p = ptys.get(id); if (p) { ptys.delete(id); ptyWeg(p); } blase.weg('t' + id); });
+ipcMain.on('pty:kill', (_e, id) => { const p = ptys.get(id); if (p) { ptys.delete(id); ptyWeg(p); } blase.weg('t' + id); aktivitaet.delete('t' + id); tabDateienWeg('t' + id); });
+
+// ---------- Mehrere Agents: Zustand je Agent (Agent-Leiste, Aufleuchten) und die Bridge zwischen ihnen ----------
+// Arbeitet ein Agent? Der Proxy weiss es genau (Anfragen mit Werkzeugen, blase.js). Ohne Proxy (z. B. Codex mit
+// ChatGPT-Konto): laufende Ausgabe, die laenger als 1,5 s anhaelt und nicht nur das Echo des Getippten ist.
+const aktivitaet = new Map(); // tab -> { start, aus, ein }
+function ausgabeMerken(tab) {
+  const j = Date.now(), a = aktivitaet.get(tab) || {};
+  if (!a.aus || j - a.aus > 1000) a.start = j;
+  a.aus = j;
+  aktivitaet.set(tab, a);
+}
+function eingabeMerken(tab, d) {
+  // Fokus rein/raus und Maus-Meldungen schickt das Terminal von selbst – das ist kein Tippen
+  if (typeof d === 'string' && !d.replace(/\x1b\[[IO]/g, '').replace(/\x1b\[<[\d;]+[mM]/g, '').replace(/\x1b\[M[\s\S]{3}/g, '')) return;
+  const a = aktivitaet.get(tab) || {};
+  a.ein = Date.now();
+  aktivitaet.set(tab, a);
+}
+function agentZustand(tab) {
+  const T = blase.tabs.get(tab), ak = aktivitaet.get(tab) || {}, j = Date.now();
+  if (T && T.frage) return { art: 'frage', titel: T.frage.titel, info: T.frage.info, optionen: T.frage.optionen };
+  const proxy = T && T.seit && (T.laeuft || T.nachlauf || (T.werkzeug && j - T.werkzeug.zeit < 90000));
+  const schirm = ak.aus && j - ak.aus < 1500 && ak.aus - ak.start > 1500 && ak.aus - (ak.ein || 0) > 1000;
+  if (proxy || schirm) {
+    const unter = T && T.werkzeug && proxy ? T.werkzeug.name + (T.werkzeug.info ? '  ' + T.werkzeug.info : '') : '';
+    return { art: 'arbeitet', unter, seit: (proxy && T.seit) || ak.start, ki: !!proxy };
+  }
+  return { art: 'ruhe' };
+}
+let agentListe = []; // vom Fenster: [{ tab, name, tool, model, cwd }] in der Reihenfolge der Agents
+ipcMain.on('agenten:liste', (_e, l) => {
+  if (!Array.isArray(l)) return;
+  agentListe = l.slice(0, 32).filter((a) => a && /^t\d+$/.test(a.tab)).map((a) => ({ tab: a.tab, name: String(a.name || '').slice(0, 24), tool: String(a.tool || ''), model: a.model ? String(a.model) : null, cwd: String(a.cwd || '') }));
+});
+// Freigabe direkt aus der Agent-Leiste (Allow / Deny) – nur die Tasten, die die Frage anbietet
+ipcMain.handle('agent:antwort', (_e, tab, taste) => blase.antworte(String(tab), String(taste)));
+const fensterJs = (code) => (win && !win.isDestroyed() ? win.webContents.executeJavaScript(code, true) : Promise.reject(new Error('Glowline window is closed')));
+const bruecke = require('./bruecke').erstellen({
+  liste: () => agentListe.filter((a) => ptys.has(Number(a.tab.slice(1)))),
+  zustand: agentZustand,
+  lesen: (tab, n) => fensterJs(`brueckeLesen(${JSON.stringify(tab)}, ${+n || 60})`),
+  zustellen: (tab, t, von) => fensterJs(`brueckeZustellen(${JSON.stringify(tab)}, ${JSON.stringify(t)}, ${JSON.stringify(von)})`),
+  eingabeZeit: (tab) => (aktivitaet.get(tab) || {}).ein || 0,
+  test: !!process.env.GLOWLINE_TEST,
+});
+agenten.setzeBruecke(bruecke);
+// Zustand ans Fenster schicken, wenn er sich aendert; braucht ein Agent dich und Glowline ist hinten: Taskleiste blinkt
+let letzterZustand = '', fragenVorher = 0;
+setInterval(() => {
+  const z = {};
+  for (const id of ptys.keys()) {
+    const tab = 't' + id, x = agentZustand(tab), w = bruecke.wartend(tab);
+    z[tab] = w ? { ...x, wartend: w } : x;
+  }
+  const s = JSON.stringify(z);
+  const fragen = Object.values(z).filter((x) => x.art === 'frage').length;
+  if (fragen > fragenVorher && win && !win.isDestroyed() && !win.isFocused() && !process.env.GLOWLINE_TEST) win.flashFrame(true);
+  fragenVorher = fragen;
+  if (s === letzterZustand) return;
+  letzterZustand = s;
+  if (win && !win.isDestroyed()) win.webContents.send('agenten:zustand', z);
+}, 500).unref?.();
 
 ipcMain.handle('models:list', () => modellListe(true));
 // Seitenleiste "History": Chats aller CLIs (nur gelesen)
@@ -1667,6 +1741,7 @@ function fenster() {
   win.webContents.on('will-navigate', (e) => e.preventDefault());
   // Bubble: weg, sobald man in Glowline ist – wieder da, wenn man woanders hingeht
   for (const ev of ['focus', 'blur', 'minimize', 'restore', 'hide', 'show']) win.on(ev, () => blase.aendern());
+  win.on('focus', () => { try { win.flashFrame(false); } catch {} });
   // Ampel oben links: grau, wenn das Fenster keinen Fokus hat; gruener Knopf weiss, ob maximiert
   win.windowsKnoepfe = windowsKnoepfe();
   win.durchsichtKlar = durchsichtKlar();
@@ -1892,17 +1967,17 @@ async function testLauf(ordner) {
       const st = studio.status;
       studio.status = () => ({ ...st(), eingerichtet: false });
       const b = await baueBefehl('claude', 'ollama/test:1b', 'gehirntest');
-      const cmcp = JSON.parse(fs.readFileSync(path.join(app.getPath('userData'), 'claude-mcp.json'), 'utf8'));
+      const cmcp = JSON.parse(fs.readFileSync(tabDatei('gehirntest', 'claude-mcp.json'), 'utf8'));
       const cx = await baueBefehl('codex', 'ollama/test:1b', 'gehirntest');
       const qw = await baueBefehl('qwen', 'ollama/test:1b', 'gehirntest');
-      const qmcp = JSON.parse(fs.readFileSync(path.join(app.getPath('userData'), 'qwen-mcp.json'), 'utf8'));
+      const qmcp = JSON.parse(fs.readFileSync(tabDatei('gehirntest', 'qwen-mcp.json'), 'utf8'));
       studio.status = st;
       const z = (x) => x.args[x.args.length - 1];
       console.log('GEHIRN AGENTEN', /--allowedTools=mcp__glowline-obsidian/.test(z(b)) && cmcp.mcpServers['glowline-obsidian'] && !cmcp.mcpServers['glowline-studio']
         && /glowline_obsidian\.default_tools_approval_mode="approve"/.test(z(cx)) && qmcp.mcpServers['glowline-obsidian'].trust === true ? 'ok' : 'FEHLT ' + z(b) + ' | ' + z(cx));
       // Fenster: Chips unter der Antwort + "Save to Obsidian"
       await js(`gehirnPruefen()`); await warte(500);
-      await js(`zeigeWorkspace('auto'); const v = chat.verlaeufe[chat.modus] || (chat.verlaeufe[chat.modus] = []); v.length = 0; v.push({ role: 'user', content: 'Python Benachrichtigung?' }, { role: 'assistant', content: '# Benachrichtigungen\\n\\nNimm winotify.', modell: 'test', frage: 'Python Benachrichtigung?', notizen: [{ rel: 'Wissen/Python unter Windows.md', titel: 'Python unter Windows' }] }); zeichneChat()`);
+      await js(`zeigeWorkspace('auto'); { const v = chat.verlaeufe[chat.modus] || (chat.verlaeufe[chat.modus] = []); v.length = 0; v.push({ role: 'user', content: 'Python Benachrichtigung?' }, { role: 'assistant', content: '# Benachrichtigungen\\n\\nNimm winotify.', modell: 'test', frage: 'Python Benachrichtigung?', notizen: [{ rel: 'Wissen/Python unter Windows.md', titel: 'Python unter Windows' }] }); } zeichneChat()`);
       await warte(800); await bild('gehirn-chat');
       const chips = await js(`[...document.querySelectorAll('.n-notizen button')].map((b) => b.textContent).join(',')`);
       await js(`[...document.querySelectorAll('.n-fuss button')].find((b) => b.textContent === 'Save to Obsidian').click()`);
@@ -1959,14 +2034,14 @@ async function testLauf(ordner) {
       studio.status = () => ({ ...st(), eingerichtet: false }); cfg.obsidian = 'aus';
       const z = (x) => x.args[x.args.length - 1];
       const b = await baueBefehl('claude', 'ollama/test:1b', 'gedtest', id);
-      const cmcp = JSON.parse(fs.readFileSync(path.join(app.getPath('userData'), 'claude-mcp.json'), 'utf8'));
+      const cmcp = JSON.parse(fs.readFileSync(tabDatei('gedtest', 'claude-mcp.json'), 'utf8'));
       const cx = await baueBefehl('codex', 'ollama/test:1b', 'gedtest', id);
       await baueBefehl('qwen', 'ollama/test:1b', 'gedtest', id);
-      const qmcp = JSON.parse(fs.readFileSync(path.join(app.getPath('userData'), 'qwen-mcp.json'), 'utf8'));
+      const qmcp = JSON.parse(fs.readFileSync(tabDatei('gedtest', 'qwen-mcp.json'), 'utf8'));
       cfg.arbeitsgedaechtnis = 'aus';
       const ohne = await baueBefehl('claude', 'ollama/test:1b', 'gedtest', id);
       cfg.arbeitsgedaechtnis = '256k'; studio.status = st; cfg.obsidian = ob;
-      console.log('GEDAECHTNIS AGENTEN', /--allowedTools=mcp__glowline-memory/.test(z(b)) && /--append-system-prompt-file/.test(z(b)) && /read_memory/.test(fs.readFileSync(path.join(app.getPath('userData'), 'claude-anhang.md'), 'utf8')) && cmcp.mcpServers['glowline-memory'].url.endsWith('/gedaechtnis/' + id)
+      console.log('GEDAECHTNIS AGENTEN', /--allowedTools=mcp__glowline-memory/.test(z(b)) && /--append-system-prompt-file/.test(z(b)) && /read_memory/.test(fs.readFileSync(tabDatei('gedtest', 'claude-anhang.md'), 'utf8')) && cmcp.mcpServers['glowline-memory'].url.endsWith('/gedaechtnis/' + id)
         && /glowline_memory\.default_tools_approval_mode="approve"/.test(z(cx)) && qmcp.mcpServers['glowline-memory'].trust === true && !/--allowedTools|--mcp-config|--append-system-prompt/.test(z(ohne)) ? 'ok' : 'FEHLT ' + z(b) + ' | ' + z(ohne));
       // Kein Memory-Knopf mehr in der Leiste: Stand + "Forget" + Groesse stehen in ⚙ Settings → Agents & tools → Working memory
       await js(`zeigeTerminal && zeigeTerminal(); aufgabe = '${id}'; 1`).catch(() => js(`aufgabe = '${id}'; 1`));
@@ -2092,7 +2167,7 @@ async function testLauf(ordner) {
       };
       const rechts = await klickAuf(win.webContents, '#chat-text');
       // eingebettete App
-      await js(`zeigeTerminal(); document.querySelector('#apps').classList.remove('versteckt'); document.querySelector('#apps-leer').classList.add('versteckt'); const v = document.querySelector('#apps-view'); v.classList.remove('versteckt'); v.src = 'data:text/html,<input id=x autofocus>'; 1`); await warte(1500);
+      await js(`zeigeTerminal(); document.querySelector('#apps').classList.remove('versteckt'); document.querySelector('#apps-leer').classList.add('versteckt'); { const v = document.querySelector('#apps-view'); v.classList.remove('versteckt'); v.src = 'data:text/html,<input id=x autofocus>'; } 1`); await warte(1500);
       const gast = require('electron').webContents.getAllWebContents().find((w) => w.getType() === 'webview');
       let app = 'kein webview';
       let rechtsApp = '-';
@@ -2944,6 +3019,7 @@ async function testLauf(ordner) {
     if (was.includes('leertaste')) {
       // Leertaste in den Terminal-Tabs: kurz = Leerzeichen, gehalten = Aufnahme → Text eingefuegt, Esc bricht ab, aus = normal
       await js(`zeigeTerminal(); window.__lt = { getippt: [], eingefuegt: [] };
+        window.__ltAlt = { ltTippen, aufnahmeStart, aufnahmeStopp, term, paste: term.paste };
         window.__altSitzung = sitzung; sitzung = { id: 'test', tool: 'claude', beendet: false };
         hz.st = Object.assign({}, hz.st, { bereit: true }); cfg.leertasteSprechen = true;
         ltTippen = (t) => window.__lt.getippt.push(t);
@@ -2980,7 +3056,8 @@ async function testLauf(ordner) {
       await js(`window.__lt = { getippt: [], eingefuegt: [] }; cfg.leertasteSprechen = false; term.focus(); 1`);
       await taste('keyDown'); await warte(600); await taste('keyUp'); await warte(200);
       const aus = await stand();
-      await js(`cfg.leertasteSprechen = true; sitzung = window.__altSitzung; 1`);
+      // Attrappen zurueck, sonst landen spaetere Tests (terminal, agenten) in ihnen
+      await js(`cfg.leertasteSprechen = true; sitzung = window.__altSitzung; ({ ltTippen, aufnahmeStart, aufnahmeStopp } = window.__ltAlt); window.__ltAlt.term.paste = window.__ltAlt.paste; 1`);
       const ok = kurz.startsWith('{"getippt":[" "],"eingefuegt":[]}') && waehrend.includes('aktiv=true anzeige=true') && waehrend.startsWith('{"getippt":[],')
         && gehalten.startsWith('{"getippt":[],"eingefuegt":["hallo welt"]}') && gehalten.includes('aktiv=false anzeige=false')
         && esc.startsWith('{"getippt":[],"eingefuegt":[]}') && esc.includes('aktiv=false')
@@ -3519,6 +3596,10 @@ async function testLauf(ordner) {
       e.eins = await js(`agenten.length + '|' + el.classList.contains('mehrere') + '|' + getComputedStyle(aktiv.kopf).display`);
       await js(`neuerAgent({ tool: 'shell' }).then(() => 1)`); await warte(2500);
       e.zwei = await js(`agenten.length + '|' + el.classList.contains('mehrere') + '|' + (aktiv === agenten[1]) + '|' + (sitzung === agenten[1].sitzung) + '|' + (agenten[0].sitzung.id !== agenten[1].sitzung.id) + '|' + agenten.map((a) => a.name).join(',')`);
+      // beim zweiten Agent geht die Leiste einmal von selbst auf: oben "Agents", darunter der Verlauf
+      e.leisteAuf = await js(`!$('#verlauf').classList.contains('versteckt') + '|' + !$('#ag-leiste').classList.contains('versteckt') + '|' + $('#ag-liste').querySelectorAll('.ag-karte').length + '|' + $('#ag-zahl').textContent`);
+      await bild('ag-leiste-zwei');
+      await js(`verlaufZeigen(false); 1`); await warte(300);
       await js(`window.api.write(agenten[0].sitzung.id, 'echo ERSTER-' + 'AGENT\\r'); window.api.write(agenten[1].sitzung.id, 'echo ZWEITER-' + 'AGENT\\r'); 1`); await warte(2500);
       const t0 = await textVon(0), t1 = await textVon(1);
       e.getrennt = /ERSTER-AGENT/.test(t0) && !/ZWEITER-AGENT/.test(t0) && /ZWEITER-AGENT/.test(t1) && !/ERSTER-AGENT/.test(t1);
@@ -3551,11 +3632,88 @@ async function testLauf(ordner) {
       await js(`window.api.write(agenten[6].sitzung.id, 'echo SIEBTER-' + 'AGENT\\r'); 1`); await warte(1500);
       e.siebter = /SIEBTER-AGENT/.test(await textVon(6)) && !/SIEBTER-AGENT/.test(await textVon(5));
       await bild('ag-acht');
-      // Zoom: nur einer gross, oben Reiter; Strg+Alt+4 wechselt zu Agent 4
+      // Braucht dich: Freigabe-Frage am Bildschirm (wie bei Claude Code) -> Rahmen blinkt, Karte oben mit Allow/Deny, Punkt am Knopf
+      const kennung = async (i) => js(`agenten[${i}].sitzung.kennung`);
+      const k2 = await kennung(2);
+      blase.werkzeug(k2, 'claude');
+      blase.schirm(k2, '\x1b[2J\x1b[1;1H Bash command\r\n\r\n   npm test\r\n\r\n Do you want to proceed?\r\n ❯ 1. Yes\r\n   2. No\r\n');
+      await warte(1300);
+      e.frage = await js(`agenten[2].box.dataset.zustand + '|' + agenten[2].kopf.querySelector('.agent-status').textContent + '|' + $('#verlauf-knopf').classList.contains('ruft')`);
+      await js(`verlaufZeigen(true); 1`); await warte(300);
+      e.frageKarte = await js(`(() => { const k = $('#ag-liste .ag-karte'); return $('#ag-liste .ag-gruppe').dataset.art + '|' + k.dataset.nr + '|' + [...k.querySelectorAll('.ag-wahl button')].map((b) => b.textContent).join(',') + '|' + /proceed/.test(k.textContent) + '|' + $('#verlauf-knopf').classList.contains('ruft'); })()`);
+      await bild('ag-braucht-dich');
+      await js(`$('#ag-liste .ag-wahl button.ja').click(); 1`); await warte(1200);
+      e.erlaubt = (blase.letzteAntwort && blase.letzteAntwort.tab === k2 && blase.letzteAntwort.taste === '\r') + '|' + await js(`agenten[2].box.dataset.zustand`);
+      blase.werkzeug(k2, 'shell');
+      // Arbeitet (laufende Ausgabe ohne Proxy) -> Zeit im Kopf; danach "Done", bis man hinschaut
+      await js(`window.api.write(agenten[4].sitzung.id, '1..45 | % { Start-Sleep -Milliseconds 100; "zeile $_" }\\r'); 1`);
+      await warte(2600);
+      e.arbeitet = await js(`agenten[4].box.dataset.zustand + '|' + /^\\d+:\\d\\d/.test(agenten[4].kopf.querySelector('.agent-status').textContent) + '|' + [...$('#ag-liste').querySelectorAll('.ag-gruppe')].map((g) => g.dataset.art).join(',')`);
+      await bild('ag-arbeitet');
+      await warte(5000);
+      e.fertig = await js(`agenten[4].box.dataset.zustand + '|' + agenten[4].ungelesen + '|' + [...$('#ag-liste').querySelectorAll('.ag-gruppe')].map((g) => g.dataset.art).join(',')`);
+      await js(`$('#ag-liste .ag-karte[data-zustand="fertig"]').click(); 1`); await warte(400);
+      e.gesehen = await js(`(aktiv === agenten[4]) + '|' + agenten[4].ungelesen + '|' + agenten[4].box.dataset.zustand`);
+      // Tasten: Strg+5 wechselt; AltGr (= Strg+Alt) tippt weiter { [ ] } und wird nie abgefangen; Strg+9 gibt es nicht -> geht durch
+      const druck = (o) => js(`(() => { const ev = new KeyboardEvent('keydown', { ...${JSON.stringify(o)}, bubbles: true, cancelable: true }); document.dispatchEvent(ev); return ev.defaultPrevented; })()`);
+      e.strg5 = (await druck({ key: '5', code: 'Digit5', ctrlKey: true })) + '|' + await js(`aktiv === agenten[4]`);
+      e.altgr = [await druck({ key: '{', code: 'Digit7', ctrlKey: true, altKey: true }), await druck({ key: '7', code: 'Digit7', ctrlKey: true, altKey: true }), await druck({ key: '9', code: 'Digit9', ctrlKey: true })].join('|') + '|' + await js(`aktiv === agenten[4]`);
+      // Bridge: Agents sehen sich, schicken sich Nachrichten (Schlange, solange das Ziel beschaeftigt ist), lesen den Bildschirm
+      const k0 = await kennung(0), k1 = await kennung(1);
+      const ruf = async (tab, name, args) => { const r = await fetch(agenten.urlBruecke(tab), { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } }) }); const j = await r.json(); return (j.result.isError ? 'FEHLER ' : '') + j.result.content[0].text; };
+      const init = await (await fetch(agenten.urlBruecke(k0), { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize', params: {} }) })).json();
+      const namen = JSON.parse(await js(`JSON.stringify(agenten.map((a) => a.name))`));
+      e.bInit = init.result.serverInfo.name;
+      const liste = await ruf(k0, 'list_agents', {});
+      e.bListe = liste.startsWith('You are ' + namen[0]) && namen.slice(1).every((n) => liste.includes('- ' + n + ':'));
+      e.bSelbst = /^FEHLER That is you/.test(await ruf(k0, 'send_message', { agent: namen[0], message: 'x' }));
+      e.bFalsch = /^FEHLER No agent/.test(await ruf(k0, 'send_message', { agent: 'Niemand', message: 'x' }));
+      e.bFremd = (await fetch(agenten.urlBruecke('t99999').replace(/\/agents\/.*/, '/agents/x1'), { method: 'POST', body: '{}' })).status;
+      const erste = await ruf(k0, 'send_message', { agent: namen[1].toLowerCase(), message: 'ERSTE-NACHRICHT\nzweite Zeile' });
+      await warte(3500);
+      e.bErste = /^(Delivered|.*waits)/.test(erste) && /Message from agent .*ERSTE-NACHRICHT/.test((await ruf(k0, 'read_agent', { agent: namen[1], lines: 40 })).replace(/\s+/g, ' '));
+      // Ziel wartet auf eine Freigabe: Nachricht wartet (Kopf zeigt ✉ 1), kommt nach der Antwort
+      blase.werkzeug(k1, 'claude');
+      blase.schirm(k1, ' Do you want to proceed?\r\n ❯ 1. Yes\r\n   2. No\r\n');
+      await warte(900);
+      e.bWartet = /waiting for the user/.test(await ruf(k0, 'send_message', { agent: '2', message: 'ZWEITE-NACHRICHT' }));
+      await warte(800);
+      e.bKopf = await js(`agenten[1].kopf.querySelector('.agent-status').textContent`);
+      blase.antworte(k1, '\x1b');
+      blase.werkzeug(k1, 'shell');
+      const tWarte = Date.now();
+      const fertigText = await ruf(k0, 'wait_for_agent', { agent: namen[1], timeout_seconds: 30 });
+      e.bWarten = /is done/.test(fertigText) && /ZWEITE-NACHRICHT/.test(fertigText.replace(/\s+/g, ' ')) && Date.now() - tWarte < 25000;
+      e.bLeer = await js(`agenten[1].kopf.querySelector('.agent-status').textContent`);
+      // Dateien je Agent: zwei Agents, die gleichzeitig starten, bekommen je ihre eigene MCP-Liste (eigenes Gedaechtnis, eigene Bridge-Adresse)
+      {
+        const st = studio.status, ob = cfg.obsidian, ag = cfg.arbeitsgedaechtnis;
+        studio.status = () => ({ ...st(), eingerichtet: false }); cfg.obsidian = 'aus'; cfg.arbeitsgedaechtnis = '256k';
+        const idA = require('crypto').randomBytes(16).toString('hex'), idB = require('crypto').randomBytes(16).toString('hex');
+        const z = (x) => x.args[x.args.length - 1];
+        const [ba, bb] = await Promise.all([baueBefehl('claude', 'ollama/test:1b', 't998', idA), baueBefehl('claude', 'ollama/test:1b', 't999', idB)]);
+        const ma = JSON.parse(fs.readFileSync(tabDatei('t998', 'claude-mcp.json'), 'utf8')), mb = JSON.parse(fs.readFileSync(tabDatei('t999', 'claude-mcp.json'), 'utf8'));
+        const cx = await baueBefehl('codex', 'ollama/test:1b', 't997', idA);
+        await baueBefehl('qwen', 'ollama/test:1b', 't996', idA);
+        const qm = JSON.parse(fs.readFileSync(tabDatei('t996', 'qwen-mcp.json'), 'utf8'));
+        cfg.bruecke = 'aus';
+        const ohne = await baueBefehl('claude', 'ollama/test:1b', 't995', idA);
+        delete cfg.bruecke;
+        studio.status = st; cfg.obsidian = ob; cfg.arbeitsgedaechtnis = ag;
+        e.jeAgent = ma.mcpServers['glowline-memory'].url.endsWith(idA) && mb.mcpServers['glowline-memory'].url.endsWith(idB)
+          && ma.mcpServers['glowline-agents'].url.endsWith('/agents/t998') && mb.mcpServers['glowline-agents'].url.endsWith('/agents/t999')
+          && z(ba).includes(tabDatei('t998', 'claude-mcp.json')) && z(bb).includes(tabDatei('t999', 'claude-mcp.json')) && /--allowedTools=[^ ]*mcp__glowline-agents/.test(z(ba))
+          && /glowline_agents\.url=.*\/agents\/t997/.test(z(cx)) && qm.mcpServers['glowline-agents'].trust === true && !/glowline-agents/.test(fs.readFileSync(tabDatei('t995', 'claude-mcp.json'), 'utf8')) && !/glowline-agents/.test(z(ohne));
+        tabDateienWeg('t998');
+        e.jeAgentWeg = !fs.existsSync(tabDatei('t998', 'claude-mcp.json')) && fs.existsSync(tabDatei('t999', 'claude-mcp.json'));
+        for (const t of ['t999', 't997', 't996', 't995']) tabDateienWeg(t);
+      }
+      await js(`verlaufZeigen(false); 1`); await warte(300);
+      // Zoom: nur einer gross, oben Reiter; Strg+4 wechselt zu Agent 4
       await js(`agentZoomen(agenten[2]); 1`); await warte(500);
       e.zoom = await js(`agenten.filter((a) => getComputedStyle(a.box).display !== 'none').length + '|' + agentReiter.querySelectorAll('.agent-tab').length + '|' + (aktiv === agenten[2]) + '|' + (agenten[2].term.cols > agenten[0].term.cols)`);
       await bild('ag-zoom');
-      await js(`document.dispatchEvent(new KeyboardEvent('keydown', { key: '4', code: 'Digit4', ctrlKey: true, altKey: true, bubbles: true })); 1`); await warte(400);
+      await js(`document.dispatchEvent(new KeyboardEvent('keydown', { key: '4', code: 'Digit4', ctrlKey: true, bubbles: true, cancelable: true })); 1`); await warte(400);
       e.taste = await js(`(aktiv === agenten[3]) + '|' + (agentZoom === agenten[3]) + '|' + agentReiter.querySelector('.agent-tab.an').textContent`);
       await js(`agentZoomen(null); 1`); await warte(400);
       e.unzoom = await js(`agenten.filter((a) => getComputedStyle(a.box).display !== 'none').length`);
@@ -3579,7 +3737,12 @@ async function testLauf(ordner) {
       const ok = e.eins === '1|false|none' && /^2\|true\|true\|true\|true\|Nova,Ember$/.test(e.zwei) && e.getrennt && /^(1\|true|2\|false)\|true\|flex$/.test(e.raster)
         && e.klick === 'true|true|true|true' && e.menue === 'true|11|shell|true' && e.max === '× 14|true' && e.los === 'Start 6 agents' && e.platz && e.platzRechts
         && /^8\|3\|8\|true\|8\|true$/.test(e.acht) && e.siebter && e.zoom === '1|9|true|true' && e.taste.startsWith('true|true|')
-        && e.unzoom === 8 && e.name === 'Tester|Tester' && e.zu === '1|false|true|1|true' && e.seiten === '2|lokal|true' && e.wolke === 'wolke|true|true' && /^2\|(Ollama|LM)/.test(e.meine);
+        && e.unzoom === 8 && e.name === 'Tester|Tester' && e.leisteAuf === 'true|true|2|2 running'
+        && e.frage === 'frage|needs you|true' && e.frageKarte === 'frage|3|Allow,Deny|true|false' && e.erlaubt === 'true|ruhe'
+        && e.arbeitet === 'arbeitet|true|arbeitet,ruhe' && e.fertig === 'fertig|true|fertig,ruhe' && e.gesehen === 'true|false|ruhe'
+        && e.strg5 === 'true|true' && e.altgr === 'false|false|false|true'
+        && e.bInit === 'glowline-agents' && e.bListe && e.bSelbst && e.bFalsch && e.bFremd === 404 && e.bErste && e.bWartet && /✉ 1/.test(e.bKopf) && e.bWarten && !/✉/.test(e.bLeer)
+        && e.jeAgent && e.jeAgentWeg && e.zu === '1|false|true|1|true' && e.seiten === '2|lokal|true' && e.wolke === 'wolke|true|true' && /^2\|(Ollama|LM)/.test(e.meine);
       console.log('AGENTEN', ok ? 'ok' : 'FEHLT', JSON.stringify(e));
     }
     if (was.includes('ansicht')) {
@@ -3790,7 +3953,7 @@ async function testLauf(ordner) {
       const start = process.env.GLOWLINE_TEST_CLI_DIREKT ? `$env:ELECTRON_RUN_AS_NODE=1; & '${process.execPath}' '${cli}' --api '${tj}'` : `& '${path.join(ordner, 'gl.cmd')}'`;
       await tippe(`$env:GLOWLINE_CLI_LOG='${path.join(ordner, 'cli.log')}'; ${start}\r`, 5000);
       await bild('t-start');
-      console.log('TERMINAL KOPF', /╭─/.test(sauber()) && /Glowline Code \d/.test(sauber()) && !/Glow-/.test(sauber()) && /help for all commands/.test(sauber()) ? 'ok' : 'FEHLT', '| eingabe=' + /Ask anything/.test(sauber()));
+      console.log('TERMINAL KOPF', /╭─/.test(sauber()) && /Glowline Code \d/.test(sauber()) && !/Glow-/.test(sauber()) && /\/help/.test(sauber()) && /Esc stops/.test(sauber()) ? 'ok' : 'FEHLT', '| eingabe=' + /Ask anything/.test(sauber()));
       // ganz schmal: Kopf ohne Glim und Rahmen, danach wieder mit Glim
       {
         const [c0, r0] = [p.cols, p.rows];
@@ -4814,6 +4977,7 @@ if (!process.env.GLOWLINE_TEST && !app.requestSingleInstanceLock()) {
   app.on('will-quit', () => { statistik.jetztSpeichern(); gedaechtnis.alleLoeschen(); update.beimBeenden(); terminal.stoppe(); handy.alleStopp(); artex.beimBeenden(); apps.beimBeenden(); });
   app.setAppUserModelId('Glowline');
   app.whenReady().then(async () => {
+    try { fs.rmSync(tabOrdner(), { recursive: true, force: true }); } catch {} // Dateien je Agent vom letzten Mal
     ladeConfig();
     statistik.init(path.dirname(cfgPfad));
     update.init({

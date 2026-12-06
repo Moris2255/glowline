@@ -8,6 +8,10 @@ const schluessel = crypto.randomBytes(18).toString('hex');
 const url = () => `http://127.0.0.1:${PORT}/mcp/${schluessel}`;
 const urlObsidian = () => `http://127.0.0.1:${PORT}/mcp/${schluessel}/obsidian`;
 const urlGedaechtnis = (aufgabe) => `http://127.0.0.1:${PORT}/mcp/${schluessel}/gedaechtnis/${aufgabe}`;
+// Bridge: jeder Agent hat seine eigene Adresse, so weiss Glowline, wer schreibt (bruecke.js)
+const urlBruecke = (tab) => `http://127.0.0.1:${PORT}/mcp/${schluessel}/agents/${tab}`;
+let bruecke = null;
+const setzeBruecke = (b) => { bruecke = b; };
 
 // Arbeitsgedaechtnis der Aufgabe: kurz, nur fuer diese Sitzung – uebersteht /clear und das Zusammenfassen
 const GEDAECHTNIS_HINWEIS = 'Your working memory for the current task – a short note that survives /clear and context compaction and is erased when the user ends the task. '
@@ -226,7 +230,8 @@ function starten(studio, vorVramFrei, version, gehirn, gedaechtnis) {
     // nur unser Pfad, keine Browser (die schicken einen Origin mit)
     const basis = `/mcp/${schluessel}`;
     const g = req.url.startsWith(basis + '/gedaechtnis/') && gedaechtnis ? req.url.slice(basis.length + 13) : null;
-    const art = req.url === basis ? 'studio' : req.url === basis + '/obsidian' && gehirn ? 'obsidian' : g && gedaechtnis.gueltig(g) ? 'gedaechtnis' : null;
+    const br = req.url.startsWith(basis + '/agents/') && bruecke ? req.url.slice(basis.length + 8) : null;
+    const art = br && /^t\d+$/.test(br) ? 'bruecke' : req.url === basis ? 'studio' : req.url === basis + '/obsidian' && gehirn ? 'obsidian' : g && gedaechtnis.gueltig(g) ? 'gedaechtnis' : null;
     if (!art || req.headers.origin) { res.writeHead(404).end(); return; }
     if (req.method !== 'POST') { res.writeHead(405, { allow: 'POST' }).end(); return; }
     let roh = '';
@@ -234,7 +239,7 @@ function starten(studio, vorVramFrei, version, gehirn, gedaechtnis) {
     req.on('end', async () => {
       let m;
       try { m = JSON.parse(roh); } catch { res.writeHead(400).end(); return; }
-      const antworten = (await Promise.all((Array.isArray(m) ? m : [m]).map((x) => nachricht(x, art, g)))).filter(Boolean);
+      const antworten = (await Promise.all((Array.isArray(m) ? m : [m]).map((x) => (art === 'bruecke' ? bruecke.nachricht(x, br, version) : nachricht(x, art, g))))).filter(Boolean);
       if (!antworten.length) { res.writeHead(202).end(); return; }
       const out = JSON.stringify(Array.isArray(m) ? antworten : antworten[0]);
       res.writeHead(200, { 'content-type': 'application/json' }).end(out);
@@ -246,4 +251,4 @@ function starten(studio, vorVramFrei, version, gehirn, gedaechtnis) {
   return server;
 }
 
-module.exports = { starten, url, urlObsidian, urlGedaechtnis, PORT };
+module.exports = { starten, url, urlObsidian, urlGedaechtnis, urlBruecke, setzeBruecke, PORT };
