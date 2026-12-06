@@ -35,7 +35,7 @@ document.addEventListener('mousedown', (e) => {
   if (saPopAuf && !saPop.contains(e.target) && !saChip.contains(e.target)) { saPopAuf = false; zeichneSa(); }
 });
 // .term wird in der geteilten Ansicht schmaler, ohne dass sich #terms aendert
-new ResizeObserver(() => { try { fit.fit(); } catch {} }).observe(el);
+new ResizeObserver(() => { fitAlle(); }).observe(el);
 
 function saSichtbar() {
   if (!sitzung || !sitzung.kennung || typeof ansicht === 'undefined' || ansicht !== 'terminal') return [];
@@ -111,7 +111,7 @@ function zeichneSa() {
   saSeite.classList.toggle('versteckt', !split);
   if ($('#terms').classList.contains('sa-split') !== split) {
     $('#terms').classList.toggle('sa-split', split);
-    requestAnimationFrame(() => { try { fit.fit(); } catch {} });
+    requestAnimationFrame(() => { fitAlle(); });
   }
   if (split) for (const s of subs) saKarte(saSeite, s, saKartenSeite);
   saAufraeumen(saSeite, saKartenSeite, split ? ids : new Set());

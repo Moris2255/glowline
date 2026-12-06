@@ -1080,3 +1080,76 @@ body.link-app #bib-express { display: none !important; }
 .mk-modus:hover { color: var(--text); border-color: var(--leise); }
 .mk-mehr { width: 24px; height: 22px; border: 1px solid var(--linie); border-radius: 6px; color: var(--leise); font-size: 12px; }
 .mk-mehr:hover { color: var(--text); border-color: var(--leise); }
+
+/* ---------- Mehrere Agents: Raster aus Terminals (ein Agent = wie bisher, ohne Rahmen und Kopf) ---------- */
+#agent-neu { -webkit-app-region: no-drag; flex: none; width: 26px; height: 22px; display: grid; place-items: center; border-radius: 6px; color: var(--sehrleise); }
+#agent-neu svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; }
+#agent-neu:hover, #agent-neu.an { color: var(--text); background: var(--bg3); }
+body.ampel-rechts #agent-neu { order: -1; margin-right: auto; }
+body.ampel-rechts #verlauf-knopf { margin-right: 0; }
+.term.raster { display: grid; grid-template-columns: repeat(var(--spalten, 1), minmax(0, 1fr)); grid-template-rows: repeat(var(--zeilen, 1), minmax(0, 1fr)); gap: 8px; }
+.ag-feld { display: flex; flex-direction: column; min-width: 0; min-height: 0; position: relative; }
+.agent-term { flex: 1; min-height: 0; position: relative; }
+.agent-kopf { display: none; }
+.agent-reiter { display: none; }
+.raster.mehrere .ag-feld { border: 1px solid var(--linie); border-radius: 10px; overflow: hidden; background: var(--bg); }
+body.durchsicht .raster.mehrere .ag-feld { background: transparent; }
+.raster.mehrere .agent-term { margin: 4px 4px 0 10px; }
+.raster.mehrere .ag-feld.aktiv { border-color: color-mix(in srgb, var(--agent) 60%, var(--linie)); }
+.raster.mehrere .agent-kopf { flex: none; display: flex; align-items: center; gap: 8px; height: 28px; padding: 0 6px 0 11px; border-bottom: 1px solid var(--linie); font-size: 12px; white-space: nowrap; overflow: hidden; }
+.agent-punkt { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--agent); }
+.agent-name { color: var(--text); font-weight: 600; cursor: text; }
+.agent-name-ein { width: 120px; font: 600 12px var(--sans); color: var(--text); background: var(--bg); border: 1px solid #4a4845; border-radius: 5px; padding: 1px 5px; outline: none; }
+.agent-was { color: var(--leise); overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.agent-ort { color: var(--sehrleise); font-family: var(--mono); font-size: 11px; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.agent-ort::before { content: '▸ '; }
+.agent-knoepfe { margin-left: auto; display: flex; gap: 2px; flex: none; opacity: 0; transition: opacity .12s; }
+.ag-feld:hover .agent-knoepfe, .ag-feld.aktiv .agent-knoepfe { opacity: 1; }
+.agent-knoepfe button { width: 22px; height: 20px; border-radius: 5px; color: var(--sehrleise); font-size: 12px; line-height: 1; }
+.agent-knoepfe button:hover { color: var(--text); background: var(--bg3); }
+.agent-knoepfe .agent-zu:hover { color: var(--rot); }
+.raster.gezoomt { grid-template-rows: auto minmax(0, 1fr); }
+.raster.gezoomt .ag-feld.weg { display: none; }
+.raster.gezoomt .agent-reiter { display: flex; gap: 4px; flex-wrap: wrap; grid-column: 1 / -1; }
+.agent-tab { display: flex; align-items: center; gap: 7px; padding: 4px 10px; border-radius: 7px; color: var(--leise); font-size: 12px; border: 1px solid transparent; }
+.agent-tab:hover { color: var(--text); background: var(--bg2); }
+.agent-tab.an { color: var(--text); background: var(--bg2); border-color: var(--linie); }
+.agent-tab.alle { margin-left: auto; color: var(--sehrleise); }
+
+/* Menue "New agent" (oben, am Knopf +) */
+#agent-menue { bottom: auto; width: 400px; max-height: calc(100vh - 60px); overflow-y: auto; padding: 0 0 2px; scrollbar-width: thin; scrollbar-color: var(--bg3) transparent; }
+.am-kopf { display: flex; align-items: baseline; gap: 10px; padding: 12px 14px 2px; }
+.am-kopf b { font-size: 13px; color: var(--weiss); }
+.am-leise { font-size: 11px; color: var(--sehrleise); }
+.am-tools { display: flex; flex-wrap: wrap; gap: 5px; padding: 2px 12px 4px; }
+.am-tool { padding: 4px 10px; border: 1px solid var(--linie); border-radius: 999px; font-size: 12px; color: var(--leise); }
+.am-tool:hover { color: var(--text); }
+.am-tool.an { color: var(--bg); background: var(--weiss); border-color: var(--weiss); font-weight: 600; }
+.am-modellkopf { display: flex; gap: 8px; align-items: center; padding: 2px 12px 6px; }
+.m-seite { display: inline-flex; flex: none; padding: 2px; border-radius: 8px; }
+.m-seite button { padding: 3px 11px; font-size: 11px; border-radius: 6px; }
+.am-suche { flex: 1; min-width: 0; font: 12px var(--mono); color: var(--text); background: var(--bg); border: 1px solid var(--linie); border-radius: 7px; padding: 5px 9px; outline: none; }
+.am-suche:focus { border-color: #4a4845; }
+.am-modelle { max-height: 230px; overflow-y: auto; padding: 0 6px; scrollbar-width: thin; scrollbar-color: var(--bg3) transparent; }
+.am-modell { width: 100%; display: flex; align-items: center; gap: 9px; padding: 6px 8px; border-radius: 8px; text-align: left; }
+.am-modell:hover { background: var(--bg3); }
+.am-modell.an { background: var(--bg3); }
+.am-modell.an .m-name::after { content: '  ✓'; color: var(--leise); font-weight: 400; }
+.am-modell .m-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); }
+.am-modell .m-info { flex: none; font-size: 11px; color: var(--sehrleise); }
+.am-stern { color: var(--gelb); }
+.am-ordner { display: flex; align-items: center; gap: 10px; padding: 2px 14px 6px; }
+.am-pfad { flex: 1; min-width: 0; font: 12px var(--mono); color: var(--leise); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.am-fuss { display: flex; align-items: center; gap: 10px; padding: 10px 12px; margin-top: 6px; border-top: 1px solid var(--linie); }
+.am-anzahl { display: flex; align-items: center; gap: 2px; border: 1px solid var(--linie); border-radius: 8px; padding: 2px; }
+.am-anzahl button { width: 24px; height: 22px; border-radius: 6px; color: var(--leise); font-size: 14px; }
+.am-anzahl button:hover:not(:disabled) { color: var(--text); background: var(--bg3); }
+.am-anzahl button:disabled { opacity: .35; cursor: default; }
+.am-anzahl b { min-width: 34px; text-align: center; font: 600 12px var(--mono); color: var(--text); }
+.am-los { padding: 6px 16px; border-radius: 9px; background: var(--weiss); color: var(--bg); font-weight: 600; font-size: 12px; }
+.am-hinweis { padding: 4px 14px 8px; font-size: 12px; color: var(--leise); line-height: 1.45; }
+.am-hinweis.klein { font-size: 11px; color: var(--sehrleise); padding-top: 0; }
+#m-seite { padding: 10px 12px 2px; }
+#b-seite { display: flex; align-items: center; }
+.bib-leiste #b-seite .m-seite { height: 100%; align-items: center; }
+.bib-leiste #b-seite button { width: auto; border: 0; padding: 5px 12px; font-size: 12px; }

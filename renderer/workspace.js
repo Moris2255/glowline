@@ -134,11 +134,8 @@ function zeigeTerminal() {
   $('#artex').classList.add('versteckt');
   $('#apps').classList.add('versteckt');
   el.classList.remove('versteckt');
-  try { fit.fit(); } catch {}
-  if (sitzung) {
-    $('#titel-text').innerHTML = '';
-    $('#titel-text').append(elem('b', null, WERKZEUG_NAME[sitzung.tool]), '  ·  ' + String(sitzung.cwd || '').replace(/^C:\\Users\\[^\\]+/i, '~'));
-  }
+  fitAlle();
+  titelZeigen();
   zeichneLeiste();
   term.focus();
 }
@@ -863,7 +860,7 @@ function sendeChat(vorgabe) {
   const id = 'c' + ++chat.nr;
   chat.laeuft = id;
   chat.antwort = antwort;
-  neueEingabe = true;
+  neueEingabe.add('chat');
   window.api.chat({
     id, model, system: [(!fest && MODI[chat.modus].system) || cfg.chatSystem || '', chat.ziel ? `The user's goal for this conversation: ${chat.ziel}\nKeep your answers focused on this goal.` : ''].filter(Boolean).join('\n\n'),
     nachrichten: v.filter((n) => n !== antwort && !n.fehler && !n.lokal).map(fuerModell),

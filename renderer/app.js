@@ -40,7 +40,7 @@ let liste = null; // Modell-Liste
 let status = { loaded: [] };
 let sitzung = null; // { id, kennung, tool, model, cwd, beendet }
 let aufgabe = null; // Arbeitsgedaechtnis: Kennung der Aufgabe (gleich bei Modellwechsel, neu bei neuem Ordner)
-let neueEingabe = false; // Enter gedrueckt -> naechste Anfrage startet einen neuen Turn
+const neueEingabe = new Set(); // Kennungen, in denen Enter gedrueckt wurde -> naechste Anfrage dort startet einen neuen Turn
 const stats = new Map(); // Kennung -> Messwerte
 
 const THEMA = {
@@ -50,105 +50,312 @@ const THEMA = {
   brightBlack: '#6b6f76', brightRed: '#ff8178', brightGreen: '#7fe3b2', brightYellow: '#f5c870', brightBlue: '#8fbcff', brightMagenta: '#ddb0ff', brightCyan: '#8be0ea', brightWhite: '#ffffff',
 };
 
-// ---------------- Terminal ----------------
-const term = new Terminal({
-  fontFamily: "'Cascadia Mono', 'Cascadia Code', Consolas, monospace",
-  fontSize: 14, lineHeight: 1.15, cursorBlink: true, allowProposedApi: true,
-  scrollback: 20000, theme: THEMA, windowsPty: { backend: 'conpty' },
-});
-const fit = new FitAddon.FitAddon();
-term.loadAddon(fit);
-term.loadAddon(new Unicode11Addon.Unicode11Addon());
-term.unicode.activeVersion = '11';
-const el = document.createElement('div');
-el.className = 'term';
+// ---------------- Agents: jeder hat sein eigenes Terminal und sein eigenes Programm ----------------
+// term / fit / sitzung / aufgabe zeigen immer auf den aktiven Agent (den man gerade bedient). So bleibt der restliche
+// Code wie bei einem einzigen Terminal; was fuer einen bestimmten Agent passiert (Ausgabe, Neustart), geht ueber dessen Objekt.
+const AGENT_MAX = 16; // Chromium haelt nur ~16 WebGL-Flaechen gleichzeitig
+const AGENT_WEBGL = 12; // darueber zeichnen neue Terminals ohne Grafikkarte (sonst verliert das aelteste seine Flaeche)
+const AGENT_NAMEN = ['Nova', 'Ember', 'Pulse', 'Flare', 'Halo', 'Prism', 'Orbit', 'Comet', 'Spark', 'Quartz', 'Jade', 'Onyx', 'Echo', 'Aurora', 'Zephyr', 'Cinder'];
+const AGENT_FARBEN = ['#6aa5f8', '#e8b04a', '#5fd39a', '#c792ea', '#ef8a5f', '#5fc9d6', '#f5a3c7', '#b5d36a'];
+const agenten = [];
+let aktiv = null;
+let term = null, fit = null;
+let agentZoom = null; // Agent, der gerade allein gross gezeigt wird (null = alle im Raster)
+let agentZaehler = 0;
+const el = document.createElement('div'); // Flaeche fuer alle Agents
+el.className = 'term raster';
 $('#terms').appendChild(el);
-term.open(el);
-requestAnimationFrame(() => { try { fit.fit(); } catch {} }); // nochmal, sobald die Zeilenhoehe gemessen ist
-try { const gl = new WebglAddon.WebglAddon(); gl.onContextLoss(() => gl.dispose()); term.loadAddon(gl); } catch {}
-// Die letzte Zeile sitzt immer gleich weit ueber der Leiste: den Rest (Fensterhoehe passt nie genau auf Zeilen)
-// nach oben schieben statt unten frei zu lassen. Unten bleibt eine halbe Zeile, so weit wie Eingabe-Linie -> Modus-Zeile.
-const fitRoh = fit.fit.bind(fit);
-fit.fit = () => {
-  // Abstaende als Padding am .xterm-Element – das zieht das Fit-Addon selbst ab
-  const x = term.element, zelle = term._core?._renderService?.dimensions?.css?.cell?.height || 0;
-  if (!x) return fitRoh();
-  const unten = zelle ? Math.max(0, Math.round(zelle / 2) - 6) : 0;
-  x.style.paddingTop = '0px';
-  x.style.paddingBottom = unten + 'px';
-  fitRoh();
-  const schirm = x.querySelector('.xterm-screen');
-  if (!schirm || !zelle) return;
-  const rest = el.clientHeight - unten - schirm.getBoundingClientRect().height;
-  x.style.paddingTop = Math.max(0, Math.floor(rest)) + 'px';
-};
-
-term.onData((d) => {
-  if (!sitzung) return;
-  if (sitzung.beendet) { if (d === '\r') starteSitzung({}); return; }
-  if (d.includes('\r')) { neueEingabe = true; saEingabe.set(sitzung.kennung, Date.now()); }
-  window.api.write(sitzung.id, d);
+const agentReiter = document.createElement('div'); // nur im Zoom: alle Agents als Reiter oben
+agentReiter.className = 'agent-reiter';
+el.appendChild(agentReiter);
+const agentMit = (id) => agenten.find((a) => a.sitzung && a.sitzung.id === id);
+const agentMitKennung = (k) => agenten.find((a) => a.sitzung && a.sitzung.kennung === k);
+const agentGroesse = new ResizeObserver((eintraege) => {
+  for (const e of eintraege) { const a = agenten.find((x) => x.xbox === e.target); if (a) try { a.fit.fit(); } catch {} }
 });
-term.onResize(({ cols, rows }) => { if (sitzung && !sitzung.beendet) window.api.resize(sitzung.id, cols, rows); });
-new ResizeObserver(() => { try { fit.fit(); } catch {} }).observe($('#terms'));
+function fitAlle() { for (const a of agenten) try { a.fit.fit(); } catch {} }
 
-window.api.onData((id, d) => { if (sitzung && sitzung.id === id) term.write(d); });
+function neuesTerminal() {
+  const nr = ++agentZaehler;
+  const frei = AGENT_NAMEN.find((n) => !agenten.some((a) => a.name === n));
+  const a = { nr, name: frei || 'Agent ' + nr, farbe: AGENT_FARBEN[(nr - 1) % AGENT_FARBEN.length], sitzung: null, aufgabe: null };
+  a.box = document.createElement('div');
+  a.box.className = 'ag-feld';
+  a.box.style.setProperty('--agent', a.farbe);
+  a.kopf = document.createElement('div');
+  a.kopf.className = 'agent-kopf';
+  a.xbox = document.createElement('div');
+  a.xbox.className = 'agent-term';
+  a.box.append(a.kopf, a.xbox);
+  el.appendChild(a.box);
+  const durch = typeof cfg !== 'undefined' && +cfg.durchsicht > 0;
+  a.term = new Terminal({
+    fontFamily: "'Cascadia Mono', 'Cascadia Code', Consolas, monospace",
+    fontSize: (typeof cfg !== 'undefined' && cfg.fontSize) || 14, lineHeight: 1.15, cursorBlink: true, allowProposedApi: true,
+    scrollback: 20000, theme: durch ? { ...THEMA, background: '#00000000' } : THEMA, allowTransparency: durch, windowsPty: { backend: 'conpty' },
+  });
+  a.fit = new FitAddon.FitAddon();
+  a.term.loadAddon(a.fit);
+  a.term.loadAddon(new Unicode11Addon.Unicode11Addon());
+  a.term.unicode.activeVersion = '11';
+  a.term.open(a.xbox);
+  if (agenten.length < AGENT_WEBGL) try { const gl = new WebglAddon.WebglAddon(); gl.onContextLoss(() => gl.dispose()); a.term.loadAddon(gl); } catch {}
+  // Die letzte Zeile sitzt immer gleich weit ueber der Leiste: den Rest (Hoehe passt nie genau auf Zeilen)
+  // nach oben schieben statt unten frei zu lassen. Unten bleibt eine halbe Zeile, so weit wie Eingabe-Linie -> Modus-Zeile.
+  const fitRoh = a.fit.fit.bind(a.fit);
+  a.fit.fit = () => {
+    // Abstaende als Padding am .xterm-Element – das zieht das Fit-Addon selbst ab
+    const x = a.term.element, zelle = a.term._core?._renderService?.dimensions?.css?.cell?.height || 0;
+    if (!x || !a.xbox.clientHeight) return;
+    const unten = zelle ? Math.max(0, Math.round(zelle / 2) - 6) : 0;
+    x.style.paddingTop = '0px';
+    x.style.paddingBottom = unten + 'px';
+    fitRoh();
+    const schirm = x.querySelector('.xterm-screen');
+    if (!schirm || !zelle) return;
+    const rest = a.xbox.clientHeight - unten - schirm.getBoundingClientRect().height;
+    x.style.paddingTop = Math.max(0, Math.floor(rest)) + 'px';
+  };
+  requestAnimationFrame(() => { try { a.fit.fit(); } catch {} }); // nochmal, sobald die Zeilenhoehe gemessen ist
+  a.term.onData((d) => {
+    const s = a.sitzung;
+    if (!s) return;
+    if (s.beendet) { if (d === '\r') starteSitzung({}, a); return; }
+    if (d.includes('\r')) { neueEingabe.add(s.kennung); saEingabe.set(s.kennung, Date.now()); }
+    window.api.write(s.id, d);
+  });
+  a.term.onResize(({ cols, rows }) => { const s = a.sitzung; if (s && !s.beendet && s.id) window.api.resize(s.id, cols, rows); });
+  a.term.attachCustomKeyEventHandler((e) => terminalTaste(e, a));
+  a.xbox.addEventListener('contextmenu', async (e) => {
+    e.preventDefault();
+    if (a.term.hasSelection()) { window.api.clipWrite(a.term.getSelection()); a.term.clearSelection(); }
+    else { const t = await window.api.clipRead(); if (t) a.term.paste(t); }
+  });
+  // wer angeklickt oder fokussiert wird, ist der aktive Agent (Leiste, Modell-Menue, Werkzeug gelten fuer ihn)
+  a.term.textarea.addEventListener('focus', () => waehleAgent(a));
+  a.box.addEventListener('mousedown', () => waehleAgent(a), true);
+  agentGroesse.observe(a.xbox);
+  agenten.push(a);
+  return a;
+}
+
+function waehleAgent(a, fokussieren) {
+  if (!a || !agenten.includes(a)) return;
+  if (aktiv !== a) {
+    aktiv = a;
+    term = a.term; fit = a.fit; sitzung = a.sitzung; aufgabe = a.aufgabe;
+    if (agentZoom && agentZoom !== a) agentZoom = a;
+    if (window.glowlineBereit) {
+      zeichneAgenten();
+      titelZeigen();
+      zeichneLeiste();
+      zeichneSa();
+      if (aufgabe) window.api.gedaechtnisLesen(aufgabe).then((g) => { if (aufgabe === a.aufgabe) zeigeGedaechtnis(g.text, g.archiv); }).catch(() => {});
+      else zeigeGedaechtnis('');
+    }
+  }
+  if (fokussieren) a.term.focus();
+}
+// der Agent hat eine neue Sitzung: globale Zeiger nachziehen, falls er gerade aktiv ist
+function agentGeaendert(a) {
+  if (a === aktiv) { sitzung = a.sitzung; aufgabe = a.aufgabe; }
+  if (window.glowlineBereit) zeichneAgenten();
+}
+function titelZeigen() {
+  if (!sitzung || ansicht !== 'terminal') return;
+  $('#titel-text').innerHTML = '';
+  const b = document.createElement('b');
+  b.textContent = WERKZEUG_NAME[sitzung.tool];
+  $('#titel-text').append(...(agenten.length > 1 ? [aktiv.name + '  ·  '] : []), b, '  ·  ' + String(sitzung.cwd || '').replace(/^C:\\Users\\[^\\]+/i, '~'));
+  window.api.setTitle(`Glowline · ${agenten.length > 1 ? aktiv.name + ' · ' : ''}${WERKZEUG_NAME[sitzung.tool]} · ${sitzung.cwd || ''}`);
+}
+
+// Raster: Spalten so, dass jedes Terminal etwa doppelt so breit wie hoch ist (Terminals sind breit), wenig leere Felder
+function agentSpalten(n, b, h) {
+  let beste = 1, wert = Infinity;
+  for (let s = 1; s <= n; s++) {
+    const z = Math.ceil(n / s), leer = s * z - n;
+    const w = Math.abs(Math.log((b / s) / (h / z) / 2)) + leer * 0.35;
+    if (w < wert) { wert = w; beste = s; }
+  }
+  return beste;
+}
+function agentRaster() {
+  const n = agenten.length, zoom = n > 1 && agentZoom && agenten.includes(agentZoom);
+  const spalten = zoom ? 1 : agentSpalten(n, el.clientWidth || 1200, el.clientHeight || 700);
+  el.style.setProperty('--spalten', spalten);
+  el.style.setProperty('--zeilen', zoom ? 1 : Math.ceil(n / spalten));
+}
+new ResizeObserver(() => agentRaster()).observe(el);
+
+function zeichneAgenten() {
+  const n = agenten.length;
+  if (agentZoom && (!agenten.includes(agentZoom) || n < 2)) agentZoom = null;
+  el.classList.toggle('mehrere', n > 1);
+  el.classList.toggle('gezoomt', !!agentZoom);
+  agentRaster();
+  for (const a of agenten) {
+    a.box.classList.toggle('aktiv', a === aktiv && n > 1);
+    a.box.classList.toggle('weg', !!agentZoom && a !== agentZoom);
+    const s = a.sitzung;
+    a.kopf.innerHTML = '';
+    const name = elem('b', 'agent-name', a.name);
+    name.title = 'Double-click to rename';
+    name.addEventListener('dblclick', (e) => { e.stopPropagation(); agentUmbenennen(a, name); });
+    const was = s ? WERKZEUG_NAME[s.tool] + (s.model && s.tool !== 'shell' ? ' · ' + modellAnzeige(s.model) : '') : 'starting…';
+    const ort = s && s.cwd ? ordnerName(s.cwd) : '';
+    const knoepfe = elem('span', 'agent-knoepfe');
+    const zoom = elem('button', 'agent-zoom', agentZoom === a ? '⊞' : '⤢');
+    zoom.title = agentZoom === a ? 'Show all agents' : 'Show only this agent';
+    zoom.addEventListener('click', (e) => { e.stopPropagation(); agentZoomen(agentZoom === a ? null : a); });
+    const zu = elem('button', 'agent-zu', '✕');
+    zu.title = 'Close this agent';
+    zu.addEventListener('click', (e) => { e.stopPropagation(); schliesseAgent(a); });
+    knoepfe.append(zoom, zu);
+    a.kopf.append(elem('i', 'agent-punkt'), name, elem('span', 'agent-was', was), ...(ort ? [elem('span', 'agent-ort', ort)] : []), knoepfe);
+    a.kopf.ondblclick = (e) => { if (!e.target.closest('button, .agent-name, input')) agentZoomen(agentZoom === a ? null : a); };
+  }
+  // Reiter im Zoom: alle Agents, Klick wechselt
+  agentReiter.innerHTML = '';
+  if (agentZoom) {
+    for (const a of agenten) {
+      const r = elem('button', 'agent-tab' + (a === agentZoom ? ' an' : ''));
+      r.style.setProperty('--agent', a.farbe);
+      r.append(elem('i', 'agent-punkt'), elem('span', null, a.name));
+      r.title = a.sitzung ? WERKZEUG_NAME[a.sitzung.tool] + ' · ' + (a.sitzung.cwd || '') : a.name;
+      r.addEventListener('click', () => { agentZoom = a; waehleAgent(a, true); zeichneAgenten(); });
+      agentReiter.append(r);
+    }
+    const alle = elem('button', 'agent-tab alle', '⊞ All');
+    alle.title = 'Show all agents side by side';
+    alle.addEventListener('click', () => agentZoomen(null));
+    agentReiter.append(alle);
+  }
+  if (window.glowlineBereit && typeof ansicht !== 'undefined') titelZeigen();
+  const nk = document.querySelector('#agent-neu');
+  if (nk) nk.title = n >= AGENT_MAX ? `That’s the maximum of ${AGENT_MAX} agents` : 'New agent (Ctrl+Shift+N)';
+}
+function agentZoomen(a) {
+  agentZoom = a;
+  if (a) waehleAgent(a);
+  zeichneAgenten();
+  requestAnimationFrame(() => { fitAlle(); if (aktiv) aktiv.term.focus(); });
+}
+function agentUmbenennen(a, nameEl) {
+  const ein = document.createElement('input');
+  ein.className = 'agent-name-ein';
+  ein.value = a.name;
+  ein.maxLength = 24;
+  ein.spellcheck = false;
+  nameEl.replaceWith(ein);
+  ein.focus(); ein.select();
+  let fertig = false;
+  const ende = (ok) => {
+    if (fertig) return;
+    fertig = true;
+    const n = ein.value.trim();
+    if (ok && n) a.name = n;
+    zeichneAgenten();
+    a.term.focus();
+  };
+  ein.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') ende(true); else if (e.key === 'Escape') ende(false); });
+  ein.addEventListener('blur', () => ende(true));
+}
+
+// neuen Agent starten (eigenes Terminal + Programm); die anderen laufen weiter
+async function neuerAgent(o = {}) {
+  if (agenten.length >= AGENT_MAX) { hinweis(`That’s the maximum of ${AGENT_MAX} agents – close one first`); return null; }
+  const a = neuesTerminal();
+  if (o.name) a.name = String(o.name).slice(0, 24);
+  waehleAgent(a);
+  zeichneAgenten();
+  await new Promise((ok) => requestAnimationFrame(ok));
+  fitAlle();
+  await starteSitzung({ tool: o.tool, model: o.model, cwd: o.cwd, fortsetzen: o.fortsetzen }, a);
+  return a;
+}
+function schliesseAgent(a) {
+  if (!agenten.includes(a) || agenten.length < 2) return;
+  if (a.sitzung && !a.sitzung.beendet && a.sitzung.id) window.api.kill(a.sitzung.id);
+  if (a.aufgabe) window.api.gedaechtnisLoeschen(a.aufgabe);
+  const i = agenten.indexOf(a);
+  agenten.splice(i, 1);
+  agentGroesse.unobserve(a.xbox);
+  try { a.term.dispose(); } catch {}
+  a.box.remove();
+  if (agentZoom === a) agentZoom = null;
+  if (aktiv === a) { aktiv = null; waehleAgent(agenten[Math.min(i, agenten.length - 1)]); }
+  zeichneAgenten();
+  requestAnimationFrame(() => { fitAlle(); if (aktiv && ansicht === 'terminal') aktiv.term.focus(); });
+}
+window.neuerAgent = neuerAgent;
+
+waehleAgent(neuesTerminal());
+new ResizeObserver(() => fitAlle()).observe($('#terms'));
+
+window.api.onData((id, d) => { const a = agentMit(id); if (a) a.term.write(d); });
 // fehlendes Werkzeug ist fertig installiert: gleich damit weitermachen
 window.api.onWerkzeugInstalliert((id, tool) => {
-  if (!sitzung || sitzung.id !== id) return;
+  const a = agentMit(id);
+  if (!a) return;
   hinweis(WERKZEUG_NAME[tool] + ' is installed – starting it');
-  starteSitzung({ tool });
+  starteSitzung({ tool }, a);
 });
 window.api.onExit((id, code) => {
-  if (!sitzung || sitzung.id !== id) return;
-  sitzung.beendet = true;
-  term.write(`\r\n\x1b[90m[${WERKZEUG_NAME[sitzung.tool]} exited${code ? ' (code ' + code + ')' : ''} – press Enter to restart]\x1b[0m\r\n`);
+  const a = agentMit(id);
+  if (!a) return;
+  a.sitzung.beendet = true;
+  a.term.write(`\r\n\x1b[90m[${WERKZEUG_NAME[a.sitzung.tool]} exited${code ? ' (code ' + code + ')' : ''} – press Enter to restart]\x1b[0m\r\n`);
+  zeichneAgenten();
 });
 
-async function starteSitzung(neu) {
-  const tool = neu.tool || (sitzung && sitzung.tool) || cfg.defaultTool || 'claude';
+async function starteSitzung(neu, a = aktiv) {
+  const alt = a.sitzung;
+  const tool = neu.tool || (alt && alt.tool) || cfg.defaultTool || 'claude';
   const ohneModell = tool === 'shell' || tool === 'glowline' || !!KONTO[tool];
-  let model = ohneModell ? null : neu.model || (sitzung && sitzung.model) || cfg.defaultModel || (await standardModell());
+  let model = ohneModell ? null : neu.model || (alt && alt.model) || cfg.defaultModel || (await standardModell());
   // Glowline Code: ohne Wahl entscheidet Cowork (Auto); ein festgelegtes Modell (z. B. Cloud chain) bleibt gespeichert
   if (tool === 'glowline') {
-    const gl = neu.model || (sitzung && sitzung.tool === 'glowline' ? sitzung.model : null) || cfg.glModell || null;
+    const gl = neu.model || (alt && alt.tool === 'glowline' ? alt.model : null) || cfg.glModell || null;
     model = gl && (!liste || alleModelle().some((m) => m.id === gl)) ? gl : null;
   }
-  const cwd = neu.cwd || (sitzung && sitzung.cwd) || cfg.lastDir;
+  const cwd = neu.cwd || (alt && alt.cwd) || cfg.lastDir;
   // ohne Modell: Hinweis zum Modell-Server - ausser das Werkzeug fehlt, dann zeigt das Terminal die Installationshilfe
   if (!model && !ohneModell && (await window.api.tools().catch(() => ({})))[tool] !== false) {
-    if (sitzung && !sitzung.beendet) window.api.kill(sitzung.id);
-    sitzung = { id: null, kennung: null, tool, model: null, cwd, beendet: true };
-    term.reset();
-    term.write(keinModellText());
-    zeichneLeiste();
+    if (alt && !alt.beendet && alt.id) window.api.kill(alt.id);
+    a.sitzung = { id: null, kennung: null, tool, model: null, cwd, beendet: true };
+    agentGeaendert(a);
+    a.term.reset();
+    a.term.write(keinModellText());
+    if (a === aktiv) zeichneLeiste();
     return;
   }
-  if (sitzung && !sitzung.beendet) window.api.kill(sitzung.id);
+  if (alt && !alt.beendet && alt.id) window.api.kill(alt.id);
+  a.sitzung = null; // waehrend des Starts: Ende der alten Sitzung und Tastendruecke gehen ins Leere
   // Arbeitsgedaechtnis: gleiche Aufgabe, solange der Ordner bleibt (Modell- oder Werkzeugwechsel, Neustart) – neuer Ordner = neue Aufgabe
-  if (!aufgabe || !sitzung || cwd !== sitzung.cwd) {
-    if (aufgabe) window.api.gedaechtnisLoeschen(aufgabe);
-    aufgabe = crypto.randomUUID().replace(/-/g, '');
-    zeigeGedaechtnis('');
+  if (!a.aufgabe || !alt || cwd !== alt.cwd) {
+    if (a.aufgabe) window.api.gedaechtnisLoeschen(a.aufgabe);
+    a.aufgabe = crypto.randomUUID().replace(/-/g, '');
+    if (a === aktiv) zeigeGedaechtnis('');
   }
-  term.reset();
-  try { fit.fit(); } catch {}
+  agentGeaendert(a);
+  a.term.reset();
+  try { a.fit.fit(); } catch {}
   const fortsetzen = neu.fortsetzen || null; // Chat aus dem Verlauf weiterfuehren
-  const r = await window.api.spawn({ tool, model, cwd, cols: term.cols, rows: term.rows, aufgabe, fortsetzen });
-  sitzung = { id: r.id, kennung: r.tab, tool, model, cwd: r.cwd, beendet: false, fortsetzen };
+  const r = await window.api.spawn({ tool, model, cwd, cols: a.term.cols, rows: a.term.rows, aufgabe: a.aufgabe, fortsetzen });
+  if (!agenten.includes(a)) { window.api.kill(r.id); return; } // inzwischen geschlossen
+  a.sitzung = { id: r.id, kennung: r.tab, tool, model, cwd: r.cwd, beendet: false, fortsetzen };
+  agentGeaendert(a);
   if (r.fehlt) hinweis('Installing ' + WERKZEUG_NAME[r.fehlt] + ' – it starts by itself when done');
   else if (model) warneKlein(model, tool);
   if (tool !== 'shell') { cfg.defaultTool = tool; if (model) cfg.defaultModel = model; }
   if (tool === 'glowline') cfg.glModell = model || '';
   cfg.lastDir = r.cwd;
-  const ordner = r.cwd.replace(/^C:\\Users\\[^\\]+/i, '~');
-  $('#titel-text').innerHTML = '';
-  const b = document.createElement('b');
-  b.textContent = WERKZEUG_NAME[tool];
-  $('#titel-text').append(b, '  ·  ' + ordner);
-  window.api.setTitle(`Glowline · ${WERKZEUG_NAME[tool]} · ${r.cwd}`);
-  term.focus();
-  zeichneLeiste();
+  if (a === aktiv) {
+    titelZeigen();
+    a.term.focus();
+    zeichneLeiste();
+  }
   zeichneVerlauf();
 }
 window.starteSitzung = starteSitzung;
@@ -220,7 +427,7 @@ function zeichneVerlauf() {
   for (const [g, es] of gruppen) {
     ziel.append(elem('div', 'vl-gruppe', g));
     for (const e of es) {
-      const z = elem('button', 'vl-zeile' + (e.ordnerFehlt ? ' fehlt' : '') + (sitzung && sitzung.fortsetzen === e.id ? ' aktuell' : ''));
+      const z = elem('button', 'vl-zeile' + (e.ordnerFehlt ? ' fehlt' : '') + (agenten.some((a) => a.sitzung && a.sitzung.fortsetzen === e.id) ? ' aktuell' : ''));
       z.dataset.id = e.id;
       z.title = e.titel + '\n' + (e.cwd || '') + (e.ordnerFehlt ? '\n(this folder is gone)' : '');
       const info = elem('span');
@@ -236,7 +443,9 @@ function zeichneVerlauf() {
 function setzeChatFort(e) {
   if (e.ordnerFehlt) { hinweis('The folder of this chat is gone'); return; }
   if (ansicht !== 'terminal') zeigeTerminal();
-  if (sitzung && sitzung.fortsetzen === e.id && !sitzung.beendet) { term.focus(); return; }
+  // laeuft der Chat schon in einem Agent: dorthin wechseln
+  const da = agenten.find((a) => a.sitzung && a.sitzung.fortsetzen === e.id && !a.sitzung.beendet);
+  if (da) { if (agentZoom) agentZoom = da; waehleAgent(da, true); zeichneAgenten(); return; }
   starteSitzung({ tool: e.cli, cwd: e.cwd, fortsetzen: e.id });
 }
 function verlaufZeigen(an) {
@@ -255,6 +464,13 @@ $('#vl-suche').addEventListener('keydown', (e) => {
 // Strg+Shift+H blendet den Verlauf ein/aus (auch aus dem Terminal heraus)
 document.addEventListener('keydown', (e) => {
   if (e.ctrlKey && e.shiftKey && !e.altKey && e.key.toLowerCase() === 'h') { e.preventDefault(); verlaufUmschalten(); }
+  // Strg+Shift+N: neuer Agent · Strg+Alt+1–9: zu Agent 1–9 wechseln
+  else if (e.ctrlKey && e.shiftKey && !e.altKey && e.key.toLowerCase() === 'n') { e.preventDefault(); oeffneAgentMenue(); }
+  else if (e.ctrlKey && e.altKey && !e.shiftKey && /^Digit[1-9]$/.test(e.code) && ansicht === 'terminal') {
+    const a = agenten[+e.code.slice(5) - 1];
+    e.preventDefault();
+    if (a) { if (agentZoom) agentZoom = a; waehleAgent(a, true); zeichneAgenten(); }
+  }
 }, true);
 // neue Chats tauchen auf: beim Zurueckkommen ins Fenster und alle 20 s, solange die Leiste offen ist
 window.addEventListener('focus', () => { if (vlOffen()) ladeVerlauf(); });
@@ -301,39 +517,34 @@ function hinweis(text, ms) {
 }
 
 // ---------------- Tastatur ----------------
-term.attachCustomKeyEventHandler((e) => {
+function terminalTaste(e, a) {
   if (e.type !== 'keydown') return true;
   const k = e.key.toLowerCase();
   if (e.ctrlKey && !e.altKey && (e.key === '+' || e.key === '=' || e.key === '-' || e.key === '0')) {
     cfg.fontSize = e.key === '0' ? 14 : Math.min(28, Math.max(9, (cfg.fontSize || 14) + (e.key === '-' ? -1 : 1)));
-    term.options.fontSize = cfg.fontSize;
-    try { fit.fit(); } catch {}
+    for (const x of agenten) x.term.options.fontSize = cfg.fontSize;
+    fitAlle();
     window.api.setConfig({ fontSize: cfg.fontSize });
     return false;
   }
   // Kopieren: Strg+C mit Markierung oder Strg+Shift+C
-  if (e.ctrlKey && k === 'c' && (e.shiftKey || term.hasSelection())) {
-    if (term.hasSelection()) { window.api.clipWrite(term.getSelection()); term.clearSelection(); }
+  if (e.ctrlKey && k === 'c' && (e.shiftKey || a.term.hasSelection())) {
+    if (a.term.hasSelection()) { window.api.clipWrite(a.term.getSelection()); a.term.clearSelection(); }
     e.preventDefault();
     return false;
   }
   // Einfuegen: Text direkt, sonst (z. B. Bild) Strg+V an das Programm weitergeben
   if (e.ctrlKey && k === 'v') {
     e.preventDefault();
-    window.api.clipRead().then((t) => { if (t) term.paste(t); else if (sitzung) window.api.write(sitzung.id, '\x16'); });
+    window.api.clipRead().then((t) => { if (t) a.term.paste(t); else if (a.sitzung && a.sitzung.id) window.api.write(a.sitzung.id, '\x16'); });
     return false;
   }
-  if (e.ctrlKey && e.shiftKey && k === 'h') return false; // Verlauf (siehe document-keydown)
+  if (e.ctrlKey && e.shiftKey && (k === 'h' || k === 'n')) return false; // Verlauf / neuer Agent (siehe document-keydown)
+  if (e.ctrlKey && e.altKey && /^[1-9]$/.test(e.key)) return false; // Agent wechseln
   // Shift+Enter = neue Zeile in Claude Code / Codex
-  if (e.shiftKey && e.key === 'Enter') { if (sitzung && !sitzung.beendet) window.api.write(sitzung.id, '\x1b\r'); e.preventDefault(); return false; }
+  if (e.shiftKey && e.key === 'Enter') { if (a.sitzung && !a.sitzung.beendet) window.api.write(a.sitzung.id, '\x1b\r'); e.preventDefault(); return false; }
   return true;
-});
-
-el.addEventListener('contextmenu', async (e) => {
-  e.preventDefault();
-  if (term.hasSelection()) { window.api.clipWrite(term.getSelection()); term.clearSelection(); }
-  else { const t = await window.api.clipRead(); if (t) term.paste(t); }
-});
+}
 
 document.addEventListener('keydown', (e) => {
   if (e.key !== 'Escape') return;
@@ -346,12 +557,13 @@ document.addEventListener('keydown', (e) => {
 // ---------------- Menues ----------------
 function schliesseMenues() {
   for (const m of document.querySelectorAll('.menue')) m.classList.add('versteckt');
+  $('#agent-neu').classList.remove('an');
   for (const c of document.querySelectorAll('.chip')) c.classList.remove('offen');
   fokus();
 }
 function fokus() { if (ansicht === 'chat') $('#chat-text').focus(); else if (ansicht === 'terminal') term.focus(); }
 document.addEventListener('mousedown', (e) => {
-  if (!e.target.closest('.menue') && !e.target.closest('.chip') && !e.target.closest('#f-gespart')) {
+  if (!e.target.closest('.menue') && !e.target.closest('.chip') && !e.target.closest('#f-gespart') && !e.target.closest('#agent-neu')) {
     if (document.querySelector('.menue:not(.versteckt)')) schliesseMenues();
   }
 });
@@ -1357,8 +1569,10 @@ function durchsichtAnwenden(wert = durchsichtWert()) {
   document.body.classList.toggle('durchsicht', an);
   document.documentElement.style.setProperty('--deck', String(1 - wert / 100));
   // Terminal: Zellen ohne eigene Farbe durchsichtig (kostet die Subpixel-Glaettung, darum nur wenn an)
-  if (term.options.allowTransparency !== an) term.options.allowTransparency = an;
-  if ((term.options.theme.background === '#00000000') !== an) term.options.theme = { ...THEMA, background: an ? '#00000000' : THEMA.background };
+  for (const { term: t } of agenten) {
+    if (t.options.allowTransparency !== an) t.options.allowTransparency = an;
+    if ((t.options.theme.background === '#00000000') !== an) t.options.theme = { ...THEMA, background: an ? '#00000000' : THEMA.background };
+  }
 }
 const durchsichtHinweis = () => (durchsichtWert() && cfg.durchsichtArt !== 'blur' && !document.body.classList.contains('fenster-klar') ? ' – restart Glowline to see the desktop through it' : '');
 // Schieber wie bei macOS + Clear/Blurred daneben
@@ -1413,6 +1627,7 @@ $('#modell-chip').addEventListener('click', async () => {
   if (offen) return;
   $('#modelle').classList.remove('versteckt');
   $('#modell-chip').classList.add('offen');
+  mSeite = null; // Seite (lokal/Cloud) des Modells, das gerade laeuft
   // Hinweis nur noch als Tooltip – das Menue soll ruhig aussehen
   $('#m-liste').title = $('#m-fuss').textContent = sitzung && sitzung.tool === 'claude'
     ? 'Click a model to switch it right inside Claude Code (/model)'
@@ -1528,12 +1743,19 @@ window.api.onGlModell(({ tab, model }) => {
   zeichneLeiste();
 });
 
+// Modell-Menue getrennt nach Local (Ollama, LM Studio) und Cloud (Abos, API-Schluessel, Cloud chain)
+let mSeite = null;
 function zeichneFavoriten() {
+  if (!mSeite) mSeite = istWolkeId(aktuellesModell()) ? 'wolke' : 'lokal';
+  $('#m-seite').replaceChildren(seitenWahl(mSeite, (s) => { mSeite = s; zeichneFavoriten(); }));
+  $('#m-kette').classList.toggle('versteckt', mSeite !== 'wolke');
   zeichneKetteMini(true);
   const box = $('#m-liste');
   if (!liste) { box.innerHTML = '<div class="m-leer">Loading models…</div>'; return; }
   box.innerHTML = '';
-  const favs = sortiere(alleModelle().filter((m) => fav().includes(m.id)));
+  const aufSeite = (m) => (mSeite === 'wolke' ? !istLokal(m) : istLokal(m));
+  // lokal: Favoriten + was gerade geladen ist; Cloud: Favoriten
+  const favs = sortiere(alleModelle().filter((m) => aufSeite(m) && (fav().includes(m.id) || (mSeite === 'lokal' && m.loaded))));
   // Favoriten nach Quelle getrennt zeigen (Ueberschrift nur, wenn mehrere Quellen vorkommen);
   // Claude- und ChatGPT-Abo zusammen unter "Subscriptions"
   const ABO = { abo: 'Claude', chatgpt: 'ChatGPT' };
@@ -1548,7 +1770,14 @@ function zeichneFavoriten() {
       if (marke && !m.name.toLowerCase().includes(marke.toLowerCase())) z.querySelector('.m-name').appendChild(elem('span', 'm-quelle', marke));
     }
   }
-  if (!favs.length) leer(box, 'No favorites yet. Open “All models” below and click ☆ next to the models you use most.');
+  if (!favs.length && mSeite === 'wolke' && !wolkenModelle().length) {
+    const z = elem('div', 'm-leer lm-start');
+    z.append(elem('span', null, 'No cloud account connected yet. '));
+    const b = elem('button', 'm-knopf', 'Accounts');
+    b.addEventListener('click', () => oeffneBib('konten'));
+    z.append(b);
+    box.append(z);
+  } else if (!favs.length) leer(box, mSeite === 'wolke' ? 'No cloud favorites yet. Open “All models” below and click ☆ next to the models you use most.' : 'No local favorites and nothing loaded. Open “All models” below and click ☆ next to the models you use most.');
 }
 
 // klein = Zeile im kleinen Menue an der Leiste: Details nur fuer geladene Modelle, Stern + Knopf erst beim Drueberfahren
@@ -1603,6 +1832,7 @@ let bibTab = 'meine';
 
 async function oeffneBib(tab) {
   schliesseMenues();
+  if ((tab || bibTab) === 'meine') bSeite = istWolkeId(aktuellesModell()) ? 'wolke' : 'lokal';
   $('#bib').classList.remove('versteckt');
   $('#einst-chip').classList.add('offen');
   zeigeTab(tab || bibTab);
@@ -1640,13 +1870,15 @@ $('#bib').addEventListener('mousedown', (e) => { if (e.target.id === 'bib') schl
 $('#b-suche').addEventListener('input', zeichneMeine);
 $('#b-neu').addEventListener('click', async () => { liste = null; zeichneMeine(); liste = await window.api.models(); zeichneMeine(); });
 
+let bSeite = 'lokal'; // "My models": Local | Cloud
 function zeichneMeine() {
   const box = $('#b-liste');
   const scroll = box.scrollTop;
   if (!liste) { box.innerHTML = '<div class="m-leer">Loading models…</div>'; return; }
   const such = $('#b-suche').value.trim().toLowerCase();
   box.innerHTML = '';
-  for (const [name, g] of [['Ollama', liste.ollama], ['LM Studio', liste.lmstudio]]) {
+  $('#b-seite').replaceChildren(seitenWahl(bSeite, (s) => { bSeite = s; box.scrollTop = 0; zeichneMeine(); }));
+  for (const [name, g] of bSeite === 'lokal' ? [['Ollama', liste.ollama], ['LM Studio', liste.lmstudio]] : []) {
     const geladen = g.models.filter((m) => m.loaded).length;
     gruppe(box, `${name} · ${g.online ? g.models.length + ' models' + (geladen ? `, ${geladen} loaded` : '') : 'offline'}`);
     const ms = sortiere(g.models.filter((m) => !such || m.name.toLowerCase().includes(such)));
@@ -1656,7 +1888,7 @@ function zeichneMeine() {
     else if (!g.online) leer(box, 'Ollama is not running – start it.');
     else if (!ms.length) leer(box, such ? 'No match.' : 'No models yet – get some in the Download tab.');
   }
-  const wolken = Object.entries(liste.wolke || {}).filter(([, g]) => g.verbunden);
+  const wolken = bSeite === 'wolke' ? Object.entries(liste.wolke || {}).filter(([, g]) => g.verbunden) : [];
   for (const [, g] of wolken) {
     gruppe(box, `${g.name} · ${g.fehler ? g.fehler : g.models.length + (g.models.length === 1 ? ' model' : ' models')}${g.nurWerkzeug ? ' · only in ' + WERKZEUG_NAME[g.nurWerkzeug] : ''}`);
     const ms = g.models.filter((m) => !such || (m.name + ' ' + m.model).toLowerCase().includes(such));
@@ -1664,7 +1896,7 @@ function zeichneMeine() {
     if (!such && ms.length > 40) leer(box, `${ms.length - 40} more – type in the filter above to find them.`);
     else if (!ms.length && !g.fehler) leer(box, 'No match.');
   }
-  if (!wolken.length) {
+  if (bSeite === 'wolke' && !wolken.length) {
     const z = elem('div', 'm-leer lm-start');
     z.append(elem('span', null, 'Use cloud models too: connect your Claude subscription, ChatGPT or API keys. '));
     const b = elem('button', 'm-knopf', 'Accounts');
@@ -2011,9 +2243,11 @@ window.api.onStat((s) => {
     // Ein "Turn" = alles von deiner Eingabe (Enter) bis zur naechsten, inkl. Tool-Pausen dazwischen.
     // Ohne neue Eingabe beginnt ein neuer Turn erst nach 2 min Ruhe.
     const ruhe = m.runde && m.runde.ende && !m.aktiv.size ? jetzt - m.runde.ende : 0;
-    if (!m.runde || neueEingabe || ruhe > 120000) m.runde = { start: jetzt, ende: null };
+    // Enter im passenden Terminal (Cowork merkt sich 'chat'; seine Anfragen laufen teils unter eigenen Kennungen)
+    const neu = neueEingabe.has(s.tab) || (neueEingabe.has('chat') && !agentMitKennung(s.tab));
+    if (!m.runde || neu || ruhe > 120000) m.runde = { start: jetzt, ende: null };
     else m.runde.ende = null;
-    neueEingabe = false;
+    neueEingabe.delete(agentMitKennung(s.tab) ? s.tab : 'chat');
     m.aktiv.set(s.id, { id: s.id, t0: s.t0, erstes: null, tokens: 0, tps: null });
     m.model = s.backend + ',' + s.model;
   } else if (s.phase === 'erstes' && m.aktiv.has(s.id)) {
@@ -2278,8 +2512,8 @@ window.api.onStatus((s) => {
     cfg.kosten = { coding: { ...kostenBereich('coding'), ...alt } };
     window.api.setConfig({ kosten: cfg.kosten });
   }
-  term.options.fontSize = cfg.fontSize || 14;
-  try { fit.fit(); } catch {}
+  for (const a of agenten) a.term.options.fontSize = cfg.fontSize || 14;
+  fitAlle();
   liste = await window.api.models().catch(() => null);
   // Kein (oder ein nicht mehr vorhandenes) Standardmodell: erst ein geladenes, sonst das erste verfuegbare nehmen
   if (liste && !alleModelle().some((m) => m.id === cfg.defaultModel)) {
@@ -2287,6 +2521,7 @@ window.api.onStatus((s) => {
   }
   zeichneLeiste();
   window.glowlineBereit = true;
+  zeichneAgenten();
   if (!TESTMODUS) startAnsicht();
   // erster Start ohne ein einziges Modell: den Einrichtungs-Assistenten anbieten
   if (!TESTMODUS && !cfg.einrichtung && liste && !liste.ollama.models.length && !liste.lmstudio.models.length && !(await window.api.linkStand().catch(() => ({}))).app) zeigeEinrichtung();
@@ -2406,5 +2641,5 @@ function blaseStile() {
 // Klick auf die Bubble oben am Bildschirm: Glowline kommt nach vorne – hier noch den passenden Bereich zeigen
 window.api.onBlaseOeffnen((tab) => {
   if (tab === 'chat') zeigeWorkspace();
-  else if (sitzung && sitzung.kennung === tab) zeigeTerminal();
+  else if (agentMitKennung(tab)) { zeigeTerminal(); waehleAgent(agentMitKennung(tab), true); }
 });

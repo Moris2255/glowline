@@ -3511,6 +3511,70 @@ async function testLauf(ordner) {
         && e.taste === 'true|false|false' && e.tasteAuf && e.cmdClaude && e.cmdCodex && e.cmdQwen && e.cmdOpen && e.cmdGl && e.cmdBoese;
       console.log('VERLAUF', ok ? 'ok' : 'FEHLT', JSON.stringify(e));
     }
+    if (was.includes('agenten')) {
+      // Mehrere Agents: jeder mit eigenem Terminal + Programm, Raster, Zoom, Wechsel per Taste, Schliessen, Menue "New agent", Local/Cloud
+      const e = {};
+      const textVon = (i) => js(`(() => { const b = agenten[${i}].term.buffer.active; let t = ''; for (let y = 0; y < b.length; y++) t += b.getLine(y).translateToString(true) + '\\n'; return t; })()`);
+      await js(`zeigeTerminal(); starteSitzung({ tool: 'shell' }); 1`); await warte(2500);
+      e.eins = await js(`agenten.length + '|' + el.classList.contains('mehrere') + '|' + getComputedStyle(aktiv.kopf).display`);
+      await js(`neuerAgent({ tool: 'shell' }).then(() => 1)`); await warte(2500);
+      e.zwei = await js(`agenten.length + '|' + el.classList.contains('mehrere') + '|' + (aktiv === agenten[1]) + '|' + (sitzung === agenten[1].sitzung) + '|' + (agenten[0].sitzung.id !== agenten[1].sitzung.id) + '|' + agenten.map((a) => a.name).join(',')`);
+      await js(`window.api.write(agenten[0].sitzung.id, 'echo ERSTER-' + 'AGENT\\r'); window.api.write(agenten[1].sitzung.id, 'echo ZWEITER-' + 'AGENT\\r'); 1`); await warte(2500);
+      const t0 = await textVon(0), t1 = await textVon(1);
+      e.getrennt = /ERSTER-AGENT/.test(t0) && !/ZWEITER-AGENT/.test(t0) && /ZWEITER-AGENT/.test(t1) && !/ERSTER-AGENT/.test(t1);
+      e.raster = await js(`(() => { const [a, b] = agenten.map((x) => x.box.getBoundingClientRect()); return el.style.getPropertyValue('--spalten') + '|' + (b.top > a.top + 50) + '|' + (agenten[0].term.cols > 40 && agenten[1].term.rows > 5) + '|' + getComputedStyle(agenten[0].kopf).display; })()`);
+      // Klick ins erste Terminal macht es aktiv (Leiste/Titel gelten dann fuer es)
+      await js(`agenten[0].box.dispatchEvent(new MouseEvent('mousedown', { bubbles: true })); 1`); await warte(200);
+      e.klick = await js(`(aktiv === agenten[0]) + '|' + (sitzung === agenten[0].sitzung) + '|' + agenten[0].box.classList.contains('aktiv') + '|' + $('#titel-text').textContent.startsWith(agenten[0].name)`);
+      await bild('ag-zwei');
+      // Menue: 6 weitere PowerShell-Agents auf einmal
+      await js(`oeffneAgentMenue(); 1`); await warte(600);
+      await js(`amMenue.querySelector('.am-tool[data-tool="shell"]').click(); 1`); await warte(200);
+      e.menue = await js(`!amMenue.classList.contains('versteckt') + '|' + amMenue.querySelectorAll('.am-tool').length + '|' + amMenue.querySelector('.am-tool.an').dataset.tool + '|' + /needs no model/.test(amMenue.textContent)`);
+      for (let i = 0; i < 20; i++) await js(`(() => { const p = amMenue.querySelectorAll('.am-anzahl button')[1]; if (!p.disabled) p.click(); return 1; })()`);
+      e.max = await js(`amMenue.querySelector('.am-anzahl b').textContent + '|' + amMenue.querySelectorAll('.am-anzahl button')[1].disabled`);
+      for (let i = 0; i < 20; i++) await js(`(() => { const m = amMenue.querySelectorAll('.am-anzahl button')[0]; if (!m.disabled) m.click(); return 1; })()`);
+      for (let i = 0; i < 5; i++) await js(`(() => { amMenue.querySelectorAll('.am-anzahl button')[1].click(); return 1; })()`);
+      e.los = await js(`amMenue.querySelector('.am-los').textContent`);
+      await bild('ag-menue');
+      await js(`amMenue.querySelector('.am-los').click(); 1`);
+      for (let i = 0; i < 40 && (await js('agenten.filter((a) => a.sitzung && a.sitzung.id).length')) < 8; i++) await warte(500);
+      await warte(1500);
+      e.acht = await js(`agenten.length + '|' + el.style.getPropertyValue('--spalten') + '|' + new Set(agenten.map((a) => a.sitzung && a.sitzung.id)).size + '|' + agenten.every((a) => a.term.cols > 20) + '|' + new Set(agenten.map((a) => a.name)).size + '|' + amMenue.classList.contains('versteckt')`);
+      await js(`window.api.write(agenten[6].sitzung.id, 'echo SIEBTER-' + 'AGENT\\r'); 1`); await warte(1500);
+      e.siebter = /SIEBTER-AGENT/.test(await textVon(6)) && !/SIEBTER-AGENT/.test(await textVon(5));
+      await bild('ag-acht');
+      // Zoom: nur einer gross, oben Reiter; Strg+Alt+4 wechselt zu Agent 4
+      await js(`agentZoomen(agenten[2]); 1`); await warte(500);
+      e.zoom = await js(`agenten.filter((a) => getComputedStyle(a.box).display !== 'none').length + '|' + agentReiter.querySelectorAll('.agent-tab').length + '|' + (aktiv === agenten[2]) + '|' + (agenten[2].term.cols > agenten[0].term.cols)`);
+      await bild('ag-zoom');
+      await js(`document.dispatchEvent(new KeyboardEvent('keydown', { key: '4', code: 'Digit4', ctrlKey: true, altKey: true, bubbles: true })); 1`); await warte(400);
+      e.taste = await js(`(aktiv === agenten[3]) + '|' + (agentZoom === agenten[3]) + '|' + agentReiter.querySelector('.agent-tab.an').textContent`);
+      await js(`agentZoomen(null); 1`); await warte(400);
+      e.unzoom = await js(`agenten.filter((a) => getComputedStyle(a.box).display !== 'none').length`);
+      // Umbenennen per Doppelklick
+      await js(`(() => { agenten[1].kopf.querySelector('.agent-name').dispatchEvent(new MouseEvent('dblclick', { bubbles: true })); const i = agenten[1].kopf.querySelector('input'); i.value = 'Tester'; i.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); return 1; })()`); await warte(200);
+      e.name = await js(`agenten[1].name + '|' + agenten[1].kopf.querySelector('.agent-name').textContent`);
+      // Schliessen: Prozesse weg, am Ende wieder ein einzelnes Terminal ohne Kopf
+      const ids = JSON.parse(await js(`JSON.stringify(agenten.slice(1).map((a) => a.sitzung.id))`));
+      await js(`(() => { for (const a of agenten.slice(1)) a.kopf.querySelector('.agent-zu').click(); return 1; })()`); await warte(1500);
+      e.zu = await js(`agenten.length + '|' + el.classList.contains('mehrere') + '|' + (aktiv === agenten[0]) + '|' + el.querySelectorAll('.ag-feld').length`) + '|' + ids.every((id) => !ptys.has(id));
+      // Modell-Menue: Local | Cloud
+      await js(`document.querySelector('#modell-chip').click(); 1`); await warte(500);
+      e.seiten = await js(`document.querySelectorAll('#m-seite button').length + '|' + document.querySelector('#m-seite button.an').dataset.seite + '|' + document.querySelector('#m-kette').classList.contains('versteckt')`);
+      await js(`document.querySelector('#m-seite [data-seite="wolke"]').click(); 1`); await warte(300);
+      e.wolke = await js(`mSeite + '|' + !document.querySelector('#m-kette').classList.contains('versteckt') + '|' + !document.querySelector('#modelle').classList.contains('versteckt')`);
+      await bild('ag-modelle-cloud');
+      await js(`schliesseMenues(); oeffneBib('meine'); 1`); await warte(800);
+      e.meine = await js(`document.querySelectorAll('#b-seite button').length + '|' + [...document.querySelectorAll('#b-liste .m-gruppe')].map((g) => g.textContent.split(' ')[0]).join(',')`);
+      await bild('ag-meine');
+      await js(`schliesseBib(); 1`);
+      const ok = e.eins === '1|false|none' && /^2\|true\|true\|true\|true\|Nova,Ember$/.test(e.zwei) && e.getrennt && /^(1\|true|2\|false)\|true\|flex$/.test(e.raster)
+        && e.klick === 'true|true|true|true' && e.menue === 'true|11|shell|true' && e.max === '× 14|true' && e.los === 'Start 6 agents'
+        && /^8\|3\|8\|true\|8\|true$/.test(e.acht) && e.siebter && e.zoom === '1|9|true|true' && e.taste.startsWith('true|true|')
+        && e.unzoom === 8 && e.name === 'Tester|Tester' && e.zu === '1|false|true|1|true' && e.seiten === '2|lokal|true' && e.wolke === 'wolke|true|true' && /^2\|(Ollama|LM)/.test(e.meine);
+      console.log('AGENTEN', ok ? 'ok' : 'FEHLT', JSON.stringify(e));
+    }
     if (was.includes('ansicht')) {
       // alle Ansichten fotografieren (Groessen-Check)
       await js(`zeigeTerminal()`); await warte(800); await bild('a-terminal');
