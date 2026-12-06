@@ -23,9 +23,9 @@ kbd { font: 11px var(--mono); background: var(--bg3); border: 1px solid var(--li
 .platz { flex: 1; }
 
 /* ---------- Titelleiste (nur zum Ziehen + Fensterknoepfe) ---------- */
-#titel { height: 24px; flex: none; display: flex; align-items: center; gap: 9px; padding: 0 12px; -webkit-app-region: drag; }
+/* Punkte mittig: gleich viel Luft nach oben wie zur Seite (32px Leiste, 13px Punkte -> ~10px rundherum) */
+#titel { height: 32px; flex: none; display: flex; align-items: center; gap: 9px; padding: 0 6px; -webkit-app-region: drag; }
 /* Windows-Knoepfe (Einstellung): die zeichnet Windows selbst oben rechts, die Punkte sind weg */
-body.win-knoepfe #titel { height: 32px; }
 body.win-knoepfe #ampel { display: none; }
 /* Ampel im Mac-Stil: kleine Punkte, beim Drueberfahren wachsen sie und zeigen ihr Zeichen */
 /* Ampel: satte, flache Farben ohne Rahmen drumherum */
@@ -75,7 +75,7 @@ body.vollbild .term { top: 10px; }
 
 /* ---------- Terminal ---------- */
 #terms { flex: 1; position: relative; min-height: 0; }
-.term { position: absolute; inset: 2px 6px 6px 16px; }
+.term { position: absolute; inset: 0 6px 6px 16px; }
 .term .xterm { height: 100%; }
 /* Restfläche unter der letzten Zeile: Hintergrund wie das Terminal, kein nativer Scrollbalken (xterm hat einen eigenen) */
 .term .xterm-viewport { background-color: var(--bg) !important; scrollbar-width: none; }
