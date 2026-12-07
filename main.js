@@ -3905,6 +3905,23 @@ async function testLauf(ordner) {
       console.log('AGENTEN', ok ? 'ok' : 'FEHLT', JSON.stringify(e));
     }
     if (was.includes('ansicht')) {
+      // Einheitliche Knoepfe: auf jeder Settings-Seite jeden sichtbaren Knopf des Knopf-Systems ausmessen
+      const knopfMass = [];
+      for (const tab of ['allgemein', 'agenten', 'clis', 'apps', 'meine', 'laden', 'downloads', 'cowork', 'konten', 'stats']) {
+        await js(`oeffneBib('${tab}')`); await warte(700);
+        knopfMass.push(await js(`(() => {
+          const regel = [...document.styleSheets].flatMap((s) => { try { return [...s.cssRules]; } catch { return []; } })
+            .find((r) => r.selectorText && r.style && r.style.getPropertyValue('height').includes('--k-hoehe') && r.selectorText.startsWith(':is('));
+          if (!regel) return { tab: '${tab}', fehlt: 'Regel' };
+          const knoepfe = [...document.querySelectorAll('#bib button')].filter((b) => b.matches(regel.selectorText) && b.offsetParent && b.getClientRects().length);
+          const falsch = knoepfe.map((b) => { const r = b.getBoundingClientRect(), c = getComputedStyle(b); return { t: (b.textContent || b.title || b.className).trim().slice(0, 20), h: Math.round(r.height), rund: c.borderTopLeftRadius, s: c.fontSize }; })
+            .filter((x) => x.h !== 30 || x.rund !== '8px' || !['12px', '14px'].includes(x.s));
+          return { tab: '${tab}', zahl: knoepfe.length, falsch };
+        })()`));
+      }
+      await js(`schliesseBib && schliesseBib(); 1`).catch(() => {});
+      const knopfFalsch = knopfMass.filter((m) => m.fehlt || m.falsch.length);
+      console.log('KNOEPFE EINHEITLICH', !knopfFalsch.length && knopfMass.reduce((n, m) => n + m.zahl, 0) > 20 ? 'ok ' + knopfMass.map((m) => m.tab + ':' + m.zahl).join(' ') : 'FEHLT ' + JSON.stringify(knopfFalsch));
       // alle Ansichten fotografieren (Groessen-Check)
       await js(`zeigeTerminal()`); await warte(800); await bild('a-terminal');
       await js(`document.querySelector('#tool-chip').click()`); await warte(500); await bild('a-tools'); await js(`schliesseMenues()`);

@@ -85,8 +85,6 @@ body.durchsicht .term .xterm-viewport { background-color: transparent !important
 .durchsicht-regler input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 18px; height: 18px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px #0009, 0 0 0 .5px #0003; transition: transform .15s; }
 .durchsicht-regler input[type=range]:active::-webkit-slider-thumb { transform: scale(1.12); }
 .durchsicht-zahl { width: 38px; font: 12px var(--mono); color: var(--leise); text-align: right; }
-.durchsicht-art { padding: 2px; border-radius: 8px; }
-.durchsicht-art button { padding: 4px 10px; font-size: 11px; border-radius: 6px; }
 
 /* ---------- Verlauf: Seitenleiste links mit den Chats aller CLIs ---------- */
 #verlauf-knopf { -webkit-app-region: no-drag; flex: none; width: 26px; height: 22px; display: grid; place-items: center; border-radius: 6px; color: var(--sehrleise); margin-left: 2px; }
@@ -97,15 +95,10 @@ body.ampel-rechts #verlauf-knopf { order: -1; margin-right: auto; }
 #mitte { flex: 1; display: flex; min-height: 0; }
 #verlauf { flex: none; width: 280px; display: flex; flex-direction: column; gap: 8px; padding: 2px 8px 10px 14px; border-right: 1px solid var(--linie); min-height: 0; }
 .vl-kopf { display: flex; align-items: center; gap: 8px; font: 600 12px var(--sans); color: var(--weiss); }
-.vl-kopf .chat-modi { padding: 2px; border-radius: 8px; }
-.vl-kopf .chat-modi button { padding: 3px 9px; font-size: 11px; border-radius: 6px; }
 #vl-suche { font: 12px var(--mono); color: var(--text); background: var(--bg2); border: 1px solid var(--linie); border-radius: 8px; padding: 6px 9px; outline: none; user-select: text; }
 #vl-suche:focus { border-color: #3a3836; }
 #vl-suche::placeholder { color: var(--sehrleise); }
-#vl-filter { display: flex; flex-wrap: wrap; gap: 4px; }
-#vl-filter button { font: 11px var(--mono); color: var(--leise); padding: 3px 8px; border: 1px solid var(--linie); border-radius: 999px; }
-#vl-filter button:hover { color: var(--text); }
-#vl-filter button.an { color: var(--weiss); background: var(--bg3); border-color: #3a3836; }
+#vl-filter { display: flex; flex-wrap: wrap; }
 #vl-filter button i { font-style: normal; color: var(--sehrleise); margin-left: 5px; }
 #vl-liste { flex: 1; min-height: 0; overflow-y: auto; margin-right: -4px; padding-right: 4px; scrollbar-width: thin; scrollbar-color: #2f2e2c transparent; }
 .vl-gruppe { font: 11px var(--sans); color: var(--sehrleise); padding: 10px 8px 4px; }
@@ -203,23 +196,15 @@ body.ampel-rechts #verlauf-knopf { order: -1; margin-right: auto; }
 #tools > button.unter.zu { display: none; }
 #tools > .aus { display: none !important; }
 .tools-fuss { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.tools-fuss button { color: var(--leise); font-size: 11px; padding: 2px 8px; border: 1px solid var(--linie); border-radius: 6px; }
-.tools-fuss button:hover { color: var(--text); background: var(--bg3); }
-.tools-fuss button.an { color: var(--weiss); }
 .anp-start select { margin-left: auto; width: 170px; background: var(--bg); color: var(--text); border: 1px solid var(--linie); border-radius: 7px; padding: 4px 6px; font: 12px var(--sans); outline: none; }
 .anp-zeile { display: flex; align-items: center; gap: 8px; padding: 5px 14px; font-size: 13px; cursor: pointer; }
 .anp-zeile:hover { background: var(--bg3); }
 .anp-zeile span { flex: 1; }
 .anp-zeile input { accent-color: var(--akzent); margin: 0; }
-.anp-zeile button { width: 24px; height: 22px; border: 1px solid var(--linie); border-radius: 6px; color: var(--leise); }
-.anp-zeile button:hover:not(:disabled) { color: var(--text); background: var(--bg2); }
-.anp-zeile button:disabled { opacity: .3; cursor: default; }
 #modelle { right: 16px; width: 470px; padding: 0; }
 .m-kopf { display: flex; gap: 6px; padding: 10px; border-bottom: 1px solid var(--linie); }
 .m-kopf input { flex: 1; font: 12px var(--mono); color: var(--text); background: var(--bg); border: 1px solid var(--linie); border-radius: 8px; padding: 8px 10px; outline: none; }
 .m-kopf input:focus { border-color: #4a4845; }
-.m-kopf button { width: 34px; border: 1px solid var(--linie); border-radius: 8px; color: var(--leise); }
-.m-kopf button:hover { color: var(--text); background: var(--bg3); }
 #m-liste { overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--bg3) transparent; padding: 4px 0; }
 .m-gruppe { font: 11px var(--sans); color: var(--sehrleise); padding: 10px 14px 4px; }
 .m-zeile { display: grid; grid-template-columns: 10px 1fr auto auto auto; align-items: center; gap: 10px; padding: 6px 10px 6px 14px; cursor: pointer; }
@@ -227,12 +212,9 @@ body.ampel-rechts #verlauf-knopf { order: -1; margin-right: auto; }
 .m-zeile.aktuell .m-name { color: var(--weiss); font-weight: 600; }
 .m-name { font: 12px var(--mono); color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .m-info { font: 11px var(--mono); color: var(--sehrleise); white-space: nowrap; }
-.lm-start { display: flex; align-items: center; gap: 12px; }
+.lm-start { display: flex; align-items: center; }
 .lm-start .m-knopf { min-width: 0; }
 .m-quelle { margin-left: 10px; font: 11px var(--sans); font-weight: 400; color: var(--sehrleise); }
-.m-knopf { font-size: 11px; padding: 3px 9px; border: 1px solid var(--linie); border-radius: 6px; color: var(--leise); min-width: 70px; }
-.m-knopf:hover { color: var(--text); border-color: var(--leise); }
-.m-knopf:disabled { opacity: .5; cursor: wait; }
 .m-leer { padding: 10px 14px; color: var(--sehrleise); font-size: 12px; }
 .m-stern { color: var(--sehrleise); font-size: 14px; width: 20px; padding: 0; line-height: 1; }
 .m-stern:hover, .m-stern.an { color: var(--weiss); }
@@ -267,20 +249,15 @@ body.ampel-rechts #verlauf-knopf { order: -1; margin-right: auto; }
 .einst-seite .anp-zeile { border: 1px solid var(--linie); border-radius: 8px; padding: 9px 12px 9px 16px; margin-bottom: 6px; font-size: 13.5px; min-height: 42px; }
 .einst-seite .anp-zeile:hover { background: var(--bg3); }
 .einst-seite .anp-start select { width: 260px; font-size: 13px; padding: 6px 8px; border-radius: 8px; }
-.einst-seite .anp-zeile button.anp-knopf { height: 28px; padding: 0 12px; border-radius: 7px; }
 .einst-seite .einst-liste { padding-top: 6px; padding-bottom: 6px; min-height: 0; }
 .einst-seite .einst-gehirn { margin-top: -2px; }
 .einst-seite .tools-fuss { padding: 8px 2px 4px; }
 .einst-seite .einst-wert code { font-size: 12.5px; }
 @media (max-width: 900px) { .bib-tabs { width: 150px; } .einst-seite .anp-start select { width: 190px; } }
-#bib-zu { width: 30px; height: 30px; border-radius: 8px; color: var(--leise); }
-#bib-zu:hover { background: var(--bg3); color: var(--text); }
 .bib-seite { flex: 1; min-height: 0; display: flex; flex-direction: column; }
-.bib-leiste { display: flex; gap: 6px; padding: 10px 20px; }
+.bib-leiste { display: flex; padding: 10px 20px; }
 .bib-leiste input { flex: 1; font: 13px var(--mono); color: var(--text); background: var(--bg); border: 1px solid var(--linie); border-radius: 8px; padding: 9px 12px; outline: none; }
 .bib-leiste input:focus { border-color: #4a4845; }
-.bib-leiste button { width: 38px; border: 1px solid var(--linie); border-radius: 8px; color: var(--leise); }
-.bib-leiste button:hover { color: var(--text); background: var(--bg3); }
 .bib-scroll { overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--bg3) transparent; }
 #b-liste { flex: 1; padding: 0 6px 10px; }
 .bib-schritt { display: flex; align-items: center; gap: 9px; padding: 14px 20px 0; font: 600 12px var(--sans); color: var(--text); }
@@ -318,10 +295,7 @@ button.ziel:hover { background: var(--bg3); }
 #f-gespart { cursor: pointer; border-radius: 8px; padding: 3px 8px; margin: -3px -8px; }
 #f-gespart:hover { background: var(--bg3); }
 #preise { width: 380px; padding: 4px 0 0; }
-#p-tabs { display: flex; flex-wrap: wrap; gap: 4px; padding: 8px 12px 4px; }
-#p-tabs button { font-size: 11px; padding: 3px 9px; border-radius: 6px; color: var(--leise); border: 1px solid transparent; }
-#p-tabs button:hover { color: var(--text); }
-#p-tabs button.an { color: var(--weiss); border-color: var(--linie); background: var(--bg3); }
+#p-tabs { display: flex; flex-wrap: wrap; padding: 8px 12px 4px; }
 .p-felder .p-zwei { grid-column: span 2; }
 #p-gesamt { color: var(--leise); }
 .p-modell { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; width: 100%; text-align: left; padding: 7px 14px; }
@@ -348,15 +322,10 @@ button.ziel:hover { background: var(--bg3); }
 /* ---------- Workspace: Chat + Prompt-Helfer ---------- */
 #chat { position: absolute; inset: 2px 16px 8px 16px; display: flex; flex-direction: column; user-select: text; }
 .chat-kopf { display: flex; align-items: center; gap: 8px; padding: 6px 0 10px; }
-.chat-modi { display: flex; gap: 4px; background: var(--bg2); border: 1px solid var(--linie); border-radius: 10px; padding: 3px; }
-.chat-modi button { padding: 5px 12px; border-radius: 7px; color: var(--leise); font-size: 12px; }
-.chat-modi button:hover { color: var(--text); }
-.chat-modi button.an { background: var(--bg3); color: var(--weiss); }
+.chat-modi { display: flex; }
 #chat-rollen { display: flex; flex-direction: column; gap: 6px; padding: 0 0 10px; font-size: 12px; color: var(--leise); }
-.status-zeile { display: flex; align-items: center; gap: 10px; }
+.status-zeile { display: flex; align-items: center; }
 #chat-rollen b { color: var(--text); font-weight: 600; }
-#chat-rollen button, #chat-modelle { font-size: 12px; padding: 5px 12px; border: 1px solid var(--linie); border-radius: 8px; color: var(--leise); }
-#chat-rollen button:hover, #chat-modelle:hover { color: var(--text); border-color: var(--leise); }
 .rolle { display: flex; align-items: center; gap: 6px; font-size: 11px; color: var(--sehrleise); border: 1px solid var(--linie); border-radius: 8px; padding: 2px 4px 2px 9px; }
 .rolle select { background: var(--bg2); color: var(--leise); border: none; outline: none; font: 12px var(--sans); max-width: 230px; padding: 2px 2px; border-radius: 5px; cursor: pointer; }
 .rolle select:hover { color: var(--text); }
@@ -381,14 +350,10 @@ button.ziel:hover { background: var(--bg3); }
 details.denken summary { cursor: pointer; }
 details.denken div { max-height: 220px; overflow-y: auto; padding: 6px 0 0 12px; border-left: 2px solid var(--linie); }
 .n-fuss { display: flex; align-items: center; gap: 8px; margin-top: 8px; white-space: normal; }
-.n-fuss button { font-size: 11px; padding: 3px 9px; border: 1px solid var(--linie); border-radius: 6px; color: var(--leise); }
-.n-fuss button:hover { color: var(--text); border-color: var(--leise); }
 .n-fuss span { font: 11px var(--mono); color: var(--sehrleise); }
-.n-notizen { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 8px; }
+.n-notizen { display: flex; flex-wrap: wrap; align-items: center; margin-top: 8px; }
 .n-notizen span { font: 11px var(--mono); color: var(--sehrleise); }
-.n-notizen button { font-size: 11px; padding: 2px 8px; border: 1px solid var(--linie); border-radius: 999px; color: var(--leise); }
 .n-notizen button::before { content: "◆ "; color: #a78bfa; }
-.n-notizen button:hover { color: var(--text); border-color: var(--leise); }
 .chat-eingabe { display: flex; align-items: flex-end; gap: 8px; background: var(--bg2); border: 1px solid var(--linie); border-radius: 14px; padding: 8px 8px 8px 14px; }
 .chat-eingabe:focus-within { border-color: #4a4845; }
 #chat-bild { align-self: center; font-size: 15px; padding: 2px 4px; opacity: .55; }
@@ -421,11 +386,10 @@ details.denken div { max-height: 220px; overflow-y: auto; padding: 6px 0 0 12px;
 .k-text small { color: var(--sehrleise); font-size: 11.5px; }
 .k-status { font: 11px var(--mono); color: var(--sehrleise); }
 .k-status.an { color: var(--akzent); }
-.k-aktion { display: flex; align-items: center; gap: 6px; justify-content: flex-end; }
+.k-aktion { display: flex; align-items: center; justify-content: flex-end; }
 .k-aktion input { flex: 1; min-width: 0; font: 12px var(--mono); color: var(--text); background: var(--bg); border: 1px solid var(--linie); border-radius: 7px; padding: 6px 9px; outline: none; }
 .k-aktion input:focus { border-color: #4a4845; }
 .k-aktion .m-knopf { min-width: 0; }
-.k-aktion .m-knopf.sicher { color: var(--rot); border-color: var(--rot); }
 .k-link { font-size: 11px; color: var(--leise); white-space: nowrap; }
 .k-link:hover { color: var(--text); }
 .konto > .m-knopf { justify-self: end; grid-column: 3; }
@@ -447,8 +411,6 @@ details.denken div { max-height: 220px; overflow-y: auto; padding: 6px 0 0 12px;
 .ax-titel b { font-size: 14px; }
 .ax-titel small { color: var(--leise); font-size: 11.5px; }
 .ax-status { font: 11.5px var(--mono); color: var(--leise); margin-right: 6px; }
-#artex .chat-kopf button { font-size: 12px; padding: 5px 12px; border: 1px solid var(--linie); border-radius: 8px; color: var(--leise); }
-#artex .chat-kopf button:hover { color: var(--text); border-color: var(--leise); }
 #artex-haupt { flex: 1; min-height: 0; margin-top: 8px; border: 1px solid var(--linie); border-radius: 10px; overflow: hidden; background: var(--bg2); position: relative; }
 #ax-view { width: 100%; height: 100%; border: 0; }
 #ax-view.versteckt { display: none; }
@@ -456,13 +418,9 @@ details.denken div { max-height: 220px; overflow-y: auto; padding: 6px 0 0 12px;
 .ax-leer.versteckt { display: none; }
 .ax-leer-text p { margin: 2px 0; color: var(--leise); }
 .ax-leer-text p:first-child { color: var(--text); font-size: 15px; }
-.ax-knopf { padding: 9px 18px; border: 1px solid var(--leise); border-radius: 9px; color: var(--text); background: var(--bg3); }
-.ax-knopf:hover { border-color: var(--text); }
 
 /* Apps: eigene lokale Web-Tools */
 #apps { position: absolute; inset: 2px 16px 8px 16px; display: flex; flex-direction: column; }
-#apps .chat-kopf button { font-size: 12px; padding: 5px 12px; border: 1px solid var(--linie); border-radius: 8px; color: var(--leise); }
-#apps .chat-kopf button:hover { color: var(--text); border-color: var(--leise); }
 #apps-wahl { font: 12px var(--mono); padding: 4px 8px; border: 1px solid var(--linie); border-radius: 8px; background: var(--bg2); color: var(--text); max-width: 220px; }
 #apps-wahl.versteckt { display: none; }
 #apps-haupt { flex: 1; min-height: 0; margin-top: 8px; border: 1px solid var(--linie); border-radius: 10px; overflow: hidden; background: var(--bg2); position: relative; }
@@ -479,10 +437,7 @@ details.denken div { max-height: 220px; overflow-y: auto; padding: 6px 0 0 12px;
 .app-risiko p { margin: 0; color: var(--text); font-size: 12.5px; line-height: 1.5; }
 .app-haken { display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--text); cursor: pointer; }
 .app-haken input { accent-color: #fbbf24; }
-.ax-knopf:disabled { opacity: 0.4; cursor: not-allowed; }
 .app-reihe { display: flex; gap: 8px; flex-wrap: wrap; }
-.app-ab { padding: 9px 16px; border: 1px solid var(--linie); border-radius: 9px; color: var(--leise); background: transparent; }
-.app-ab:hover { color: var(--text); border-color: var(--leise); }
 #studio-links { min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; padding: 2px 6px 16px 2px; scrollbar-width: thin; scrollbar-color: var(--bg3) transparent; }
 #studio-rechts { min-height: 0; min-width: 0; display: flex; flex-direction: column; gap: 10px; }
 .s-gruppe { font: 600 10.5px var(--sans); letter-spacing: .06em; text-transform: uppercase; color: var(--sehrleise); margin-top: 2px; }
@@ -505,12 +460,8 @@ details.denken div { max-height: 220px; overflow-y: auto; padding: 6px 0 0 12px;
 .s-feld select option { background: var(--bg2); }
 .s-prompt { display: flex; flex-direction: column; gap: 6px; }
 .s-prompt textarea { min-height: 96px; }
-.s-verbessern { align-self: flex-start; font-size: 11.5px; padding: 4px 10px; border: 1px solid var(--linie); border-radius: 7px; color: var(--leise); }
-.s-verbessern:hover:not(:disabled) { color: var(--text); border-color: var(--leise); }
-.s-verbessern:disabled { opacity: .6; cursor: wait; }
-.s-formate { display: flex; flex-wrap: wrap; gap: 4px; }
-.s-formate button { padding: 4px 10px; border: 1px solid var(--linie); border-radius: 7px; color: var(--leise); font-size: 11.5px; }
-.s-formate button.an { background: var(--bg3); color: var(--weiss); border-color: #4a4845; }
+.s-verbessern { align-self: flex-start; }
+.s-formate { display: flex; flex-wrap: wrap; }
 .s-regler { display: flex; align-items: center; gap: 10px; }
 .s-regler input { flex: 1; accent-color: var(--weiss); }
 .s-regler b { font: 12px var(--mono); min-width: 38px; text-align: right; }
@@ -522,8 +473,7 @@ details.denken div { max-height: 220px; overflow-y: auto; padding: 6px 0 0 12px;
 .s-datei audio { width: 100%; height: 32px; }
 .s-erlaubt { display: flex; align-items: flex-start; gap: 8px; font-size: 12px; color: var(--text); }
 .s-erlaubt input { margin-top: 2px; accent-color: var(--akzent); }
-.s-los { margin-top: 4px; padding: 9px 16px; border-radius: 10px; background: var(--weiss); color: var(--bg); font-weight: 600; font-size: 13px; }
-.s-los:disabled { opacity: .35; cursor: not-allowed; }
+.s-los { margin-top: 4px; }
 .s-fuss { font-size: 11px; color: var(--sehrleise); line-height: 1.45; }
 .s-fehler { color: var(--rot) !important; font-size: 11.5px; }
 .s-balken { height: 6px; border-radius: 3px; background: var(--bg3); overflow: hidden; width: 100%; }
@@ -534,10 +484,9 @@ details.denken div { max-height: 220px; overflow-y: auto; padding: 6px 0 0 12px;
 .s-audio { display: flex; flex-direction: column; align-items: center; gap: 16px; width: min(520px, 100%); }
 .s-welle { font-size: 54px; color: var(--leise); }
 .s-audio audio { width: 100%; }
-.s-aktionen { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; justify-content: center; }
+.s-aktionen { display: flex; align-items: center; flex-wrap: wrap; justify-content: center; }
 .s-aktionen small { color: var(--sehrleise); font-size: 11px; margin-right: 6px; }
 .s-aktionen .m-knopf { min-width: 0; }
-.s-aktionen .m-knopf.sicher { color: var(--rot); border-color: var(--rot); }
 .s-lauf { display: flex; flex-direction: column; align-items: center; gap: 10px; width: min(420px, 90%); text-align: center; }
 .s-lauf b { font-weight: 600; }
 .s-lauf small { font: 11px var(--mono); color: var(--leise); }
@@ -563,15 +512,13 @@ details.denken div { max-height: 220px; overflow-y: auto; padding: 6px 0 0 12px;
 .f-film:hover:not(.an) { border-color: #3a3836; }
 .f-bedarf { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 12px; color: var(--leise); }
 .f-bedarf .m-knopf { min-width: 0; }
-.f-leiste { display: flex; gap: 6px; justify-content: flex-end; }
+.f-leiste { display: flex; justify-content: flex-end; }
 .f-leiste .m-knopf { min-width: 0; }
-.f-leiste .m-knopf.sicher { color: var(--rot); border-color: var(--rot); }
 .f-lauf { flex: none; display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; background: var(--bg2); border: 1px solid var(--linie); border-radius: 12px; }
 .f-lauf-kopf { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
 .f-lauf-kopf b { font-weight: 600; font-size: 13px; }
 .f-lauf-kopf small, .f-lauf > small { font: 11px var(--mono); color: var(--leise); }
 .f-lauf .m-knopf { align-self: flex-end; min-width: 0; }
-.f-lauf .m-knopf.sicher { color: var(--rot); border-color: var(--rot); }
 .f-ergebnis { flex: none; display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 12px; background: var(--bg2); border: 1px solid var(--linie); border-radius: 12px; }
 .f-ergebnis video { max-width: 100%; max-height: 42vh; border-radius: 8px; background: #000; }
 .f-szenen { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; padding-right: 4px; scrollbar-width: thin; scrollbar-color: var(--bg3) transparent; }
@@ -584,16 +531,12 @@ details.denken div { max-height: 220px; overflow-y: auto; padding: 6px 0 0 12px;
 .f-szene-kopf { display: flex; align-items: center; gap: 8px; }
 .f-szene-kopf b { font-weight: 600; font-size: 12.5px; }
 .f-szene-kopf small { flex: 1; color: var(--leise); font-size: 11px; }
-.f-mini { width: 24px; height: 22px; padding: 0; border: 1px solid var(--linie); border-radius: 6px; color: var(--leise); font-size: 11px; }
-.f-mini:hover:not(:disabled) { color: var(--text); border-color: var(--leise); }
-.f-mini:disabled { opacity: .3; }
 .f-zeile { display: grid; grid-template-columns: 64px 1fr; gap: 8px; align-items: start; }
 .f-zeile span { font-size: 11px; color: var(--sehrleise); padding-top: 6px; }
 .f-zeile textarea { font: 12.5px/1.45 var(--sans); color: var(--text); background: var(--bg); border: 1px solid var(--linie); border-radius: 8px; padding: 5px 8px; outline: none; resize: vertical; min-height: 30px; }
 .f-zeile textarea:focus { border-color: #4a4845; }
 .f-zeile textarea:disabled { color: var(--leise); }
-.f-plus { align-self: flex-start; padding: 6px 12px; border: 1px dashed var(--linie); border-radius: 9px; color: var(--leise); font-size: 12px; }
-.f-plus:hover { color: var(--text); border-color: var(--leise); }
+.f-plus { align-self: flex-start; }
 @media (max-width: 900px) { #studio-haupt { grid-template-columns: 1fr; overflow-y: auto; } #studio-rechts { min-height: 360px; } }
 
 /* Im Studio zaehlen keine Tokens: nur GPU-Strom und VRAM zeigen */
@@ -606,8 +549,6 @@ body[data-ansicht="studio"] #f-vram { display: flex; }
 .ein-fenster { width: min(860px, 100%); max-height: 100%; display: flex; flex-direction: column; background: var(--bg2); border: 1px solid var(--linie); border-radius: 16px; box-shadow: 0 30px 90px #000e; overflow: hidden; }
 .ein-fenster .bib-kopf { gap: 10px; }
 .ein-logo { width: 18px; height: 18px; }
-#ein-zu, #link-zu { width: 30px; height: 30px; border-radius: 8px; color: var(--leise); }
-#ein-zu:hover, #link-zu:hover { background: var(--bg3); color: var(--text); }
 #ein-inhalt { padding: 18px 22px 20px; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; scrollbar-width: thin; }
 .ein-text { margin: 0; color: var(--leise); line-height: 1.5; }
 .ein-system { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -647,7 +588,7 @@ body[data-ansicht="studio"] #f-vram { display: flex; }
 .ein-balken { height: 3px; margin-top: 5px; border-radius: 2px; background: var(--bg3); overflow: hidden; }
 .ein-balken i { display: block; height: 100%; background: var(--akzent); transition: width .3s; }
 .ein-fuss { display: flex; align-items: center; gap: 8px; margin-top: 4px; }
-.ein-fuss .s-los { margin-top: 0; min-width: 110px; }
+.ein-fuss .s-los { margin-top: 0; }
 .ein-summe { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .ein-summe b { color: var(--weiss); }
 .ein-summe span { font-size: 11px; color: var(--leise); }
@@ -686,20 +627,16 @@ body[data-ansicht="studio"] #f-vram { display: flex; }
 .rollen-titel small { text-transform: none; letter-spacing: 0; font-weight: 400; color: var(--sehrleise); font-size: 12px; }
 .rollen-pc b { color: var(--text); font-weight: 600; }
 #auto-rollen .rolle-rechts { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; min-width: 0; }
-.rolle-empf { font-size: 12px; padding: 5px 12px; border: 1px solid var(--linie); border-radius: 7px; color: var(--leise); white-space: nowrap; }
-.rolle-empf:hover:not(:disabled) { color: var(--text); border-color: var(--leise); }
-.rolle-empf.an { color: var(--akzent); border-color: transparent; }
-.rolle-empf:disabled { cursor: default; }
+.rolle-empf { white-space: nowrap; }
 .rolle-empf-name { font-size: 11px; color: var(--sehrleise); font-family: var(--mono); padding-left: 2px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .n-datei { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; white-space: normal; }
 .n-datei .n-status { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--leise); }
-.datei-zeile { display: flex; align-items: center; gap: 10px; padding: 8px 12px; border: 1px solid var(--linie); border-radius: 10px; background: var(--bg2); max-width: 560px; }
+.datei-zeile { display: flex; align-items: center; padding: 8px 12px; border: 1px solid var(--linie); border-radius: 10px; background: var(--bg2); max-width: 560px; }
 .datei-icon { font-size: 18px; line-height: 1; }
 .datei-info { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; }
 .datei-info b { font: 600 13px var(--mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .datei-info small { font-size: 11px; color: var(--sehrleise); }
-.datei-zeile button { font-size: 11px; padding: 3px 9px; border: 1px solid var(--linie); border-radius: 6px; color: var(--leise); white-space: nowrap; }
-.datei-zeile button:hover { color: var(--text); border-color: var(--leise); }
+.datei-zeile button { white-space: nowrap; }
 
 /* grosse Karte "Install everything" auf der Startseite der Einrichtung */
 .ein-karte.ein-gross { padding: 20px 22px; gap: 8px; border-width: 2px; }
@@ -729,7 +666,7 @@ body[data-ansicht="studio"] #f-vram { display: flex; }
 #up-zu { color: var(--sehrleise); }
 #up-text { font-size: 12.5px; color: var(--leise); line-height: 1.55; max-height: 160px; overflow: auto; white-space: pre-line; }
 .up-fuss { display: flex; justify-content: flex-end; gap: 8px; }
-.up-fuss .s-los { width: auto; padding: 7px 16px; margin: 0; }
+.up-fuss .s-los { width: auto; margin: 0; }
 .stats-seite { padding: 18px 24px 24px; display: flex; flex-direction: column; gap: 18px; }
 .stats-karten { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
 .stats-karte { border: 1px solid var(--linie); border-radius: 12px; padding: 12px 14px; display: flex; flex-direction: column; gap: 4px; }
@@ -759,9 +696,7 @@ body[data-ansicht="studio"] #f-vram { display: flex; }
 .stats-modell div i { display: block; height: 100%; background: color-mix(in srgb, var(--akzent) 55%, var(--bg3)); border-radius: 4px; }
 .stats-modell b { text-align: right; font-variant-numeric: tabular-nums; font-weight: 500; color: var(--leise); }
 .stats-hinweis { font-size: 12px; color: var(--sehrleise); line-height: 1.6; }
-.s-nacht-dazu { width: 100%; margin-top: 8px; padding: 8px; border: 1px dashed var(--linie); border-radius: 10px; color: var(--leise); font-size: 13px; }
-.s-nacht-dazu:hover:not(:disabled) { color: var(--text); border-color: var(--leise); }
-.s-nacht-dazu:disabled { opacity: .4; cursor: default; }
+.s-nacht-dazu { width: 100%; margin-top: 8px; }
 .s-nacht:empty { display: none; }
 .s-nacht { margin-top: 14px; border: 1px solid var(--linie); border-radius: 12px; padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; }
 .s-nacht-kopf { display: flex; align-items: baseline; justify-content: space-between; font-size: 13px; }
@@ -775,12 +710,10 @@ body[data-ansicht="studio"] #f-vram { display: flex; }
 .s-nacht-z.laeuft b { color: var(--akzent); }
 .s-nacht-z.fehler b { color: #d98a7e; }
 .s-nacht-z.fertig { opacity: .75; }
-.s-nacht-weg { color: var(--sehrleise); width: 22px; }
-.s-nacht-weg:hover { color: var(--text); }
-.s-nacht-fuss { display: flex; gap: 6px; }
+.s-nacht-fuss { display: flex; }
 /* Update-Knopf sieht aus wie Werkzeug/Modell (gleicher Rand, gleiche Schrift), nur der Punkt leuchtet */
 #update-chip #update-text { font-variant-numeric: tabular-nums; }
-.anp-zeile button.anp-knopf { width: auto; padding: 0 10px; font-size: 12px; }
+.anp-zeile button.anp-knopf { width: auto; }
 #dl-chip .ein-dreh { width: 9px; height: 9px; }
 
 /* Glowline Link */
@@ -819,8 +752,6 @@ body.link-app #bib-express { display: none !important; }
 #hoeren-pop .hp-fehler { color: var(--rot); }
 .hp-kopf { display: flex; align-items: center; justify-content: space-between; }
 .hp-kopf b { font-size: 14px; color: var(--weiss); }
-.hp-zu { color: var(--leise); font-size: 12px; padding: 2px 6px; }
-.hp-zu:hover { color: var(--text); }
 .hp-karten { display: flex; flex-direction: column; gap: 8px; }
 .hp-karte { position: relative; display: flex; flex-direction: column; gap: 3px; text-align: left; padding: 10px 12px; border: 1px solid var(--linie); border-radius: 10px; }
 .hp-karte:hover:not(:disabled) { border-color: #4a4845; background: var(--bg3); }
@@ -835,8 +766,6 @@ body.link-app #bib-express { display: none !important; }
 .hp-fuss { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 12px; color: var(--leise); }
 .hp-fuss label { display: flex; align-items: center; gap: 8px; }
 .hp-fuss select { background: var(--bg3); color: var(--text); border: 1px solid var(--linie); border-radius: 7px; padding: 3px 6px; font: inherit; }
-#hoeren-pop .anp-knopf { padding: 4px 10px; border: 1px solid var(--linie); border-radius: 7px; font-size: 12px; color: var(--text); }
-#hoeren-pop .anp-knopf:hover { border-color: var(--leise); }
 
 /* Aufs Handy: QR-Code */
 .h-hinter { position: fixed; inset: 0; z-index: 900; background: rgba(0, 0, 0, 0.6); display: flex; align-items: center; justify-content: center; padding: 16px; }
@@ -885,10 +814,7 @@ body.link-app #bib-express { display: none !important; }
 .agent[open] .agent-live { display: none; }
 .agenten-anzahl { display: flex; flex-direction: column; gap: 4px; }
 .agenten-anzahl small { font-size: 11px; color: var(--sehrleise); }
-.anzahl-knoepfe { display: flex; gap: 4px; }
-.anzahl-knoepfe button { width: 30px; padding: 4px 0; font-size: 12px; border: 1px solid var(--linie); border-radius: 7px; color: var(--leise); }
-.anzahl-knoepfe button:hover { color: var(--text); border-color: var(--leise); }
-.anzahl-knoepfe button.an { color: var(--bg); background: var(--weiss); border-color: var(--weiss); font-weight: 600; }
+.anzahl-knoepfe { display: flex; }
 
 /* Apps-Startseite: Empfehlungen + eigene Apps als Karten */
 .ax-leer.apps-start { justify-content: flex-start; align-items: stretch; text-align: left; overflow-y: auto; gap: 10px; padding: 22px 26px; }
@@ -904,15 +830,8 @@ body.link-app #bib-express { display: none !important; }
 .app-karte-reihe { display: flex; align-items: center; gap: 8px; margin-top: auto; flex-wrap: wrap; }
 .app-karte-reihe:has(.app-weg) { flex-wrap: nowrap; }
 .app-karte-reihe .app-pin { white-space: nowrap; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.app-karte .ax-knopf { padding: 6px 14px; font-size: 12px; }
-.app-pin { font-size: 12px; padding: 5px 10px; border: 1px solid var(--linie); border-radius: 8px; color: var(--leise); background: transparent; }
-.app-pin:hover { color: var(--text); border-color: var(--leise); }
-.app-pin.an { color: #fbbf24; border-color: rgba(251, 191, 36, .5); }
-.app-weg { flex: none; margin-left: auto; display: flex; align-items: center; justify-content: center; width: 30px; height: 30px; padding: 0; border: 1px solid transparent; border-radius: 8px; color: var(--sehrleise); background: transparent; }
+.app-weg { flex: none; margin-left: auto; display: flex; align-items: center; justify-content: center; }
 .app-weg svg { display: block; }
-.app-weg:hover { color: var(--rot); border-color: color-mix(in srgb, var(--rot) 45%, var(--linie)); }
-.app-marke.app-update { color: #fbbf24; border-color: rgba(251, 191, 36, .5); background: transparent; cursor: pointer; }
-.app-marke.app-update:hover:not(:disabled) { border-color: #fbbf24; }
 .app-marke { margin-left: auto; font-size: 11px; color: var(--sehrleise); border: 1px solid var(--linie); border-radius: 20px; padding: 1px 8px; }
 .app-marke:empty { display: none; }
 .app-marke.an { color: var(--akzent); border-color: color-mix(in srgb, var(--akzent) 45%, var(--linie)); }
@@ -936,12 +855,9 @@ body.link-app #bib-express { display: none !important; }
 .einst-text small.einst-pfad { display: block; white-space: nowrap; text-overflow: ellipsis; }
 .einst-text small.einst-pfad { font: 11.5px var(--mono); }
 .einst-zeile select { flex: none; width: 210px; font-size: 13px; padding: 6px 8px; border-radius: 8px; border: 1px solid var(--linie); background: var(--bg3); color: var(--text); }
-.einst-zeile .anp-knopf { flex: none; height: 30px; padding: 0 14px; border-radius: 8px; border: 1px solid var(--linie); color: var(--text); background: transparent; font-size: 12.5px; }
-.einst-zeile .anp-knopf:hover { background: var(--bg3); }
+.einst-zeile .anp-knopf { flex: none; }
 .einst-karte .einst-liste { min-height: 44px; padding: 7px 16px; gap: 10px; cursor: pointer; }
 .einst-karte .einst-liste span { flex: 1; font-size: 13.5px; }
-.einst-karte .einst-liste button { width: 28px; height: 26px; border: 1px solid var(--linie); border-radius: 6px; color: var(--leise); }
-.einst-karte .einst-liste button:disabled { opacity: .3; }
 .einst-karte .einst-liste:hover { background: var(--bg3); }
 @media (max-width: 900px) { .einst-zeile select { width: 160px; } }
 /* Settings → CLIs: aufklappbare Karten je CLI */
@@ -1014,7 +930,7 @@ body.link-app #bib-express { display: none !important; }
 .sa-leise { color: var(--sehrleise); }
 /* Auswahl in ⚙ Settings → CLIs mit kleinen Skizzen */
 .sa-zeile { flex-wrap: wrap; }
-.sa-wahlen { display: flex; gap: 6px; flex-wrap: wrap; }
+.sa-wahlen { display: flex; flex-wrap: wrap; }
 .sa-wahl { display: flex; flex-direction: column; align-items: center; gap: 5px; padding: 7px 8px 6px; border: 1px solid var(--linie); border-radius: 8px; font-size: 11.5px; color: var(--leise); min-width: 74px; }
 .sa-wahl:hover { color: var(--text); border-color: var(--sehrleise); }
 .sa-wahl.an { color: var(--text); border-color: var(--text); background: var(--bg3); }
@@ -1037,10 +953,8 @@ body.link-app #bib-express { display: none !important; }
 /* Models → Accounts: Cloud-Kette – kompakt, eine Zeile pro Anbieter */
 .kette-kopf { display: flex; align-items: center; gap: 16px; padding: 12px 14px; border-bottom: 1px solid var(--linie); }
 .kette-kopf .k-text { flex: 1; }
-.kette-modi { display: inline-flex; flex: none; padding: 2px; gap: 2px; border: 1px solid var(--linie); border-radius: 8px; background: var(--bg); }
-.kette-modi button { padding: 5px 10px; border-radius: 6px; color: var(--leise); font: 12px var(--sans); white-space: nowrap; }
-.kette-modi button:hover { color: var(--text); }
-.kette-modi button.an { background: var(--bg3); color: var(--weiss); }
+.kette-modi { display: inline-flex; flex: none; }
+.kette-modi button { white-space: nowrap; }
 .kette-liste { padding: 4px 0 6px; }
 .kette-zeile { display: grid; grid-template-columns: 40px minmax(150px, 190px) minmax(0, 1fr) 74px auto; align-items: center; gap: 12px; padding: 6px 14px; }
 .kette-zeile:hover { background: var(--bg2); }
@@ -1052,9 +966,7 @@ body.link-app #bib-express { display: none !important; }
 .k-pille { justify-self: start; font: 11px var(--mono); color: var(--sehrleise); padding: 2px 8px; border-radius: 10px; background: var(--bg3); white-space: nowrap; }
 .k-pille.an { color: var(--akzent); }
 .k-pille.pause { color: #e0b060; }
-.kette-zeile .k-aktion { justify-content: flex-end; gap: 4px; }
-.k-pfeil { min-width: 26px; padding: 3px 6px; }
-.k-pfeil:disabled { opacity: .3; cursor: default; }
+.kette-zeile .k-aktion { justify-content: flex-end; }
 .kette-key { display: flex; gap: 6px; align-items: center; padding: 2px 14px 8px 66px; }
 .kette-key input { flex: 1; max-width: 360px; font: 12px var(--mono); color: var(--text); background: var(--bg); border: 1px solid var(--linie); border-radius: 7px; padding: 6px 9px; outline: none; }
 .kette-key input:focus { border-color: #4a4845; }
@@ -1089,8 +1001,6 @@ body.link-app #bib-express { display: none !important; }
 .mk-leise { font-size: 11px; color: var(--sehrleise); overflow: hidden; text-overflow: ellipsis; }
 .mk-modus { color-scheme: dark; font: 11px var(--sans); color: var(--leise); background: var(--bg); border: 1px solid var(--linie); border-radius: 6px; padding: 3px 6px; outline: none; cursor: pointer; }
 .mk-modus:hover { color: var(--text); border-color: var(--leise); }
-.mk-mehr { width: 24px; height: 22px; border: 1px solid var(--linie); border-radius: 6px; color: var(--leise); font-size: 12px; }
-.mk-mehr:hover { color: var(--text); border-color: var(--leise); }
 
 /* ---------- Mehrere Agents: Raster aus Terminals (ein Agent = wie bisher, ohne Rahmen und Kopf) ---------- */
 #agent-neu { -webkit-app-region: no-drag; flex: none; width: 26px; height: 22px; display: grid; place-items: center; border-radius: 6px; color: var(--sehrleise); }
@@ -1122,9 +1032,7 @@ body.durchsicht .raster.mehrere .ag-feld { background: transparent; }
 .raster.gezoomt { grid-template-rows: auto minmax(0, 1fr); }
 .raster.gezoomt .ag-feld.weg { display: none; }
 .raster.gezoomt .agent-reiter { display: flex; gap: 4px; flex-wrap: wrap; grid-column: 1 / -1; }
-.agent-tab { display: flex; align-items: center; gap: 7px; padding: 4px 10px; border-radius: 7px; color: var(--leise); font-size: 12px; border: 1px solid transparent; }
-.agent-tab:hover { color: var(--text); background: var(--bg2); }
-.agent-tab.an { color: var(--text); background: var(--bg2); border-color: var(--linie); }
+.agent-tab { display: flex; align-items: center; gap: 7px; }
 .agent-tab.alle { margin-left: auto; color: var(--sehrleise); }
 
 /* Menue "New agent" (oben, am Knopf +) */
@@ -1132,13 +1040,9 @@ body.durchsicht .raster.mehrere .ag-feld { background: transparent; }
 .am-kopf { display: flex; align-items: baseline; gap: 10px; padding: 12px 14px 2px; }
 .am-kopf b { font-size: 13px; color: var(--weiss); }
 .am-leise { font-size: 11px; color: var(--sehrleise); }
-.am-tools { display: flex; flex-wrap: wrap; gap: 5px; padding: 2px 12px 4px; }
-.am-tool { padding: 4px 10px; border: 1px solid var(--linie); border-radius: 999px; font-size: 12px; color: var(--leise); }
-.am-tool:hover { color: var(--text); }
-.am-tool.an { color: var(--bg); background: var(--weiss); border-color: var(--weiss); font-weight: 600; }
+.am-tools { display: flex; flex-wrap: wrap; padding: 2px 12px 4px; }
 .am-modellkopf { display: flex; gap: 8px; align-items: center; padding: 2px 12px 6px; }
-.m-seite { display: inline-flex; flex: none; padding: 2px; border-radius: 8px; }
-.m-seite button { padding: 3px 11px; font-size: 11px; border-radius: 6px; }
+.m-seite { display: inline-flex; flex: none; }
 .am-suche { flex: 1; min-width: 0; font: 12px var(--mono); color: var(--text); background: var(--bg); border: 1px solid var(--linie); border-radius: 7px; padding: 5px 9px; outline: none; }
 .am-suche:focus { border-color: #4a4845; }
 .am-modelle { max-height: 230px; overflow-y: auto; padding: 0 6px; scrollbar-width: thin; scrollbar-color: var(--bg3) transparent; }
@@ -1151,19 +1055,15 @@ body.durchsicht .raster.mehrere .ag-feld { background: transparent; }
 .am-stern { color: var(--gelb); }
 .am-ordner { display: flex; align-items: center; gap: 10px; padding: 2px 14px 6px; }
 .am-pfad { flex: 1; min-width: 0; font: 12px var(--mono); color: var(--leise); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.am-fuss { display: flex; align-items: center; gap: 10px; padding: 10px 12px; margin-top: 6px; border-top: 1px solid var(--linie); }
-.am-anzahl { display: flex; align-items: center; gap: 2px; border: 1px solid var(--linie); border-radius: 8px; padding: 2px; }
-.am-anzahl button { width: 24px; height: 22px; border-radius: 6px; color: var(--leise); font-size: 14px; }
-.am-anzahl button:hover:not(:disabled) { color: var(--text); background: var(--bg3); }
-.am-anzahl button:disabled { opacity: .35; cursor: default; }
+.am-fuss { display: flex; align-items: center; padding: 10px 12px; margin-top: 6px; border-top: 1px solid var(--linie); }
+.am-anzahl { display: flex; align-items: center; }
 .am-anzahl b { min-width: 34px; text-align: center; font: 600 12px var(--mono); color: var(--text); }
-.am-los { padding: 6px 16px; border-radius: 9px; background: var(--weiss); color: var(--bg); font-weight: 600; font-size: 12px; }
 .am-hinweis { padding: 4px 14px 8px; font-size: 12px; color: var(--leise); line-height: 1.45; }
 .am-hinweis.klein { font-size: 11px; color: var(--sehrleise); padding-top: 0; }
 #m-seite { padding: 10px 12px 2px; }
 #b-seite { display: flex; align-items: center; }
 .bib-leiste #b-seite .m-seite { height: 100%; align-items: center; }
-.bib-leiste #b-seite button { width: auto; border: 0; padding: 5px 12px; font-size: 12px; }
+.bib-leiste #b-seite button { width: auto; }
 
 /* ---------- Agent-Leiste (ueber dem Verlauf) und Aufleuchten: braucht dich / arbeitet / fertig ---------- */
 #ag-leiste { display: flex; flex-direction: column; gap: 4px; padding-bottom: 8px; border-bottom: 1px solid var(--linie); max-height: 58%; min-height: 0; flex: none; }
@@ -1186,11 +1086,7 @@ body.durchsicht .raster.mehrere .ag-feld { background: transparent; }
 .ag-karte[data-zustand="frage"] { border-color: color-mix(in srgb, var(--gelb) 55%, transparent); background: color-mix(in srgb, var(--gelb) 8%, transparent); animation: ag-ruf 1.6s ease-in-out infinite; }
 .ag-karte[data-zustand="frage"] .ag-k3 { color: var(--text); white-space: normal; line-height: 1.4; }
 .ag-karte[data-zustand="fertig"] .ag-k3 { color: var(--gruen); }
-.ag-wahl { display: flex; gap: 6px; margin: 8px 0 1px 15px; }
-.ag-wahl button { font: 600 11.5px var(--sans); padding: 4px 13px; border-radius: 7px; border: 1px solid var(--linie); color: var(--text); background: var(--bg2); }
-.ag-wahl button:hover { border-color: #4a4845; }
-.ag-wahl button.ja { background: var(--gelb); border-color: var(--gelb); color: #1a1408; }
-.ag-wahl button.ja:hover { filter: brightness(1.1); }
+.ag-wahl { display: flex; margin: 8px 0 1px 15px; }
 /* Punkt: pulsiert beim Arbeiten, blinkt gelb, wenn er dich braucht, gruen, wenn er fertig ist */
 [data-zustand="arbeitet"] .agent-punkt { animation: ag-puls 1.3s ease-in-out infinite; }
 [data-zustand="frage"] .agent-punkt { background: var(--gelb); box-shadow: 0 0 0 3px color-mix(in srgb, var(--gelb) 28%, transparent); animation: ag-blink 1s steps(2, jump-none) infinite; }
@@ -1250,3 +1146,60 @@ body.durchsicht .raster.mehrere .ag-feld { background: transparent; }
 .kp-stand.warn { color: var(--gelb); }
 .kp-stand.fehler { color: var(--rot); }
 .kp-info { color: var(--sehrleise); font-size: 11px; line-height: 1.45; white-space: normal; }
+
+/* ========== Einheitliche Knoepfe ==========
+   EIN Knopf fuer die ganze App: 30 px hoch, 8 px rund, 12 px Schrift, 8 px Abstand zwischen Knoepfen.
+   Arten: normal, ausgewaehlt (.an), Hauptaktion (weiss), Gefahr (.sicher, rot); Symbolknoepfe quadratisch 30 × 30.
+   Neue Knoepfe: Klasse m-knopf (Text) bzw. f-mini (Symbol) nehmen – dann passen sie automatisch.
+   Ausnahmen mit Absicht: Ampel, Mini-Knoepfe im Agent-Kopf, Listenzeilen und Karten.
+   Erzeugt von build/knopf-block.js – Listen dort aendern, dann: node build/knopf-block.js renderer/style.css */
+:root { --k-hoehe: 30px; --k-rund: 8px; --k-abstand: 8px; --k-rand-hover: #3a3836; --k-rand-an: #5a5753; }
+:is(
+  .m-knopf, .anp-knopf, .ax-knopf, .app-ab, .s-los, .am-los, .s-verbessern, .f-plus, .s-nacht-dazu, .rolle-empf, .app-pin, .app-update, .am-tool, .agent-tab, .chat-modi button, .kette-modi button, [id="vl-filter"] button, [id="p-tabs"] button, .s-formate button, .tools-fuss button, [id="chat-rollen"] button, [id="chat-modelle"], .n-fuss button, .n-notizen button, .chat-kopf button, .datei-zeile button, .ag-wahl button, .anzahl-knoepfe button, .anp-zeile button:not(.anp-knopf), .einst-liste button, .bib-leiste > button, [id="bib-zu"], [id="ein-zu"], [id="link-zu"], .f-mini, .mk-mehr, .app-weg, .am-anzahl button, .k-pfeil, .hp-zu, .s-nacht-weg, .ag-wahl button.ja
+) {
+  box-sizing: border-box; height: var(--k-hoehe); min-height: var(--k-hoehe); padding: 0 14px;
+  border: 1px solid var(--linie); border-radius: var(--k-rund); background: transparent;
+  color: var(--leise); font: 400 12px/1 var(--sans); white-space: nowrap; cursor: pointer;
+  transition: color .12s, background-color .12s, border-color .12s;
+}
+:is(
+  .m-knopf, .anp-knopf, .ax-knopf, .app-ab, .s-los, .am-los, .s-verbessern, .f-plus, .s-nacht-dazu, .rolle-empf, .app-pin, .app-update, .am-tool, .agent-tab, .chat-modi button, .kette-modi button, [id="vl-filter"] button, [id="p-tabs"] button, .s-formate button, .tools-fuss button, [id="chat-rollen"] button, [id="chat-modelle"], .n-fuss button, .n-notizen button, .chat-kopf button, .datei-zeile button, .ag-wahl button, .anzahl-knoepfe button, .anp-zeile button:not(.anp-knopf), .einst-liste button, .bib-leiste > button, [id="bib-zu"], [id="ein-zu"], [id="link-zu"], .f-mini, .mk-mehr, .app-weg, .am-anzahl button, .k-pfeil, .hp-zu, .s-nacht-weg, .ag-wahl button.ja
+):is(.anzahl-knoepfe button, .anp-zeile button:not(.anp-knopf), .einst-liste button, .bib-leiste > button, [id="bib-zu"], [id="ein-zu"], [id="link-zu"], .f-mini, .mk-mehr, .app-weg, .am-anzahl button, .k-pfeil, .hp-zu, .s-nacht-weg) { width: var(--k-hoehe); min-width: var(--k-hoehe); padding: 0; flex: none; font-size: 14px; }
+:is(
+  .m-knopf, .anp-knopf, .ax-knopf, .app-ab, .s-los, .am-los, .s-verbessern, .f-plus, .s-nacht-dazu, .rolle-empf, .app-pin, .app-update, .am-tool, .agent-tab, .chat-modi button, .kette-modi button, [id="vl-filter"] button, [id="p-tabs"] button, .s-formate button, .tools-fuss button, [id="chat-rollen"] button, [id="chat-modelle"], .n-fuss button, .n-notizen button, .chat-kopf button, .datei-zeile button, .ag-wahl button, .anzahl-knoepfe button, .anp-zeile button:not(.anp-knopf), .einst-liste button, .bib-leiste > button, [id="bib-zu"], [id="ein-zu"], [id="link-zu"], .f-mini, .mk-mehr, .app-weg, .am-anzahl button, .k-pfeil, .hp-zu, .s-nacht-weg, .ag-wahl button.ja
+):hover:not(:disabled) { color: var(--text); background: var(--bg3); border-color: var(--k-rand-hover); }
+:is(
+  .m-knopf, .anp-knopf, .ax-knopf, .app-ab, .s-los, .am-los, .s-verbessern, .f-plus, .s-nacht-dazu, .rolle-empf, .app-pin, .app-update, .am-tool, .agent-tab, .chat-modi button, .kette-modi button, [id="vl-filter"] button, [id="p-tabs"] button, .s-formate button, .tools-fuss button, [id="chat-rollen"] button, [id="chat-modelle"], .n-fuss button, .n-notizen button, .chat-kopf button, .datei-zeile button, .ag-wahl button, .anzahl-knoepfe button, .anp-zeile button:not(.anp-knopf), .einst-liste button, .bib-leiste > button, [id="bib-zu"], [id="ein-zu"], [id="link-zu"], .f-mini, .mk-mehr, .app-weg, .am-anzahl button, .k-pfeil, .hp-zu, .s-nacht-weg, .ag-wahl button.ja
+).an { color: var(--weiss); background: var(--bg3); border-color: var(--k-rand-an); }
+:is(
+  .m-knopf, .anp-knopf, .ax-knopf, .app-ab, .s-los, .am-los, .s-verbessern, .f-plus, .s-nacht-dazu, .rolle-empf, .app-pin, .app-update, .am-tool, .agent-tab, .chat-modi button, .kette-modi button, [id="vl-filter"] button, [id="p-tabs"] button, .s-formate button, .tools-fuss button, [id="chat-rollen"] button, [id="chat-modelle"], .n-fuss button, .n-notizen button, .chat-kopf button, .datei-zeile button, .ag-wahl button, .anzahl-knoepfe button, .anp-zeile button:not(.anp-knopf), .einst-liste button, .bib-leiste > button, [id="bib-zu"], [id="ein-zu"], [id="link-zu"], .f-mini, .mk-mehr, .app-weg, .am-anzahl button, .k-pfeil, .hp-zu, .s-nacht-weg, .ag-wahl button.ja
+):disabled { opacity: .4; cursor: default; }
+/* Hauptaktion: die eine wichtigste Taste einer Ansicht */
+:is(
+  .m-knopf, .anp-knopf, .ax-knopf, .app-ab, .s-los, .am-los, .s-verbessern, .f-plus, .s-nacht-dazu, .rolle-empf, .app-pin, .app-update, .am-tool, .agent-tab, .chat-modi button, .kette-modi button, [id="vl-filter"] button, [id="p-tabs"] button, .s-formate button, .tools-fuss button, [id="chat-rollen"] button, [id="chat-modelle"], .n-fuss button, .n-notizen button, .chat-kopf button, .datei-zeile button, .ag-wahl button, .anzahl-knoepfe button, .anp-zeile button:not(.anp-knopf), .einst-liste button, .bib-leiste > button, [id="bib-zu"], [id="ein-zu"], [id="link-zu"], .f-mini, .mk-mehr, .app-weg, .am-anzahl button, .k-pfeil, .hp-zu, .s-nacht-weg, .ag-wahl button.ja
+):is(.s-los, .am-los, .ag-wahl button.ja) { color: var(--bg); background: var(--weiss); border-color: var(--weiss); font-weight: 600; }
+:is(
+  .m-knopf, .anp-knopf, .ax-knopf, .app-ab, .s-los, .am-los, .s-verbessern, .f-plus, .s-nacht-dazu, .rolle-empf, .app-pin, .app-update, .am-tool, .agent-tab, .chat-modi button, .kette-modi button, [id="vl-filter"] button, [id="p-tabs"] button, .s-formate button, .tools-fuss button, [id="chat-rollen"] button, [id="chat-modelle"], .n-fuss button, .n-notizen button, .chat-kopf button, .datei-zeile button, .ag-wahl button, .anzahl-knoepfe button, .anp-zeile button:not(.anp-knopf), .einst-liste button, .bib-leiste > button, [id="bib-zu"], [id="ein-zu"], [id="link-zu"], .f-mini, .mk-mehr, .app-weg, .am-anzahl button, .k-pfeil, .hp-zu, .s-nacht-weg, .ag-wahl button.ja
+):is(.s-los, .am-los, .ag-wahl button.ja):hover:not(:disabled) { color: var(--bg); background: #d9d6d1; border-color: #d9d6d1; }
+/* Gefahr: Entfernen, Stoppen, Trennen */
+:is(
+  .m-knopf, .anp-knopf, .ax-knopf, .app-ab, .s-los, .am-los, .s-verbessern, .f-plus, .s-nacht-dazu, .rolle-empf, .app-pin, .app-update, .am-tool, .agent-tab, .chat-modi button, .kette-modi button, [id="vl-filter"] button, [id="p-tabs"] button, .s-formate button, .tools-fuss button, [id="chat-rollen"] button, [id="chat-modelle"], .n-fuss button, .n-notizen button, .chat-kopf button, .datei-zeile button, .ag-wahl button, .anzahl-knoepfe button, .anp-zeile button:not(.anp-knopf), .einst-liste button, .bib-leiste > button, [id="bib-zu"], [id="ein-zu"], [id="link-zu"], .f-mini, .mk-mehr, .app-weg, .am-anzahl button, .k-pfeil, .hp-zu, .s-nacht-weg, .ag-wahl button.ja
+).sicher, :is(
+  .m-knopf, .anp-knopf, .ax-knopf, .app-ab, .s-los, .am-los, .s-verbessern, .f-plus, .s-nacht-dazu, .rolle-empf, .app-pin, .app-update, .am-tool, .agent-tab, .chat-modi button, .kette-modi button, [id="vl-filter"] button, [id="p-tabs"] button, .s-formate button, .tools-fuss button, [id="chat-rollen"] button, [id="chat-modelle"], .n-fuss button, .n-notizen button, .chat-kopf button, .datei-zeile button, .ag-wahl button, .anzahl-knoepfe button, .anp-zeile button:not(.anp-knopf), .einst-liste button, .bib-leiste > button, [id="bib-zu"], [id="ein-zu"], [id="link-zu"], .f-mini, .mk-mehr, .app-weg, .am-anzahl button, .k-pfeil, .hp-zu, .s-nacht-weg, .ag-wahl button.ja
+).app-weg:hover:not(:disabled) { color: var(--rot); border-color: color-mix(in srgb, var(--rot) 45%, var(--linie)); }
+:is(
+  .m-knopf, .anp-knopf, .ax-knopf, .app-ab, .s-los, .am-los, .s-verbessern, .f-plus, .s-nacht-dazu, .rolle-empf, .app-pin, .app-update, .am-tool, .agent-tab, .chat-modi button, .kette-modi button, [id="vl-filter"] button, [id="p-tabs"] button, .s-formate button, .tools-fuss button, [id="chat-rollen"] button, [id="chat-modelle"], .n-fuss button, .n-notizen button, .chat-kopf button, .datei-zeile button, .ag-wahl button, .anzahl-knoepfe button, .anp-zeile button:not(.anp-knopf), .einst-liste button, .bib-leiste > button, [id="bib-zu"], [id="ein-zu"], [id="link-zu"], .f-mini, .mk-mehr, .app-weg, .am-anzahl button, .k-pfeil, .hp-zu, .s-nacht-weg, .ag-wahl button.ja
+).sicher:hover:not(:disabled) { background: color-mix(in srgb, var(--rot) 12%, transparent); }
+/* Signale, die bleiben sollen */
+:is(
+  .m-knopf, .anp-knopf, .ax-knopf, .app-ab, .s-los, .am-los, .s-verbessern, .f-plus, .s-nacht-dazu, .rolle-empf, .app-pin, .app-update, .am-tool, .agent-tab, .chat-modi button, .kette-modi button, [id="vl-filter"] button, [id="p-tabs"] button, .s-formate button, .tools-fuss button, [id="chat-rollen"] button, [id="chat-modelle"], .n-fuss button, .n-notizen button, .chat-kopf button, .datei-zeile button, .ag-wahl button, .anzahl-knoepfe button, .anp-zeile button:not(.anp-knopf), .einst-liste button, .bib-leiste > button, [id="bib-zu"], [id="ein-zu"], [id="link-zu"], .f-mini, .mk-mehr, .app-weg, .am-anzahl button, .k-pfeil, .hp-zu, .s-nacht-weg, .ag-wahl button.ja
+).app-update { color: var(--gelb); }
+:is(
+  .m-knopf, .anp-knopf, .ax-knopf, .app-ab, .s-los, .am-los, .s-verbessern, .f-plus, .s-nacht-dazu, .rolle-empf, .app-pin, .app-update, .am-tool, .agent-tab, .chat-modi button, .kette-modi button, [id="vl-filter"] button, [id="p-tabs"] button, .s-formate button, .tools-fuss button, [id="chat-rollen"] button, [id="chat-modelle"], .n-fuss button, .n-notizen button, .chat-kopf button, .datei-zeile button, .ag-wahl button, .anzahl-knoepfe button, .anp-zeile button:not(.anp-knopf), .einst-liste button, .bib-leiste > button, [id="bib-zu"], [id="ein-zu"], [id="link-zu"], .f-mini, .mk-mehr, .app-weg, .am-anzahl button, .k-pfeil, .hp-zu, .s-nacht-weg, .ag-wahl button.ja
+)[data-zustand="frage"] { color: var(--gelb); border-color: color-mix(in srgb, var(--gelb) 50%, var(--linie)); }
+/* Abstand zwischen Knoepfen: ueberall gleich */
+:is(.chat-modi, .kette-modi, .m-seite, .am-anzahl, [id="vl-filter"], [id="p-tabs"], .s-formate, .anzahl-knoepfe, .am-tools, .ag-wahl, .s-aktionen, .f-leiste, .k-aktion, .s-nacht-fuss, .bib-leiste, .sa-wahlen, .status-zeile, .lm-start, .datei-zeile, .n-notizen, .n-fuss, .tools-fuss, .chat-kopf, .app-karte-reihe, .ein-fuss, .am-fuss, .f-szene-kopf) { gap: var(--k-abstand); }
+/* Eingabefelder neben Knoepfen: gleiche Hoehe und Rundung */
+:is(.bib-leiste input, .k-aktion input, [id="apps-wahl"], .einst-zeile select, .anp-start select, [id="auto-rollen"] .rolle select, .kette-lokal select, .s-nacht-zeit select, .hp-fuss select, .s-feld select, .s-feld input:not([type=range]):not([type=checkbox]), .m-kopf input, .p-felder input, .app-feld input, .kette-key input) { box-sizing: border-box; height: var(--k-hoehe); padding-top: 0; padding-bottom: 0; border-radius: var(--k-rund); }
+/* Knoepfe unten in der Leiste: gleiche Rundung */
+.chip { border-radius: var(--k-rund); }

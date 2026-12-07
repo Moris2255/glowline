@@ -54,10 +54,11 @@
   .knoepfe { margin-top: auto; padding-bottom: 16px; display: flex; gap: 8px; align-items: center; }
   .knoepfe .oeffnen { margin-right: auto; color: var(--leise); font-size: 12px; background: none; border: 0; padding: 4px 0; cursor: pointer; }
   .knoepfe .oeffnen:hover { color: var(--text); }
-  button.wahl { font: 12.5px var(--sans); color: var(--text); background: #1d1c1b; border: 1px solid #2f2d2b; border-radius: 15px; padding: 6px 14px; cursor: pointer; max-width: 170px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  button.wahl:hover { background: #292826; }
-  button.wahl.haupt { background: var(--text); color: #0b0b0b; border-color: var(--text); font-weight: 600; }
-  button.wahl.haupt:hover { background: #fff; }
+  /* gleicher Knopf wie im Hauptfenster (style.css, "Einheitliche Knoepfe"): 30 px hoch, 8 px rund, 12 px Schrift */
+  button.wahl { box-sizing: border-box; height: 30px; padding: 0 14px; font: 400 12px/1 var(--sans); color: var(--leise); background: transparent; border: 1px solid #2a2928; border-radius: 8px; cursor: pointer; max-width: 170px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; transition: color .12s, background-color .12s, border-color .12s; }
+  button.wahl:hover { color: var(--text); background: #1f1f1e; border-color: #3a3836; }
+  button.wahl.haupt { background: #ffffff; color: #0e0e0e; border-color: #ffffff; font-weight: 600; }
+  button.wahl.haupt:hover { background: #d9d6d1; border-color: #d9d6d1; color: #0e0e0e; }
 
   /* ---- Aussehen „Tropfen“: faellt von oben herunter und schwebt frei ---- */
   .hals { position: absolute; top: 0; left: 50%; width: 30px; height: 0; transform: translateX(-50%); background: var(--schwarz); border-radius: 0 0 15px 15px; }
