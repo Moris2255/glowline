@@ -17,7 +17,7 @@ const TEXT = [
   '.n-fuss button', '.n-notizen button', '.chat-kopf button:not(:is(.chat-modi, .kette-modi, .s-formate) > button)', '.datei-zeile button', '.ag-wahl button',
 ];
 const SYMBOL = [
-  '.anp-zeile button:not(.anp-knopf)', '.einst-liste button', '.bib-leiste > button', '[id="bib-zu"]',
+  '.anp-zeile button:not(.anp-knopf, .ae-punkt button)', '.einst-liste button', '.bib-leiste > button', '[id="bib-zu"]',
   '[id="ein-zu"]', '[id="link-zu"]', '.f-mini', '.mk-mehr', '.app-weg', '.am-anzahl button', '.k-pfeil', '.hp-zu', '.s-nacht-weg',
 ];
 const HAUPT = ['.s-los', '.am-los', '.ag-wahl button.ja'];

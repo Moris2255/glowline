@@ -2707,6 +2707,12 @@ async function testLauf(ordner) {
       await js(`oeffneEinstellungen('allgemein')`); await warte(600);
       e.einst = await js(`[...document.querySelectorAll('#einst-inhalt select')].some((x) => x.value === 'immer' && [...x.options].some((o) => o.value === 'nurfragen')) && document.querySelectorAll('.blase-wahl').length === 2 && document.querySelector('.blase-wahl.an').dataset.stil === 'insel'`);
       await bild('blase-einst');
+      {
+        // Reihenfolge-Chips: Pfeile, Punkt und Name genau auf der Mitte des Chips
+        const m = await js(`(() => { const c = document.querySelector('.ae-punkt'); if (!c) return null; const b = c.getBoundingClientRect(), mitte = (b.top + b.bottom) / 2;
+          return { hoehe: Math.round(b.height), versatz: Math.max(...[...c.children].map((e) => { const r = e.getBoundingClientRect(); return Math.abs((r.top + r.bottom) / 2 - mitte); })) }; })()`);
+        console.log('AMPEL CHIPS MITTIG', m && m.hoehe === 30 && m.versatz <= 0.5 ? 'ok' : 'FEHLT', JSON.stringify(m));
+      }
       await js(`schliesseBib(); 1`);
       // Vorschau-Knopf spielt den Ablauf auch, wenn Glowline vorne ist
       blase.fokusTest = true; blase.vorschau(); await warte(300);
@@ -3957,6 +3963,20 @@ async function testLauf(ordner) {
       await bild('a-ampel');
       await js(`$('#ampel').classList.remove('offen'); 1`);
       {
+        // Ampel genau mittig in der Leiste: gleich viel Luft oben wie unten und wie zur Fensterkante – links und rechts
+        const mitte = {};
+        for (const seite of ['links', 'rechts']) {
+          await js(`ampelSeite('${seite}'); 1`); await warte(500);
+          mitte[seite] = await js(`(() => { const t = $('#titel').getBoundingClientRect(); const p = [...document.querySelectorAll('#ampel .ampel')].filter((e) => e.offsetWidth > 0).map((e) => e.getBoundingClientRect());
+            const oben = Math.min(...p.map((r) => r.top - t.top)), unten = Math.min(...p.map((r) => t.bottom - r.bottom));
+            const seite = '${seite}' === 'links' ? Math.min(...p.map((r) => r.left - t.left)) : Math.min(...p.map((r) => t.right - r.right));
+            return Math.round(oben * 10) / 10 + '|' + Math.round(unten * 10) / 10 + '|' + Math.round(seite * 10) / 10; })()`);
+        }
+        await js(`ampelSeite('links'); 1`);
+        const passt = Object.values(mitte).every((v) => { const [o, u, r] = v.split('|').map(Number); return Math.abs(o - u) <= 0.5 && Math.abs(o - r) <= 1; });
+        console.log('AMPEL MITTIG', passt ? 'ok' : 'FEHLT', JSON.stringify(mitte));
+      }
+      {
         // Glowline steuern (MCP): aus = nicht erreichbar; an = Zustand, Foto, Klick per Text und Foto-Punkt, Taste, Terminal-Text
         const e = {};
         const info0 = await js(`window.api.steuerungInfo()`);
@@ -4008,6 +4028,8 @@ async function testLauf(ordner) {
         // gruener Knopf: drauf bleiben -> Ring, nach 1,5 s ploppt der vierte (blaue) Punkt auf; Klick darauf = Vollbild
         const gr = (typ, art = 'mouse', wo = '#ampel .max') => js(`$('${wo}').dispatchEvent(new PointerEvent('${typ}', { pointerType: '${art}' })); 1`);
         const vierter = () => js(`$('#ampel').classList.contains('vierter')`);
+        // Rest vom Steuerungs-Test weg (blauer Punkt bleibt sonst noch 5 s stehen)
+        await js(`clearTimeout(ampelWeg); $('#ampel').classList.remove('vierter'); 1`);
         await gr('pointerenter'); await warte(800);
         const halb = win.isFullScreen() + '|' + await js(`$('#ampel .max').classList.contains('lang')`) + '|' + await vierter();
         await warte(1000);
