@@ -78,12 +78,9 @@ html:has(body.durchsicht) { background: transparent; }
 body.durchsicht { background: rgb(14 14 14 / var(--deck)); }
 body.durchsicht #leiste { background: transparent; }
 body.durchsicht .term .xterm-viewport { background-color: transparent !important; }
-/* Schieber im macOS-Stil: duenne Spur, hell gefuellt bis zum runden weissen Knopf */
+/* Schieber: Design kommt aus dem Block "Bedienelemente" (9 Schieberegler) */
 .durchsicht-regler { display: flex; align-items: center; gap: 12px; flex: none; }
-.durchsicht-regler input[type=range] { -webkit-appearance: none; appearance: none; width: 190px; height: 4px; margin: 0; border-radius: 999px; outline: none; cursor: pointer;
-  background: linear-gradient(to right, var(--akzent) var(--wert, 0%), var(--bg3) var(--wert, 0%)); }
-.durchsicht-regler input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 18px; height: 18px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px #0009, 0 0 0 .5px #0003; transition: transform .15s; }
-.durchsicht-regler input[type=range]:active::-webkit-slider-thumb { transform: scale(1.12); }
+.durchsicht-regler input[type=range] { width: 190px; }
 .durchsicht-zahl { width: 38px; font: 12px var(--mono); color: var(--leise); text-align: right; }
 
 /* ---------- Verlauf: Seitenleiste links mit den Chats aller CLIs ---------- */
@@ -295,7 +292,7 @@ button.ziel:hover { background: var(--bg3); }
 #f-gespart { cursor: pointer; border-radius: 8px; padding: 3px 8px; margin: -3px -8px; }
 #f-gespart:hover { background: var(--bg3); }
 #preise { width: 380px; padding: 4px 0 0; }
-#p-tabs { display: flex; flex-wrap: wrap; padding: 8px 12px 4px; }
+#p-tabs { display: flex; flex-wrap: wrap; }
 .p-felder .p-zwei { grid-column: span 2; }
 #p-gesamt { color: var(--leise); }
 .p-modell { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; width: 100%; text-align: left; padding: 7px 14px; }
@@ -1147,59 +1144,181 @@ body.durchsicht .raster.mehrere .ag-feld { background: transparent; }
 .kp-stand.fehler { color: var(--rot); }
 .kp-info { color: var(--sehrleise); font-size: 11px; line-height: 1.45; white-space: normal; }
 
-/* ========== Einheitliche Knoepfe ==========
-   EIN Knopf fuer die ganze App: 30 px hoch, 8 px rund, 12 px Schrift, 8 px Abstand zwischen Knoepfen.
-   Arten: normal, ausgewaehlt (.an), Hauptaktion (weiss), Gefahr (.sicher, rot); Symbolknoepfe quadratisch 30 × 30.
-   Neue Knoepfe: Klasse m-knopf (Text) bzw. f-mini (Symbol) nehmen – dann passen sie automatisch.
-   Ausnahmen mit Absicht: Ampel, Mini-Knoepfe im Agent-Kopf, Listenzeilen und Karten.
-   Erzeugt von build/knopf-block.js – Listen dort aendern, dann: node build/knopf-block.js renderer/style.css */
-:root { --k-hoehe: 30px; --k-rund: 8px; --k-abstand: 8px; --k-rand-hover: #3a3836; --k-rand-an: #5a5753; }
-:is(
-  .m-knopf, .anp-knopf, .ax-knopf, .app-ab, .s-los, .am-los, .s-verbessern, .f-plus, .s-nacht-dazu, .rolle-empf, .app-pin, .app-update, .am-tool, .agent-tab, .chat-modi button, .kette-modi button, [id="vl-filter"] button, [id="p-tabs"] button, .s-formate button, .tools-fuss button, [id="chat-rollen"] button, [id="chat-modelle"], .n-fuss button, .n-notizen button, .chat-kopf button, .datei-zeile button, .ag-wahl button, .anzahl-knoepfe button, .anp-zeile button:not(.anp-knopf), .einst-liste button, .bib-leiste > button, [id="bib-zu"], [id="ein-zu"], [id="link-zu"], .f-mini, .mk-mehr, .app-weg, .am-anzahl button, .k-pfeil, .hp-zu, .s-nacht-weg, .ag-wahl button.ja
-) {
+/* ========== Bedienelemente ==========
+   Jede ART hat EIN Design (Erzeugt von build/bedien-block.js – Listen dort aendern, dann: node build/bedien-block.js renderer/style.css):
+   1 Klick-Knopf  2 Symbol-Knopf  3 Umschalter  4 Auswahl-Chip  5 Ausklapp-Feld/-Menue  6 Aufklapp-Zeile
+   7 Schalter  8 Haekchen  9 Schieberegler  10 Auswahlkarte  11 Listenzeile  12 Text-Link
+   Neue Elemente: m-knopf (Text-Knopf), f-mini (Symbol), s-los (Hauptaktion), .sicher (Gefahr), s-formate (Umschalter),
+   label.schalter (Schalter), input[type=checkbox] (Haekchen), input[type=range] (Regler) – dann passen sie automatisch. */
+:root { --k-hoehe: 30px; --k-rund: 8px; --k-abstand: 8px; --k-rand-hover: #3a3836; --k-rand-an: #5a5753; --k-feder: cubic-bezier(.34, 1.56, .64, 1); }
+
+/* ----- 1 Klick-Knopf: 30 px, 8 px rund, gibt beim Druecken kurz nach ----- */
+:is(.m-knopf, .anp-knopf, .ax-knopf, .app-ab, .s-los, .am-los, .s-verbessern, .f-plus, .s-nacht-dazu, .rolle-empf, .app-pin, .app-update, .agent-tab, .tools-fuss button, [id="chat-rollen"] button, [id="chat-modelle"], .n-fuss button, .n-notizen button, .chat-kopf button:not(:is(.chat-modi, .kette-modi, .s-formate) > button), .datei-zeile button, .ag-wahl button, .anp-zeile button:not(.anp-knopf), .einst-liste button, .bib-leiste > button, [id="bib-zu"], [id="ein-zu"], [id="link-zu"], .f-mini, .mk-mehr, .app-weg, .am-anzahl button, .k-pfeil, .hp-zu, .s-nacht-weg, .ag-wahl button.ja) {
   box-sizing: border-box; height: var(--k-hoehe); min-height: var(--k-hoehe); padding: 0 14px;
   border: 1px solid var(--linie); border-radius: var(--k-rund); background: transparent;
   color: var(--leise); font: 400 12px/1 var(--sans); white-space: nowrap; cursor: pointer;
-  transition: color .12s, background-color .12s, border-color .12s;
+  transition: color .12s, background-color .12s, border-color .12s, transform .12s var(--k-feder);
 }
-:is(
-  .m-knopf, .anp-knopf, .ax-knopf, .app-ab, .s-los, .am-los, .s-verbessern, .f-plus, .s-nacht-dazu, .rolle-empf, .app-pin, .app-update, .am-tool, .agent-tab, .chat-modi button, .kette-modi button, [id="vl-filter"] button, [id="p-tabs"] button, .s-formate button, .tools-fuss button, [id="chat-rollen"] button, [id="chat-modelle"], .n-fuss button, .n-notizen button, .chat-kopf button, .datei-zeile button, .ag-wahl button, .anzahl-knoepfe button, .anp-zeile button:not(.anp-knopf), .einst-liste button, .bib-leiste > button, [id="bib-zu"], [id="ein-zu"], [id="link-zu"], .f-mini, .mk-mehr, .app-weg, .am-anzahl button, .k-pfeil, .hp-zu, .s-nacht-weg, .ag-wahl button.ja
-):is(.anzahl-knoepfe button, .anp-zeile button:not(.anp-knopf), .einst-liste button, .bib-leiste > button, [id="bib-zu"], [id="ein-zu"], [id="link-zu"], .f-mini, .mk-mehr, .app-weg, .am-anzahl button, .k-pfeil, .hp-zu, .s-nacht-weg) { width: var(--k-hoehe); min-width: var(--k-hoehe); padding: 0; flex: none; font-size: 14px; }
-:is(
-  .m-knopf, .anp-knopf, .ax-knopf, .app-ab, .s-los, .am-los, .s-verbessern, .f-plus, .s-nacht-dazu, .rolle-empf, .app-pin, .app-update, .am-tool, .agent-tab, .chat-modi button, .kette-modi button, [id="vl-filter"] button, [id="p-tabs"] button, .s-formate button, .tools-fuss button, [id="chat-rollen"] button, [id="chat-modelle"], .n-fuss button, .n-notizen button, .chat-kopf button, .datei-zeile button, .ag-wahl button, .anzahl-knoepfe button, .anp-zeile button:not(.anp-knopf), .einst-liste button, .bib-leiste > button, [id="bib-zu"], [id="ein-zu"], [id="link-zu"], .f-mini, .mk-mehr, .app-weg, .am-anzahl button, .k-pfeil, .hp-zu, .s-nacht-weg, .ag-wahl button.ja
-):hover:not(:disabled) { color: var(--text); background: var(--bg3); border-color: var(--k-rand-hover); }
-:is(
-  .m-knopf, .anp-knopf, .ax-knopf, .app-ab, .s-los, .am-los, .s-verbessern, .f-plus, .s-nacht-dazu, .rolle-empf, .app-pin, .app-update, .am-tool, .agent-tab, .chat-modi button, .kette-modi button, [id="vl-filter"] button, [id="p-tabs"] button, .s-formate button, .tools-fuss button, [id="chat-rollen"] button, [id="chat-modelle"], .n-fuss button, .n-notizen button, .chat-kopf button, .datei-zeile button, .ag-wahl button, .anzahl-knoepfe button, .anp-zeile button:not(.anp-knopf), .einst-liste button, .bib-leiste > button, [id="bib-zu"], [id="ein-zu"], [id="link-zu"], .f-mini, .mk-mehr, .app-weg, .am-anzahl button, .k-pfeil, .hp-zu, .s-nacht-weg, .ag-wahl button.ja
-).an { color: var(--weiss); background: var(--bg3); border-color: var(--k-rand-an); }
-:is(
-  .m-knopf, .anp-knopf, .ax-knopf, .app-ab, .s-los, .am-los, .s-verbessern, .f-plus, .s-nacht-dazu, .rolle-empf, .app-pin, .app-update, .am-tool, .agent-tab, .chat-modi button, .kette-modi button, [id="vl-filter"] button, [id="p-tabs"] button, .s-formate button, .tools-fuss button, [id="chat-rollen"] button, [id="chat-modelle"], .n-fuss button, .n-notizen button, .chat-kopf button, .datei-zeile button, .ag-wahl button, .anzahl-knoepfe button, .anp-zeile button:not(.anp-knopf), .einst-liste button, .bib-leiste > button, [id="bib-zu"], [id="ein-zu"], [id="link-zu"], .f-mini, .mk-mehr, .app-weg, .am-anzahl button, .k-pfeil, .hp-zu, .s-nacht-weg, .ag-wahl button.ja
-):disabled { opacity: .4; cursor: default; }
+:is(.m-knopf, .anp-knopf, .ax-knopf, .app-ab, .s-los, .am-los, .s-verbessern, .f-plus, .s-nacht-dazu, .rolle-empf, .app-pin, .app-update, .agent-tab, .tools-fuss button, [id="chat-rollen"] button, [id="chat-modelle"], .n-fuss button, .n-notizen button, .chat-kopf button:not(:is(.chat-modi, .kette-modi, .s-formate) > button), .datei-zeile button, .ag-wahl button, .anp-zeile button:not(.anp-knopf), .einst-liste button, .bib-leiste > button, [id="bib-zu"], [id="ein-zu"], [id="link-zu"], .f-mini, .mk-mehr, .app-weg, .am-anzahl button, .k-pfeil, .hp-zu, .s-nacht-weg, .ag-wahl button.ja):hover:not(:disabled) { color: var(--text); background: var(--bg3); border-color: var(--k-rand-hover); }
+:is(.m-knopf, .anp-knopf, .ax-knopf, .app-ab, .s-los, .am-los, .s-verbessern, .f-plus, .s-nacht-dazu, .rolle-empf, .app-pin, .app-update, .agent-tab, .tools-fuss button, [id="chat-rollen"] button, [id="chat-modelle"], .n-fuss button, .n-notizen button, .chat-kopf button:not(:is(.chat-modi, .kette-modi, .s-formate) > button), .datei-zeile button, .ag-wahl button, .anp-zeile button:not(.anp-knopf), .einst-liste button, .bib-leiste > button, [id="bib-zu"], [id="ein-zu"], [id="link-zu"], .f-mini, .mk-mehr, .app-weg, .am-anzahl button, .k-pfeil, .hp-zu, .s-nacht-weg, .ag-wahl button.ja):active:not(:disabled) { transform: scale(.96); transition-duration: .05s; }
+:is(.m-knopf, .anp-knopf, .ax-knopf, .app-ab, .s-los, .am-los, .s-verbessern, .f-plus, .s-nacht-dazu, .rolle-empf, .app-pin, .app-update, .agent-tab, .tools-fuss button, [id="chat-rollen"] button, [id="chat-modelle"], .n-fuss button, .n-notizen button, .chat-kopf button:not(:is(.chat-modi, .kette-modi, .s-formate) > button), .datei-zeile button, .ag-wahl button, .anp-zeile button:not(.anp-knopf), .einst-liste button, .bib-leiste > button, [id="bib-zu"], [id="ein-zu"], [id="link-zu"], .f-mini, .mk-mehr, .app-weg, .am-anzahl button, .k-pfeil, .hp-zu, .s-nacht-weg, .ag-wahl button.ja).an { color: var(--weiss); background: var(--bg3); border-color: var(--k-rand-an); }
+:is(.m-knopf, .anp-knopf, .ax-knopf, .app-ab, .s-los, .am-los, .s-verbessern, .f-plus, .s-nacht-dazu, .rolle-empf, .app-pin, .app-update, .agent-tab, .tools-fuss button, [id="chat-rollen"] button, [id="chat-modelle"], .n-fuss button, .n-notizen button, .chat-kopf button:not(:is(.chat-modi, .kette-modi, .s-formate) > button), .datei-zeile button, .ag-wahl button, .anp-zeile button:not(.anp-knopf), .einst-liste button, .bib-leiste > button, [id="bib-zu"], [id="ein-zu"], [id="link-zu"], .f-mini, .mk-mehr, .app-weg, .am-anzahl button, .k-pfeil, .hp-zu, .s-nacht-weg, .ag-wahl button.ja):disabled { opacity: .4; cursor: default; }
 /* Hauptaktion: die eine wichtigste Taste einer Ansicht */
-:is(
-  .m-knopf, .anp-knopf, .ax-knopf, .app-ab, .s-los, .am-los, .s-verbessern, .f-plus, .s-nacht-dazu, .rolle-empf, .app-pin, .app-update, .am-tool, .agent-tab, .chat-modi button, .kette-modi button, [id="vl-filter"] button, [id="p-tabs"] button, .s-formate button, .tools-fuss button, [id="chat-rollen"] button, [id="chat-modelle"], .n-fuss button, .n-notizen button, .chat-kopf button, .datei-zeile button, .ag-wahl button, .anzahl-knoepfe button, .anp-zeile button:not(.anp-knopf), .einst-liste button, .bib-leiste > button, [id="bib-zu"], [id="ein-zu"], [id="link-zu"], .f-mini, .mk-mehr, .app-weg, .am-anzahl button, .k-pfeil, .hp-zu, .s-nacht-weg, .ag-wahl button.ja
-):is(.s-los, .am-los, .ag-wahl button.ja) { color: var(--bg); background: var(--weiss); border-color: var(--weiss); font-weight: 600; }
-:is(
-  .m-knopf, .anp-knopf, .ax-knopf, .app-ab, .s-los, .am-los, .s-verbessern, .f-plus, .s-nacht-dazu, .rolle-empf, .app-pin, .app-update, .am-tool, .agent-tab, .chat-modi button, .kette-modi button, [id="vl-filter"] button, [id="p-tabs"] button, .s-formate button, .tools-fuss button, [id="chat-rollen"] button, [id="chat-modelle"], .n-fuss button, .n-notizen button, .chat-kopf button, .datei-zeile button, .ag-wahl button, .anzahl-knoepfe button, .anp-zeile button:not(.anp-knopf), .einst-liste button, .bib-leiste > button, [id="bib-zu"], [id="ein-zu"], [id="link-zu"], .f-mini, .mk-mehr, .app-weg, .am-anzahl button, .k-pfeil, .hp-zu, .s-nacht-weg, .ag-wahl button.ja
-):is(.s-los, .am-los, .ag-wahl button.ja):hover:not(:disabled) { color: var(--bg); background: #d9d6d1; border-color: #d9d6d1; }
+:is(.m-knopf, .anp-knopf, .ax-knopf, .app-ab, .s-los, .am-los, .s-verbessern, .f-plus, .s-nacht-dazu, .rolle-empf, .app-pin, .app-update, .agent-tab, .tools-fuss button, [id="chat-rollen"] button, [id="chat-modelle"], .n-fuss button, .n-notizen button, .chat-kopf button:not(:is(.chat-modi, .kette-modi, .s-formate) > button), .datei-zeile button, .ag-wahl button, .anp-zeile button:not(.anp-knopf), .einst-liste button, .bib-leiste > button, [id="bib-zu"], [id="ein-zu"], [id="link-zu"], .f-mini, .mk-mehr, .app-weg, .am-anzahl button, .k-pfeil, .hp-zu, .s-nacht-weg, .ag-wahl button.ja):is(.s-los, .am-los, .ag-wahl button.ja) { color: var(--bg); background: var(--weiss); border-color: var(--weiss); font-weight: 600; }
+:is(.m-knopf, .anp-knopf, .ax-knopf, .app-ab, .s-los, .am-los, .s-verbessern, .f-plus, .s-nacht-dazu, .rolle-empf, .app-pin, .app-update, .agent-tab, .tools-fuss button, [id="chat-rollen"] button, [id="chat-modelle"], .n-fuss button, .n-notizen button, .chat-kopf button:not(:is(.chat-modi, .kette-modi, .s-formate) > button), .datei-zeile button, .ag-wahl button, .anp-zeile button:not(.anp-knopf), .einst-liste button, .bib-leiste > button, [id="bib-zu"], [id="ein-zu"], [id="link-zu"], .f-mini, .mk-mehr, .app-weg, .am-anzahl button, .k-pfeil, .hp-zu, .s-nacht-weg, .ag-wahl button.ja):is(.s-los, .am-los, .ag-wahl button.ja):hover:not(:disabled) { color: var(--bg); background: #d9d6d1; border-color: #d9d6d1; }
 /* Gefahr: Entfernen, Stoppen, Trennen */
-:is(
-  .m-knopf, .anp-knopf, .ax-knopf, .app-ab, .s-los, .am-los, .s-verbessern, .f-plus, .s-nacht-dazu, .rolle-empf, .app-pin, .app-update, .am-tool, .agent-tab, .chat-modi button, .kette-modi button, [id="vl-filter"] button, [id="p-tabs"] button, .s-formate button, .tools-fuss button, [id="chat-rollen"] button, [id="chat-modelle"], .n-fuss button, .n-notizen button, .chat-kopf button, .datei-zeile button, .ag-wahl button, .anzahl-knoepfe button, .anp-zeile button:not(.anp-knopf), .einst-liste button, .bib-leiste > button, [id="bib-zu"], [id="ein-zu"], [id="link-zu"], .f-mini, .mk-mehr, .app-weg, .am-anzahl button, .k-pfeil, .hp-zu, .s-nacht-weg, .ag-wahl button.ja
-).sicher, :is(
-  .m-knopf, .anp-knopf, .ax-knopf, .app-ab, .s-los, .am-los, .s-verbessern, .f-plus, .s-nacht-dazu, .rolle-empf, .app-pin, .app-update, .am-tool, .agent-tab, .chat-modi button, .kette-modi button, [id="vl-filter"] button, [id="p-tabs"] button, .s-formate button, .tools-fuss button, [id="chat-rollen"] button, [id="chat-modelle"], .n-fuss button, .n-notizen button, .chat-kopf button, .datei-zeile button, .ag-wahl button, .anzahl-knoepfe button, .anp-zeile button:not(.anp-knopf), .einst-liste button, .bib-leiste > button, [id="bib-zu"], [id="ein-zu"], [id="link-zu"], .f-mini, .mk-mehr, .app-weg, .am-anzahl button, .k-pfeil, .hp-zu, .s-nacht-weg, .ag-wahl button.ja
-).app-weg:hover:not(:disabled) { color: var(--rot); border-color: color-mix(in srgb, var(--rot) 45%, var(--linie)); }
-:is(
-  .m-knopf, .anp-knopf, .ax-knopf, .app-ab, .s-los, .am-los, .s-verbessern, .f-plus, .s-nacht-dazu, .rolle-empf, .app-pin, .app-update, .am-tool, .agent-tab, .chat-modi button, .kette-modi button, [id="vl-filter"] button, [id="p-tabs"] button, .s-formate button, .tools-fuss button, [id="chat-rollen"] button, [id="chat-modelle"], .n-fuss button, .n-notizen button, .chat-kopf button, .datei-zeile button, .ag-wahl button, .anzahl-knoepfe button, .anp-zeile button:not(.anp-knopf), .einst-liste button, .bib-leiste > button, [id="bib-zu"], [id="ein-zu"], [id="link-zu"], .f-mini, .mk-mehr, .app-weg, .am-anzahl button, .k-pfeil, .hp-zu, .s-nacht-weg, .ag-wahl button.ja
-).sicher:hover:not(:disabled) { background: color-mix(in srgb, var(--rot) 12%, transparent); }
+:is(.m-knopf, .anp-knopf, .ax-knopf, .app-ab, .s-los, .am-los, .s-verbessern, .f-plus, .s-nacht-dazu, .rolle-empf, .app-pin, .app-update, .agent-tab, .tools-fuss button, [id="chat-rollen"] button, [id="chat-modelle"], .n-fuss button, .n-notizen button, .chat-kopf button:not(:is(.chat-modi, .kette-modi, .s-formate) > button), .datei-zeile button, .ag-wahl button, .anp-zeile button:not(.anp-knopf), .einst-liste button, .bib-leiste > button, [id="bib-zu"], [id="ein-zu"], [id="link-zu"], .f-mini, .mk-mehr, .app-weg, .am-anzahl button, .k-pfeil, .hp-zu, .s-nacht-weg, .ag-wahl button.ja).sicher, :is(.m-knopf, .anp-knopf, .ax-knopf, .app-ab, .s-los, .am-los, .s-verbessern, .f-plus, .s-nacht-dazu, .rolle-empf, .app-pin, .app-update, .agent-tab, .tools-fuss button, [id="chat-rollen"] button, [id="chat-modelle"], .n-fuss button, .n-notizen button, .chat-kopf button:not(:is(.chat-modi, .kette-modi, .s-formate) > button), .datei-zeile button, .ag-wahl button, .anp-zeile button:not(.anp-knopf), .einst-liste button, .bib-leiste > button, [id="bib-zu"], [id="ein-zu"], [id="link-zu"], .f-mini, .mk-mehr, .app-weg, .am-anzahl button, .k-pfeil, .hp-zu, .s-nacht-weg, .ag-wahl button.ja).app-weg:hover:not(:disabled) { color: var(--rot); border-color: color-mix(in srgb, var(--rot) 45%, var(--linie)); }
+:is(.m-knopf, .anp-knopf, .ax-knopf, .app-ab, .s-los, .am-los, .s-verbessern, .f-plus, .s-nacht-dazu, .rolle-empf, .app-pin, .app-update, .agent-tab, .tools-fuss button, [id="chat-rollen"] button, [id="chat-modelle"], .n-fuss button, .n-notizen button, .chat-kopf button:not(:is(.chat-modi, .kette-modi, .s-formate) > button), .datei-zeile button, .ag-wahl button, .anp-zeile button:not(.anp-knopf), .einst-liste button, .bib-leiste > button, [id="bib-zu"], [id="ein-zu"], [id="link-zu"], .f-mini, .mk-mehr, .app-weg, .am-anzahl button, .k-pfeil, .hp-zu, .s-nacht-weg, .ag-wahl button.ja).sicher:hover:not(:disabled) { background: color-mix(in srgb, var(--rot) 12%, transparent); }
 /* Signale, die bleiben sollen */
-:is(
-  .m-knopf, .anp-knopf, .ax-knopf, .app-ab, .s-los, .am-los, .s-verbessern, .f-plus, .s-nacht-dazu, .rolle-empf, .app-pin, .app-update, .am-tool, .agent-tab, .chat-modi button, .kette-modi button, [id="vl-filter"] button, [id="p-tabs"] button, .s-formate button, .tools-fuss button, [id="chat-rollen"] button, [id="chat-modelle"], .n-fuss button, .n-notizen button, .chat-kopf button, .datei-zeile button, .ag-wahl button, .anzahl-knoepfe button, .anp-zeile button:not(.anp-knopf), .einst-liste button, .bib-leiste > button, [id="bib-zu"], [id="ein-zu"], [id="link-zu"], .f-mini, .mk-mehr, .app-weg, .am-anzahl button, .k-pfeil, .hp-zu, .s-nacht-weg, .ag-wahl button.ja
-).app-update { color: var(--gelb); }
-:is(
-  .m-knopf, .anp-knopf, .ax-knopf, .app-ab, .s-los, .am-los, .s-verbessern, .f-plus, .s-nacht-dazu, .rolle-empf, .app-pin, .app-update, .am-tool, .agent-tab, .chat-modi button, .kette-modi button, [id="vl-filter"] button, [id="p-tabs"] button, .s-formate button, .tools-fuss button, [id="chat-rollen"] button, [id="chat-modelle"], .n-fuss button, .n-notizen button, .chat-kopf button, .datei-zeile button, .ag-wahl button, .anzahl-knoepfe button, .anp-zeile button:not(.anp-knopf), .einst-liste button, .bib-leiste > button, [id="bib-zu"], [id="ein-zu"], [id="link-zu"], .f-mini, .mk-mehr, .app-weg, .am-anzahl button, .k-pfeil, .hp-zu, .s-nacht-weg, .ag-wahl button.ja
-)[data-zustand="frage"] { color: var(--gelb); border-color: color-mix(in srgb, var(--gelb) 50%, var(--linie)); }
-/* Abstand zwischen Knoepfen: ueberall gleich */
-:is(.chat-modi, .kette-modi, .m-seite, .am-anzahl, [id="vl-filter"], [id="p-tabs"], .s-formate, .anzahl-knoepfe, .am-tools, .ag-wahl, .s-aktionen, .f-leiste, .k-aktion, .s-nacht-fuss, .bib-leiste, .sa-wahlen, .status-zeile, .lm-start, .datei-zeile, .n-notizen, .n-fuss, .tools-fuss, .chat-kopf, .app-karte-reihe, .ein-fuss, .am-fuss, .f-szene-kopf) { gap: var(--k-abstand); }
+:is(.m-knopf, .anp-knopf, .ax-knopf, .app-ab, .s-los, .am-los, .s-verbessern, .f-plus, .s-nacht-dazu, .rolle-empf, .app-pin, .app-update, .agent-tab, .tools-fuss button, [id="chat-rollen"] button, [id="chat-modelle"], .n-fuss button, .n-notizen button, .chat-kopf button:not(:is(.chat-modi, .kette-modi, .s-formate) > button), .datei-zeile button, .ag-wahl button, .anp-zeile button:not(.anp-knopf), .einst-liste button, .bib-leiste > button, [id="bib-zu"], [id="ein-zu"], [id="link-zu"], .f-mini, .mk-mehr, .app-weg, .am-anzahl button, .k-pfeil, .hp-zu, .s-nacht-weg, .ag-wahl button.ja).app-update { color: var(--gelb); }
+:is(.m-knopf, .anp-knopf, .ax-knopf, .app-ab, .s-los, .am-los, .s-verbessern, .f-plus, .s-nacht-dazu, .rolle-empf, .app-pin, .app-update, .agent-tab, .tools-fuss button, [id="chat-rollen"] button, [id="chat-modelle"], .n-fuss button, .n-notizen button, .chat-kopf button:not(:is(.chat-modi, .kette-modi, .s-formate) > button), .datei-zeile button, .ag-wahl button, .anp-zeile button:not(.anp-knopf), .einst-liste button, .bib-leiste > button, [id="bib-zu"], [id="ein-zu"], [id="link-zu"], .f-mini, .mk-mehr, .app-weg, .am-anzahl button, .k-pfeil, .hp-zu, .s-nacht-weg, .ag-wahl button.ja)[data-zustand="frage"] { color: var(--gelb); border-color: color-mix(in srgb, var(--gelb) 50%, var(--linie)); }
+
+/* ----- 2 Symbol-Knopf: quadratisch 30 × 30 ----- */
+:is(.m-knopf, .anp-knopf, .ax-knopf, .app-ab, .s-los, .am-los, .s-verbessern, .f-plus, .s-nacht-dazu, .rolle-empf, .app-pin, .app-update, .agent-tab, .tools-fuss button, [id="chat-rollen"] button, [id="chat-modelle"], .n-fuss button, .n-notizen button, .chat-kopf button:not(:is(.chat-modi, .kette-modi, .s-formate) > button), .datei-zeile button, .ag-wahl button, .anp-zeile button:not(.anp-knopf), .einst-liste button, .bib-leiste > button, [id="bib-zu"], [id="ein-zu"], [id="link-zu"], .f-mini, .mk-mehr, .app-weg, .am-anzahl button, .k-pfeil, .hp-zu, .s-nacht-weg, .ag-wahl button.ja):is(.anp-zeile button:not(.anp-knopf), .einst-liste button, .bib-leiste > button, [id="bib-zu"], [id="ein-zu"], [id="link-zu"], .f-mini, .mk-mehr, .app-weg, .am-anzahl button, .k-pfeil, .hp-zu, .s-nacht-weg) { width: var(--k-hoehe); min-width: var(--k-hoehe); padding: 0; flex: none; font-size: 14px; }
+
+/* ----- 3 Umschalter: Kasten mit Optionen, ein heller Zeiger gleitet mit Federung zur gewaehlten ----- */
+:is(.chat-modi, .kette-modi, .s-formate, .anzahl-knoepfe, [id="p-tabs"]) {
+  position: relative; display: inline-flex; flex-wrap: wrap; align-items: center; gap: 2px; padding: 2px; box-sizing: border-box;
+  min-height: var(--k-hoehe); width: max-content; max-width: 100%; background: var(--bg); border: 1px solid var(--linie); border-radius: var(--k-rund);
+}
+:is(.chat-modi, .kette-modi, .s-formate, .anzahl-knoepfe, [id="p-tabs"])::before {
+  content: ''; position: absolute; left: 0; top: 0; width: var(--zb, 0); height: var(--zh, 0); transform: translate(var(--zx, 0), var(--zy, 0));
+  box-sizing: border-box; background: var(--bg3); border: 1px solid var(--k-rand-an); border-radius: 6px; opacity: 0; pointer-events: none;
+  transition: transform .32s var(--k-feder), width .32s var(--k-feder), height .2s ease, opacity .15s;
+}
+:is(.chat-modi, .kette-modi, .s-formate, .anzahl-knoepfe, [id="p-tabs"]).seg-bereit::before { opacity: 1; }
+:is(.chat-modi, .kette-modi, .s-formate, .anzahl-knoepfe, [id="p-tabs"]).seg-ohne::before { transition: none; }
+:is(.chat-modi, .kette-modi, .s-formate, .anzahl-knoepfe, [id="p-tabs"]) > button {
+  position: relative; z-index: 1; box-sizing: border-box; height: calc(var(--k-hoehe) - 6px); padding: 0 12px; border: 0; border-radius: 6px;
+  background: transparent; color: var(--leise); font: 400 12px/1 var(--sans); white-space: nowrap; cursor: pointer;
+  transition: color .2s, transform .12s var(--k-feder);
+}
+:is(.chat-modi, .kette-modi, .s-formate, .anzahl-knoepfe, [id="p-tabs"]) > button:hover:not(:disabled) { color: var(--text); }
+:is(.chat-modi, .kette-modi, .s-formate, .anzahl-knoepfe, [id="p-tabs"]) > button:active:not(:disabled) { transform: scale(.95); }
+:is(.chat-modi, .kette-modi, .s-formate, .anzahl-knoepfe, [id="p-tabs"]) > button.an { color: var(--weiss); }
+:is(.chat-modi, .kette-modi, .s-formate, .anzahl-knoepfe, [id="p-tabs"]):not(.seg-bereit) > button.an { background: var(--bg3); }
+:is(.chat-modi, .kette-modi, .s-formate, .anzahl-knoepfe, [id="p-tabs"]) > button:disabled { opacity: .4; cursor: default; }
+[id="p-tabs"] { margin: 8px 12px 4px; }
+
+/* ----- 4 Auswahl-Chip: runde Pille, gewaehlt = hell gefuellt ----- */
+:is([id="vl-filter"] button, .am-tool) {
+  box-sizing: border-box; height: 26px; padding: 0 11px; border: 1px solid var(--linie); border-radius: 999px; background: transparent;
+  color: var(--leise); font: 400 12px/1 var(--sans); white-space: nowrap; cursor: pointer;
+  transition: color .15s, background-color .2s, border-color .2s, transform .12s var(--k-feder);
+}
+:is([id="vl-filter"] button, .am-tool):hover { color: var(--text); border-color: var(--k-rand-hover); }
+:is([id="vl-filter"] button, .am-tool):active { transform: scale(.94); }
+:is([id="vl-filter"] button, .am-tool).an { color: var(--bg); background: var(--text); border-color: var(--text); font-weight: 600; }
+:is([id="vl-filter"] button, .am-tool).an i { color: color-mix(in srgb, var(--bg) 60%, transparent); }
+
+/* ----- 5 Ausklapp-Feld: Drop-down mit eigener Liste, Pfeil dreht sich, Liste gleitet auf ----- */
+:is(.einst-zeile select, .anp-start select, [id="auto-rollen"] .rolle select, .kette-lokal select, .s-nacht-zeit select, .hp-fuss select, .s-feld select, [id="apps-wahl"]), :is(.einst-zeile select, .anp-start select, [id="auto-rollen"] .rolle select, .kette-lokal select, .s-nacht-zeit select, .hp-fuss select, .s-feld select, [id="apps-wahl"])::picker(select) { appearance: base-select; }
+:is(.einst-zeile select, .anp-start select, [id="auto-rollen"] .rolle select, .kette-lokal select, .s-nacht-zeit select, .hp-fuss select, .s-feld select, [id="apps-wahl"]) {
+  display: inline-flex; align-items: center; gap: 8px; box-sizing: border-box; height: var(--k-hoehe); padding: 0 10px 0 12px; border: 1px solid var(--linie); border-radius: var(--k-rund);
+  background: var(--bg); color: var(--text); font: 400 12.5px var(--sans); cursor: pointer; transition: border-color .15s, background-color .15s;
+}
+:is(.einst-zeile select, .anp-start select, [id="auto-rollen"] .rolle select, .kette-lokal select, .s-nacht-zeit select, .hp-fuss select, .s-feld select, [id="apps-wahl"]):hover { border-color: var(--k-rand-hover); background: var(--bg3); }
+:is(.einst-zeile select, .anp-start select, [id="auto-rollen"] .rolle select, .kette-lokal select, .s-nacht-zeit select, .hp-fuss select, .s-feld select, [id="apps-wahl"]):open { border-color: var(--k-rand-an); }
+:is(.einst-zeile select, .anp-start select, [id="auto-rollen"] .rolle select, .kette-lokal select, .s-nacht-zeit select, .hp-fuss select, .s-feld select, [id="apps-wahl"])::picker-icon { content: ''; flex: none; margin-left: auto; width: 10px; height: 10px; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M3 4.5l3 3 3-3' fill='none' stroke='%238f8b86' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 10px no-repeat; transition: rotate .25s var(--k-feder); }
+:is(.einst-zeile select, .anp-start select, [id="auto-rollen"] .rolle select, .kette-lokal select, .s-nacht-zeit select, .hp-fuss select, .s-feld select, [id="apps-wahl"]):open::picker-icon { rotate: 180deg; }
+:is(.einst-zeile select, .anp-start select, [id="auto-rollen"] .rolle select, .kette-lokal select, .s-nacht-zeit select, .hp-fuss select, .s-feld select, [id="apps-wahl"])::picker(select) {
+  margin-top: 4px; padding: 4px; border: 1px solid var(--linie); border-radius: 10px; background: var(--bg2); color: var(--text);
+  box-shadow: 0 14px 40px #000c; opacity: 0; transform: translateY(-6px) scale(.98); transform-origin: top center;
+  transition: opacity .16s, transform .2s var(--k-feder), overlay .2s allow-discrete, display .2s allow-discrete;
+}
+:is(.einst-zeile select, .anp-start select, [id="auto-rollen"] .rolle select, .kette-lokal select, .s-nacht-zeit select, .hp-fuss select, .s-feld select, [id="apps-wahl"]):open::picker(select) { opacity: 1; transform: none; }
+@starting-style { :is(.einst-zeile select, .anp-start select, [id="auto-rollen"] .rolle select, .kette-lokal select, .s-nacht-zeit select, .hp-fuss select, .s-feld select, [id="apps-wahl"]):open::picker(select) { opacity: 0; transform: translateY(-6px) scale(.98); } }
+:is(.einst-zeile select, .anp-start select, [id="auto-rollen"] .rolle select, .kette-lokal select, .s-nacht-zeit select, .hp-fuss select, .s-feld select, [id="apps-wahl"]) option { padding: 7px 10px; border-radius: 6px; font-size: 12.5px; color: var(--leise); background: transparent; transition: background-color .1s, color .1s; }
+:is(.einst-zeile select, .anp-start select, [id="auto-rollen"] .rolle select, .kette-lokal select, .s-nacht-zeit select, .hp-fuss select, .s-feld select, [id="apps-wahl"]) option:hover, :is(.einst-zeile select, .anp-start select, [id="auto-rollen"] .rolle select, .kette-lokal select, .s-nacht-zeit select, .hp-fuss select, .s-feld select, [id="apps-wahl"]) option:focus-visible { background: var(--bg3); color: var(--text); outline: none; }
+:is(.einst-zeile select, .anp-start select, [id="auto-rollen"] .rolle select, .kette-lokal select, .s-nacht-zeit select, .hp-fuss select, .s-feld select, [id="apps-wahl"]) option:checked { color: var(--weiss); font-weight: 600; }
+:is(.einst-zeile select, .anp-start select, [id="auto-rollen"] .rolle select, .kette-lokal select, .s-nacht-zeit select, .hp-fuss select, .s-feld select, [id="apps-wahl"]) option::checkmark { order: 1; margin-left: auto; color: var(--leise); }
 /* Eingabefelder neben Knoepfen: gleiche Hoehe und Rundung */
-:is(.bib-leiste input, .k-aktion input, [id="apps-wahl"], .einst-zeile select, .anp-start select, [id="auto-rollen"] .rolle select, .kette-lokal select, .s-nacht-zeit select, .hp-fuss select, .s-feld select, .s-feld input:not([type=range]):not([type=checkbox]), .m-kopf input, .p-felder input, .app-feld input, .kette-key input) { box-sizing: border-box; height: var(--k-hoehe); padding-top: 0; padding-bottom: 0; border-radius: var(--k-rund); }
-/* Knoepfe unten in der Leiste: gleiche Rundung */
-.chip { border-radius: var(--k-rund); }
+:is(.bib-leiste input, .k-aktion input, .s-feld input:not([type=range]):not([type=checkbox]), .m-kopf input, .p-felder input, .app-feld input, .kette-key input) { box-sizing: border-box; height: var(--k-hoehe); padding-top: 0; padding-bottom: 0; border-radius: var(--k-rund); transition: border-color .15s; }
+/* Knoepfe unten in der Leiste klappen Menues auf: Pfeil dreht sich mit */
+.chip { border-radius: var(--k-rund); transition: background-color .12s, border-color .12s, transform .12s var(--k-feder); }
+.chip:active { transform: scale(.97); }
+.chip .pfeil { display: inline-block; transition: transform .25s var(--k-feder); }
+.chip.offen .pfeil { transform: rotate(180deg); }
+/* Menues und Fenster gleiten auf */
+:is(.menue, [id="update-pop"], [id="hoeren-pop"], .sa-pop, [id="chat-befehle"]) { animation: bedien-auf .2s var(--k-feder) backwards; transform-origin: bottom right; }
+[id="agent-menue"] { transform-origin: top left; }
+:is(.bib-fenster, .ein-fenster) { animation: bedien-fenster .22s var(--k-feder) backwards; }
+:is([id="bib"], [id="einrichtung"], [id="link"]) { animation: bedien-blende .18s ease-out backwards; }
+@keyframes bedien-auf { from { opacity: 0; transform: translateY(8px) scale(.97); } }
+@keyframes bedien-fenster { from { opacity: 0; transform: scale(.97); } }
+@keyframes bedien-blende { from { opacity: 0; } }
+
+/* ----- 6 Aufklapp-Zeile: Pfeil dreht sich, Inhalt gleitet herein ----- */
+.cli-karte.auf .cli-pfeil { animation: bedien-dreh .25s var(--k-feder); }
+@keyframes bedien-dreh { from { transform: rotate(0); } }
+.cli-inhalt, details[open] > :not(summary), [id="tools"] > button.unter:not(.zu) { animation: bedien-klapp .22s ease-out backwards; }
+@keyframes bedien-klapp { from { opacity: 0; transform: translateY(-4px); } }
+
+/* ----- 7 Schalter: Knopf springt mit Federung, wird beim Druecken breiter ----- */
+.schalter { width: 36px; height: 20px; }
+.schalter span { border-radius: 999px; background: var(--bg3); border: 1px solid var(--linie); transition: background-color .2s, border-color .2s; }
+.schalter span::after { top: 2px; left: 2px; width: 14px; height: 14px; background: var(--leise); box-shadow: 0 1px 2px #0006; transition: transform .3s var(--k-feder), width .15s ease, background-color .2s; }
+.schalter:hover span { border-color: var(--k-rand-hover); }
+.schalter input:checked + span { background: var(--text); border-color: var(--text); }
+.schalter input:checked + span::after { transform: translateX(16px); background: var(--bg); }
+.schalter input:active + span::after { width: 18px; }
+.schalter input:checked:active + span::after { transform: translateX(12px); }
+.schalter input:focus-visible + span { outline: 2px solid #ffffff55; outline-offset: 2px; }
+.schalter input:disabled + span { opacity: .4; }
+.schalter.klein { width: 30px; height: 18px; }
+.schalter.klein span::after { width: 12px; height: 12px; }
+.schalter.klein input:checked + span::after { transform: translateX(12px); }
+.schalter.klein input:active + span::after { width: 15px; }
+.schalter.klein input:checked:active + span::after { transform: translateX(9px); }
+
+/* ----- 8 Haekchen: eckiges Kaestchen, der Haken ploppt herein ----- */
+input[type=checkbox]:not(.schalter > input) {
+  -webkit-appearance: none; appearance: none; flex: none; width: 16px; height: 16px; box-sizing: border-box; vertical-align: middle;
+  border: 1px solid #4a4845; border-radius: 4px; background: var(--bg) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2.5 6.2l2.4 2.4 4.6-5' fill='none' stroke='%230e0e0e' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 0 0 no-repeat; cursor: pointer;
+  transition: background-color .15s, border-color .15s, background-size .25s var(--k-feder), transform .12s var(--k-feder);
+}
+input[type=checkbox]:not(.schalter > input):hover:not(:disabled) { border-color: var(--leise); }
+input[type=checkbox]:not(.schalter > input):active:not(:disabled) { transform: scale(.88); }
+input[type=checkbox]:not(.schalter > input):checked { background-color: var(--text); border-color: var(--text); background-size: 12px 12px; }
+input[type=checkbox]:not(.schalter > input):disabled { opacity: .4; cursor: default; }
+
+/* ----- 9 Schieberegler: duenne Spur, hell gefuellt bis zum Knopf; Knopf waechst beim Drueberfahren und Ziehen ----- */
+@property --wert { syntax: '<percentage>'; inherits: false; initial-value: 0%; }
+input[type=range] {
+  -webkit-appearance: none; appearance: none; height: 4px; margin: 0; border-radius: 999px; outline: none; cursor: pointer; accent-color: auto;
+  background: linear-gradient(to right, var(--akzent) var(--wert), var(--bg3) var(--wert)); transition: --wert .15s ease-out;
+}
+input[type=range]:active { transition: none; }
+input[type=range]::-webkit-slider-thumb {
+  -webkit-appearance: none; width: 16px; height: 16px; border-radius: 50%; background: #fff; cursor: grab;
+  box-shadow: 0 1px 3px #0009, 0 0 0 0 #ffffff00; transition: transform .2s var(--k-feder), box-shadow .2s;
+}
+input[type=range]:hover::-webkit-slider-thumb { transform: scale(1.15); box-shadow: 0 1px 3px #0009, 0 0 0 6px #ffffff14; }
+input[type=range]:active::-webkit-slider-thumb { transform: scale(1.3); cursor: grabbing; box-shadow: 0 1px 4px #000a, 0 0 0 8px #ffffff1f; }
+input[type=range]:focus-visible::-webkit-slider-thumb { box-shadow: 0 1px 3px #0009, 0 0 0 3px #ffffff55; }
+input[type=range]:disabled { opacity: .4; cursor: default; }
+
+/* ----- 10 Auswahlkarte: hebt sich beim Drueberfahren leicht an, gewaehlt = heller Rand ----- */
+:is(.ein-karte, .ein-stufe, .hp-karte, .sa-wahl, .ziel, .f-film, .s-kachel) { border-radius: 10px; transition: border-color .18s, background-color .18s, transform .2s var(--k-feder), box-shadow .2s; }
+:is(.ein-karte, .ein-stufe, .hp-karte, .sa-wahl, .ziel, .f-film, .s-kachel):hover:not(:disabled) { border-color: #4a4845; transform: translateY(-2px); box-shadow: 0 8px 22px #0007; }
+:is(.ein-karte, .ein-stufe, .hp-karte, .sa-wahl, .ziel, .f-film, .s-kachel):active:not(:disabled) { transform: translateY(0) scale(.985); transition-duration: .06s; }
+:is(.ein-karte, .ein-stufe, .hp-karte, .sa-wahl, .ziel, .f-film, .s-kachel).an { border-color: var(--text); background: var(--bg3); }
+
+/* ----- 11 Listenzeile: Hintergrund blendet weich ein ----- */
+:is([id="tools"] > button, .am-modell, .vl-zeile, [id="chat-befehle"] button, .p-modell, .link-pc, .bib-tabs button, .cli-kopf) { transition: background-color .12s, border-color .12s, color .12s; }
+:is([id="tools"] > button, .am-modell, .vl-zeile, [id="chat-befehle"] button, .p-modell, .link-pc, .bib-tabs button, .cli-kopf):active:not(:disabled) { background: #2a2927; }
+
+/* ----- 12 Text-Link: Unterstrich blendet ein ----- */
+:is(.k-link, .kette-mehr) { color: var(--leise); text-decoration: underline; text-decoration-color: transparent; text-underline-offset: 3px; transition: color .15s, text-decoration-color .15s; }
+:is(.k-link, .kette-mehr):hover { color: var(--text); text-decoration-color: currentColor; }
+
+/* Tastatur: sichtbarer Ring um das gewaehlte Element */
+:is(button, select, summary):focus-visible { outline: 2px solid #ffffff55; outline-offset: 2px; }
+
+/* gleicher Abstand zwischen Knoepfen */
+:is(.m-seite, .am-anzahl, [id="vl-filter"], .am-tools, .ag-wahl, .s-aktionen, .f-leiste, .k-aktion, .s-nacht-fuss, .bib-leiste, .sa-wahlen, .status-zeile, .lm-start, .datei-zeile, .n-notizen, .n-fuss, .tools-fuss, .chat-kopf, .app-karte-reihe, .ein-fuss, .am-fuss, .f-szene-kopf) { gap: var(--k-abstand); }
+
+@media (prefers-reduced-motion: reduce) {
+  :is(.menue, [id="update-pop"], [id="hoeren-pop"], .sa-pop, [id="chat-befehle"], .bib-fenster, .ein-fenster, [id="bib"], [id="einrichtung"], [id="link"], .ein-karte, .ein-stufe, .hp-karte, .sa-wahl, .ziel, .f-film, .s-kachel, .cli-inhalt, .cli-pfeil, details[open] > *, [id="tools"] > button) { animation: none !important; transform: none !important; }
+  :is(.chat-modi, .kette-modi, .s-formate, .anzahl-knoepfe, [id="p-tabs"])::before, .schalter span::after, input[type=range], input[type=range]::-webkit-slider-thumb { transition: none !important; }
+}

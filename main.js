@@ -3919,6 +3919,31 @@ async function testLauf(ordner) {
           return { tab: '${tab}', zahl: knoepfe.length, falsch };
         })()`));
       }
+      // Bedienelemente: Umschalter-Zeiger gleitet, Regler gefuellt, Haekchen/Schalter/Ausklapp-Feld im eigenen Design
+      await js(`oeffneBib('allgemein')`); await warte(700);
+      const seg = await js(`(() => {
+        const box = [...document.querySelectorAll('#bib .durchsicht-art')].find((b) => b.offsetParent);
+        if (!box) return { fehlt: 'umschalter' };
+        const an = box.querySelector('button.an'), anderer = [...box.querySelectorAll('button')].find((b) => b !== an);
+        return { bereit: box.classList.contains('seg-bereit'), passt: parseFloat(box.style.getPropertyValue('--zx')) === an.offsetLeft && parseFloat(box.style.getPropertyValue('--zb')) === an.offsetWidth, ziel: anderer.textContent };
+      })()`);
+      if (seg.ziel) {
+        await js(`[...document.querySelectorAll('#bib .durchsicht-art button')].find((b) => b.textContent === ${JSON.stringify(seg.ziel)}).click(); 1`); await warte(700);
+        seg.nachKlick = await js(`(() => { const box = [...document.querySelectorAll('#bib .durchsicht-art')].find((b) => b.offsetParent); const an = box.querySelector('button.an');
+          return an.textContent + '|' + (parseFloat(box.style.getPropertyValue('--zx')) === an.offsetLeft) + '|' + box.classList.contains('seg-bereit'); })()`);
+      }
+      const teile = await js(`(() => {
+        const r = [...document.querySelectorAll('#bib input[type=range]')].find((x) => x.offsetParent);
+        const box = document.createElement('div'); document.querySelector('#bib .bib-fenster').appendChild(box);
+        box.innerHTML = '<input type="checkbox" checked><label class="schalter"><input type="checkbox" checked><span></span></label><div class="kette-lokal"><select><option>a</option></select></div>';
+        const [h, s, w] = [box.children[0], box.querySelector('.schalter span'), box.querySelector('select')];
+        const e = { regler: r ? r.style.getPropertyValue('--wert') : 'kein', haken: getComputedStyle(h).appearance + '|' + getComputedStyle(h).backgroundColor,
+          schalter: getComputedStyle(s, '::after').transform, ausklapp: getComputedStyle(w).appearance };
+        box.remove(); return e;
+      })()`);
+      const bedienOk = seg.bereit && seg.passt && seg.nachKlick && seg.nachKlick.startsWith(seg.ziel + '|true|true') && /%$/.test(teile.regler)
+        && teile.haken.startsWith('none|rgb(232, 230, 227)') && /matrix\(1, 0, 0, 1, 16, 0\)/.test(teile.schalter) && teile.ausklapp === 'base-select';
+      console.log('BEDIENELEMENTE', bedienOk ? 'ok' : 'FEHLT', JSON.stringify({ seg, teile }));
       await js(`schliesseBib && schliesseBib(); 1`).catch(() => {});
       const knopfFalsch = knopfMass.filter((m) => m.fehlt || m.falsch.length);
       console.log('KNOEPFE EINHEITLICH', !knopfFalsch.length && knopfMass.reduce((n, m) => n + m.zahl, 0) > 20 ? 'ok ' + knopfMass.map((m) => m.tab + ':' + m.zahl).join(' ') : 'FEHLT ' + JSON.stringify(knopfFalsch));
