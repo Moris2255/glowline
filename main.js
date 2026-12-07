@@ -26,6 +26,7 @@ const gehirn = require('./gehirn');
 const gedaechtnis = require('./gedaechtnis');
 const artex = require('./artex');
 const apps = require('./apps');
+const addons = require('./addons');
 const verlauf = require('./verlauf');
 // eigene App "Glowline Link" (gleicher Code, eigener Installer): nutzt die Modelle eines PCs im Heimnetz
 const LINK_APP = !!require('./package.json').glowlineLink || !!(process.env.GLOWLINE_TEST && process.env.GLOWLINE_TEST_LINKAPP);
@@ -1334,6 +1335,14 @@ ipcMain.handle('apps:entfernen', (_e, id) => apps.entfernen(id));
 ipcMain.handle('apps:pruefen', (_e, abstand) => apps.pruefeAlle(+abstand || 0).then((l) => l.map((a) => a.id)));
 ipcMain.handle('apps:aktualisieren', (_e, id, erzwingen) => apps.aktualisiere(id, { erzwingen: !!erzwingen }));
 ipcMain.on('apps:extern', (_e, id) => { const a = apps.hol(id); if (a && a.port) shell.openExternal(`http://localhost:${a.port}`); });
+// Add-ons (Spec Kit) im Arbeitsordner einrichten/entfernen – Fortschritt als Hinweis im Fenster
+const addonMelde = (text) => sende('addons-fortschritt', text);
+ipcMain.handle('addons:speckitStatus', (_e, ordner) => addons.speckitStatus(String(ordner || '')));
+ipcMain.handle('addons:speckitEinrichten', async (_e, ordner) => {
+  const w = await werkzeugeInstalliert();
+  return addons.speckitEinrichten(String(ordner || ''), Object.keys(w || {}).filter((k) => w[k]), addonMelde);
+});
+ipcMain.handle('addons:speckitEntfernen', (_e, ordner) => addons.speckitEntfernen(String(ordner || ''), addonMelde));
 ipcMain.handle('auto:rollen', async (_e, neu) => ({ rollen: await autoChat.rollen(!!neu), namen: autoChat.NAME }));
 ipcMain.handle('auto:setzen', (_e, rolle, id) => {
   if (!autoChat.ROLLEN.includes(rolle)) return;
@@ -3168,6 +3177,19 @@ async function testLauf(ordner) {
         && klick && karteNach && schon.ok && schon.schon;
       console.log('APP UPDATE', ok ? 'ok' : 'FEHLT', JSON.stringify({ p1, p2: { neu: p2.neu, titel: p2.titel }, karteVor, lokal, r, port: nach.port, start: nach.start, eingerichtet: nach.eingerichtet, inhaltNeu, klick, karteNach, schon }));
     }
+    if (was.includes('speckit')) {
+      // Echt: uv holen, Spec Kit fuer Claude Code + Codex in einen leeren Ordner einrichten und wieder entfernen (braucht Internet, ~1 min)
+      const d = path.join(process.env.GLOWLINE_TEST, 'speckit-echt');
+      fs.mkdirSync(d, { recursive: true }); fs.writeFileSync(path.join(d, 'eigen.txt'), 'bleibt');
+      const schritte = [];
+      const r = await addons.speckitEinrichten(d, ['claude', 'codex', 'antigravity'], (t) => schritte.push(t));
+      const skill = fs.existsSync(path.join(d, '.claude', 'skills', 'speckit-plan', 'SKILL.md')) && fs.existsSync(path.join(d, '.agents', 'skills', 'speckit-plan', 'SKILL.md'));
+      const nochmal = await addons.speckitEinrichten(d, ['claude', 'codex']);
+      const weg = await addons.speckitEntfernen(d);
+      const rest = fs.readdirSync(d).join(',');
+      const ok = r.ok && r.integrationen.join() === 'claude,codex' && skill && nochmal.ok && !nochmal.neu.length && weg.ok && rest === 'eigen.txt';
+      console.log('SPECKIT ECHT', ok ? 'ok' : 'FEHLT ' + JSON.stringify({ r, skill, nochmal, weg, rest, schritte }));
+    }
     if (was.includes('apps')) {
       // Erraten womit ein Projekt startet (Node/Python/Go/statisch) + GitHub-Link pruefen
       const mk = (name, dateien) => { const d = path.join(process.env.GLOWLINE_TEST, 'repo-' + name); fs.mkdirSync(d, { recursive: true }); for (const [f, inhalt] of Object.entries(dateien)) fs.writeFileSync(path.join(d, f), inhalt); return d; };
@@ -3282,6 +3304,33 @@ async function testLauf(ordner) {
       const instR = await apps.start(inst.id);
       await apps.entfernen(inst.id);
       console.log('APPS INSTALL FEHLER', !instR.ok && instR.grund === 'install-fehler' && /ERR_PNPM_FETCH_404 paket fehlt/.test(instR.fehler || '') ? 'ok' : 'FEHLT ' + JSON.stringify(instR));
+      // Add-ons: Spec-Kit-Karte zeigt den Stand des Arbeitsordners; Entfernen laesst eigene Inhalte (specs/, bearbeitete Verfassung) liegen
+      const specOrdner = (name, { integrationen = [], verfassung = 'VORLAGE' } = {}) => {
+        const d = mk(name, {});
+        const w = (rel, inhalt) => { fs.mkdirSync(path.dirname(path.join(d, rel)), { recursive: true }); fs.writeFileSync(path.join(d, rel), inhalt); };
+        w('.specify/integration.json', JSON.stringify({ installed_integrations: integrationen, version: '1.4.8' }));
+        w('.specify/init-options.json', '{}'); w('.specify/scripts/powershell/x.ps1', ''); w('.specify/templates/constitution-template.md', 'VORLAGE');
+        w('.specify/memory/constitution.md', verfassung); w('.claude/settings.json', '{}'); fs.mkdirSync(path.join(d, '.claude', 'skills'), { recursive: true });
+        return d;
+      };
+      const sk1 = specOrdner('spec-eigen', { verfassung: '# Unsere Regeln' });
+      fs.mkdirSync(path.join(sk1, 'specs', '001-x'), { recursive: true }); fs.writeFileSync(path.join(sk1, 'specs', '001-x', 'spec.md'), 'x');
+      const ent1 = await addons.speckitEntfernen(sk1);
+      const ent1Ok = ent1.ok && ent1.behalten.join() === '.specify/memory/constitution.md,specs/' && !fs.existsSync(path.join(sk1, '.specify', 'scripts')) && !fs.existsSync(path.join(sk1, '.specify', 'templates'))
+        && fs.existsSync(path.join(sk1, '.specify', 'memory', 'constitution.md')) && fs.existsSync(path.join(sk1, '.claude', 'settings.json')) && !fs.existsSync(path.join(sk1, '.claude', 'skills'));
+      const sk2 = specOrdner('spec-leer');
+      const ent2 = await addons.speckitEntfernen(sk2);
+      const ent2Ok = ent2.ok && !ent2.behalten.length && !fs.existsSync(path.join(sk2, '.specify'));
+      const sk3 = specOrdner('spec-da', { integrationen: ['claude', 'codex'] });
+      const stDa = addons.speckitStatus(sk3), stNein = addons.speckitStatus(sk2);
+      const specKarte = async (d) => { await js(`window.__arbAlt = window.__arbAlt || arbeitsOrdner; arbeitsOrdner = () => ${JSON.stringify(d)}; appsStartseite()`); await warte(700);
+        return js(`(() => { const k = document.querySelector('#bib-apps-inhalt [data-addon="speckit"]'); return k ? [k.querySelector('.app-marke').textContent, k.querySelector('.ax-knopf').textContent, !!k.querySelector('.app-weg')].join('|') : 'keine'; })()`); };
+      await js(`oeffneEinstellungen('apps')`); await warte(900);
+      const kDa = await specKarte(sk3); await bild('apps-addons'); const kNein = await specKarte(sk2);
+      const teilDa = await js(`[...document.querySelectorAll('#bib-apps-inhalt .apps-teil b')].map((b) => b.textContent).join(',')`);
+      await js(`arbeitsOrdner = window.__arbAlt; 1`);
+      const addonsOk = ent1Ok && ent2Ok && stDa.da && stDa.integrationen.join() === 'claude,codex' && !stNein.da && kDa === 'set up|How to use|true' && kNein === 'not set up|Set up|false' && teilDa === 'Recommended,Add-ons,My apps';
+      console.log('ADDONS SPECKIT', addonsOk ? 'ok' : 'FEHLT ' + JSON.stringify({ ent1, ent1Ok, ent2, ent2Ok, stDa, stNein, kDa, kNein, teilDa }));
       await js(`schliesseBib()`);
       console.log('APPS', node.start === 'npm run dev' && node.port === 5173 && node.install === 'npm install' && py.start === 'python app.py' && py.install === 'pip install -r requirements.txt'
         && go.start === 'go run .' && stat.start.includes('serve') && gh && gh.repo === 'ARTEX' && !ghBad && bose && editOk && editForm && pmOk && schnellOk && wegTerminal && wegCowork && risiko && idsOk
@@ -5160,6 +5209,7 @@ if (!process.env.GLOWLINE_TEST && !app.requestSingleInstanceLock()) {
     }
     artex.init({ cfg: () => cfg, setCfg: speichereConfig, userData: app.getPath('userData') });
     apps.init({ cfg: () => cfg, setCfg: speichereConfig, userData: app.getPath('userData') });
+    addons.init({ userData: app.getPath('userData') });
     // Einmal am Tag still nachsehen, ob eigene Apps eine neue Version auf GitHub haben – nur Hinweis, nichts wird geaendert
     if (!gt) setTimeout(() => apps.pruefeAlle(20 * 3600e3).then((l) => { if (l.length) sende('apps-updates', l.map((a) => a.name)); }).catch(() => {}), 45000);
     gedaechtnis.init(app.getPath('userData'), (id, text, archiv) => sende('gedaechtnis', { id, text, archiv }), () => {

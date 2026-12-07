@@ -1293,7 +1293,8 @@ async function appOeffnen(id) {
 const kurzQuelle = (u) => String(u || '').replace(/^https:\/\/(www\.)?github\.com\//i, '');
 async function appsStartseite() {
   const nr = ++appsSeiteNr;
-  const l = await window.api.appsListe().catch(() => []);
+  const ordner = arbeitsOrdner();
+  const [l, spec] = await Promise.all([window.api.appsListe().catch(() => []), window.api.speckitStatus(ordner).catch(() => ({ da: false }))]);
   if (nr !== appsSeiteNr) return;
   appsL = l;
   seiteLeer((box) => {
@@ -1323,9 +1324,9 @@ async function appsStartseite() {
         // Deinstallieren direkt auf der Karte (danach steht bei Empfehlungen wieder "Add")
         const w = elem('button', 'app-weg');
         w.innerHTML = '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14M10 11v5M14 11v5"/></svg>';
-        w.title = 'Uninstall ' + weg.name + ' – stops it and deletes its downloaded files';
+        w.title = weg.titel || 'Uninstall ' + weg.name + ' – stops it and deletes its downloaded files';
         w.setAttribute('aria-label', 'Uninstall ' + weg.name);
-        w.addEventListener('click', () => appEntfernen(weg.id));
+        w.addEventListener('click', () => weg.los ? weg.los() : appEntfernen(weg.id));
         reihe.append(w);
       }
       if (app && app.updateDa) {
@@ -1348,6 +1349,16 @@ async function appsStartseite() {
         los: () => e.art === 'artex' ? (schliesseBib(), zeigeArtex()) : eigen ? appAnzeigen(eigen.id) : appAddPanel(e.quelle) });
       if (e.art === 'artex') window.api.artexStatus().then((st) => { marke.textContent = st.laeuft ? 'running' : st.installiert ? 'installed' : 'not installed'; marke.classList.toggle('an', !!st.installiert); }).catch(() => {});
       else if (eigen && !eigen.updateDa) { marke.textContent = 'added'; marke.classList.add('an'); }
+    }
+    // Add-ons: keine eigene Oberflaeche, sondern Befehle fuer die Agents im aktuellen Arbeitsordner
+    const addons = teil('Add-ons', 'extras for your coding agents, set up in your working folder' + (ordner ? ' (' + kurzPfad(ordner, 32) + ')' : ''));
+    {
+      const marke = elem('span', 'app-marke' + (spec.da ? ' an' : ''), spec.da ? 'set up' : 'not set up');
+      marke.title = ordner ? (spec.da ? 'Set up in ' : 'Not set up in ') + ordner + (spec.da && spec.integrationen.length ? '\nfor: ' + spec.integrationen.join(', ') : '') : 'No working folder chosen yet';
+      karte(addons, { name: 'Spec Kit', text: 'GitHub’s spec-driven workflow: specify → plan → tasks → implement, so agents build what you meant', quelle: 'https://github.com/github/spec-kit',
+        attr: ['addon', 'speckit'], marke, knopf: spec.da ? 'How to use' : 'Set up',
+        los: (ev) => spec.da ? speckitAnleitung() : speckitEinrichten(ordner, ev.currentTarget),
+        weg: spec.da ? { name: 'Spec Kit', titel: 'Remove Spec Kit from this folder – your specs stay', los: () => speckitEntfernen(ordner) } : null });
     }
     const meine = teil('My apps', 'your own projects from a GitHub link – at your own risk');
     for (const a of appsL) {
@@ -1372,6 +1383,29 @@ async function appsStartseite() {
   }
 }
 let appsPruefLaeuft = false;
+// ---------- Add-ons ----------
+function arbeitsOrdner() { return String((sitzung ? sitzung.cwd : cfg && cfg.lastDir) || ''); }
+const appsSeiteNeu = () => { if (bibOffen() && bibTab === 'apps') appsStartseite(); };
+window.api.onAddonsFortschritt((t) => hinweis(t, 300000));
+function speckitAnleitung() {
+  hinweis('In your agent: /speckit-constitution (project rules, once) → /speckit-specify what you want → /speckit-plan → /speckit-tasks → /speckit-implement', 14000);
+}
+async function speckitEinrichten(ordner, knopf) {
+  if (!ordner) return hinweis('Choose a working folder first (Settings → Agents)', 5000);
+  if (!confirm(`Set up Spec Kit in this folder?\n\n${ordner}\n\nIt adds the /speckit-… commands for your coding agents (a .specify folder and the agents' skill folders). Your own files stay untouched. The first time, Glowline downloads the tools it needs (about 100 MB).`)) return;
+  knopf.disabled = true; knopf.textContent = 'Setting up…';
+  const r = await window.api.speckitEinrichten(ordner).catch((e) => ({ ok: false, fehler: e.message }));
+  if (r.ok) hinweis('Spec Kit is set up – in your agent type /speckit-specify and what you want to build (start a new session if the command is missing)', 12000);
+  else hinweis('Spec Kit setup failed: ' + (r.fehler || 'unknown error'), 12000);
+  appsSeiteNeu();
+}
+async function speckitEntfernen(ordner) {
+  if (!confirm(`Remove Spec Kit from this folder?\n\n${ordner}\n\nThis deletes the /speckit-… commands and Spec Kit's files in .specify. Your specs/ folder and an edited constitution stay.`)) return;
+  hinweis('Removing Spec Kit …', 300000);
+  const r = await window.api.speckitEntfernen(ordner).catch((e) => ({ ok: false, fehler: e.message }));
+  hinweis(r.ok ? 'Spec Kit removed' + (r.behalten && r.behalten.length ? ' – kept: ' + r.behalten.join(', ') : '') : 'Could not remove Spec Kit: ' + (r.fehler || 'unknown error'), 8000);
+  appsSeiteNeu();
+}
 // Neue Version einer App holen (Knopf auf der Karte)
 async function appUpdate(a, knopf, erzwingen) {
   knopf.disabled = true; knopf.textContent = 'Updating…';

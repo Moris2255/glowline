@@ -263,6 +263,14 @@ Besides ARTEX, you can add your own local web tools. **⚙ Settings → Apps** s
 - The embedded page is sandboxed and limited to its own `localhost` port; other links open in your browser. Apps Glowline started are stopped when you quit.
 - **Only add and run projects you trust** – this runs code from the internet on your PC.
 
+## Add-ons – extras for your coding agents
+
+Add-ons have no window of their own: they add commands for your coding agents to the **working folder** (⚙ Settings → Agents). You find them in **⚙ Settings → Apps → Add-ons**; the card shows whether the add-on is set up in the current folder.
+
+- **Spec Kit** ([github/spec-kit](https://github.com/github/spec-kit), MIT) – GitHub's spec-driven workflow. **Set up** adds the commands for every supported agent you have installed (Claude Code – also with local models –, Codex, OpenCode). In the agent you then type `/speckit-constitution` (project rules, once), `/speckit-specify` with what you want to build, then `/speckit-plan`, `/speckit-tasks` and `/speckit-implement`. Start a new agent session if a command doesn't show up yet.
+- **Nothing to install by hand:** Spec Kit runs on Python through `uv`. If you don't have `uv`, Glowline downloads it once into its own folder (`%APPDATA%\Glowline\addons`), and `uv` fetches a matching Python if needed – about 100 MB the first time.
+- **Your files stay yours:** setting up never overwrites existing files. The trash button on the card removes Spec Kit's commands and its files in `.specify` again, but keeps your `specs/` folder and a constitution you edited.
+
 ## Glowline Link – use your PC from your laptop
 
 Got a PC with a strong graphics card and a laptop without one? Install **Glowline** on the PC and **Glowline Link** (its own small installer, `Glowline-Link-Setup-<version>.exe`) on the laptop.
