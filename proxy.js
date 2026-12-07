@@ -79,11 +79,50 @@ function rettungsEnde(r, b, maxTokens) {
   return Buffer.concat([b.subarray(0, wo), Buffer.from(ersatz)]);
 }
 
+// LM Studio meldet einen Kontext, der waehrend der Antwort volllaeuft, als "Context size has been exceeded." – das kennen
+// OpenCode und Claude Code nicht als Kontext-Ueberlauf (kein Zusammenfassen, die Aufgabe scheitert immer wieder).
+// Glowline haengt Woerter an, auf die beide reagieren.
+const VOLL = 'Context size has been exceeded.';
+const VOLL_NEU = 'Context size has been exceeded (context window exceeded, prompt is too long for the loaded context).';
+const vollUebersetzen = (b) => (b.includes(VOLL) ? Buffer.from(Buffer.from(b).toString('utf8').split(VOLL).join(VOLL_NEU)) : b);
+
+// LM Studio (llama.cpp) teilt den geladenen Kontext auf alle gleichzeitigen Anfragen an ein Modell auf (Parallel 4).
+// Zusammen zu gross -> alle brechen mit "Context size has been exceeded" ab. Darum: passt eine neue Anfrage nicht mehr
+// neben die laufenden, wartet sie, bis genug frei ist. Kleine Anfragen laufen weiter gleichzeitig.
+const ANTWORT_RESERVE = 16384;
+function lmBedarf(roh, json) {
+  const aus = Math.min(+(json && (json.max_tokens || json.max_output_tokens || json.max_completion_tokens)) || ANTWORT_RESERVE, ANTWORT_RESERVE);
+  return Math.ceil(roh.length / 3.5) + aus;
+}
+
 class StatsProxy extends EventEmitter {
   constructor(cfg) {
     super();
     this.cfg = cfg;
     this.nr = 0;
+    this.lmBelegt = new Map(); // Modell -> { summe, laeuft, warte: [] }
+  }
+
+  // Platz im Kontext eines LM-Studio-Modells reservieren; liefert eine Freigabe-Funktion (einmal aufrufbar)
+  lmPlatz(model, bedarf, ctx, signal) {
+    let b = this.lmBelegt.get(model);
+    if (!b) this.lmBelegt.set(model, (b = { summe: 0, laeuft: 0, warte: [] }));
+    const passt = (n) => b.laeuft === 0 || b.summe + n <= ctx;
+    const nimm = (n) => {
+      b.summe += n; b.laeuft++;
+      let frei = false;
+      return () => {
+        if (frei) return;
+        frei = true; b.summe -= n; b.laeuft--;
+        while (b.warte.length && passt(b.warte[0].n)) { const w = b.warte.shift(); w.ok(nimm(w.n)); }
+      };
+    };
+    if (!b.warte.length && passt(bedarf)) return Promise.resolve(nimm(bedarf));
+    return new Promise((ok, nein) => {
+      const w = { n: bedarf, ok };
+      b.warte.push(w);
+      if (signal) signal.addEventListener('abort', () => { const i = b.warte.indexOf(w); if (i >= 0) { b.warte.splice(i, 1); nein(new Error('aborted')); } }, { once: true });
+    });
   }
 
   listen(port) {
@@ -102,6 +141,11 @@ class StatsProxy extends EventEmitter {
   }
 
   async handle(req, res) {
+    const z = { frei: null };
+    try { return await this.anfrage(req, res, z); } finally { if (z.frei) z.frei(); }
+  }
+
+  async anfrage(req, res, z) {
     // Browser schicken immer einen Origin mit (bei DNS-Rebinding auch einen fremden Host). Solche Anfragen nie
     // weiterreichen, sonst koennte eine Webseite ueber Glowline die eigenen API-Schluessel benutzen.
     const host = String(req.headers.host || '').replace(/:\d+$/, '');
@@ -178,7 +222,10 @@ class StatsProxy extends EventEmitter {
           if (st) { st.backend = backend; st.model = model; }
           ziel = v.basis ? v.basis + pfad + url.search : zielFuer(backend, kopfJetzt);
         } else ziel = zielFuer(backend, kopfJetzt);
-        if (backend === 'lmstudio' && model && req.method === 'POST' && this.vorLm) await this.vorLm(model).catch(() => null);
+        if (backend === 'lmstudio' && model && req.method === 'POST' && this.vorLm) {
+          const ctx = await this.vorLm(model).catch(() => null);
+          if (ctx && st && !z.frei) z.frei = await this.lmPlatz(model, lmBedarf(roh, json), ctx, ac.signal).catch((e) => { this.beende(st, 'abgebrochen'); throw e; });
+        }
       } catch (e) {
         if (!letzter) { this.kette.melde(tab, v, 401, null, ''); continue; }
         throw e;
@@ -242,6 +289,7 @@ class StatsProxy extends EventEmitter {
           stueck = rettungsEnde(retten, Buffer.from(roh), json && json.max_tokens);
           if (retten.fertig && st) st.gerettet = true;
         }
+        if (!istWolke(backend) && backend !== 'kette') stueck = vollUebersetzen(stueck);
         res.write(stueck);
         letzte = Date.now();
         if (ping) ende = (ende + Buffer.from(stueck).toString('latin1')).slice(-4);

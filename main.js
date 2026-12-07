@@ -939,7 +939,8 @@ async function baueBefehl(tool, modellId, tab, aufgabe, fortsetzen) {
     const provider = {
       glowline: {
         npm: '@ai-sdk/openai-compatible', name: 'Glowline',
-        options: { baseURL: (wolke ? `http://127.0.0.1:${cfg.port}/s/${tab}/auto` : basis) + '/v1', apiKey: 'glowline' }, models: modelle,
+        // ohne Zeitlimit: lokale Modelle lesen grosse Kontexte minutenlang ein, und Glowline laesst Anfragen warten, bis im Kontext Platz ist
+        options: { baseURL: (wolke ? `http://127.0.0.1:${cfg.port}/s/${tab}/auto` : basis) + '/v1', apiKey: 'glowline', timeout: false, headerTimeout: false }, models: modelle,
       },
     };
     let gewaehlt = 'glowline/' + model;
@@ -2823,6 +2824,16 @@ async function testLauf(ordner) {
             setTimeout(() => { r.write('event: content_block_delta\ndata: {"type":"content_block_delta","delta":{"type":"input_json_delta","partial_json":"{\\"content\\":\\"ganze Datei\\"}"}}\n\n'); r.end('event: message_stop\ndata: {"type":"message_stop"}\n\n'); }, 1500);
             return;
           }
+          if (q.url.startsWith('/v1/chat/completions?voll')) {
+            r.writeHead(200, { 'content-type': 'text/event-stream' });
+            const m = 'Engine protocol predict stream returned an error: {"code":500,"message":"Context size has been exceeded.","type":"server_error"}';
+            return r.end('event: error\ndata: ' + JSON.stringify({ error: { message: m }, message: m }) + '\n\n');
+          }
+          if (q.url.startsWith('/v1/chat/completions?langsam')) {
+            lm.aktiv = (lm.aktiv || 0) + 1; lm.maxAktiv = Math.max(lm.maxAktiv || 0, lm.aktiv);
+            q.resume();
+            return setTimeout(() => { lm.aktiv--; r.writeHead(200, { 'content-type': 'application/json' }); r.end('{"choices":[{"message":{"role":"assistant","content":"ok"}}]}'); }, 500);
+          }
           lm.anfragen++;
           r.writeHead(200, { 'content-type': 'application/json' });
           r.end(JSON.stringify({ choices: [{ message: { role: 'assistant', content: 'ok' } }], usage: { prompt_tokens: 1, completion_tokens: 1 } }));
@@ -2899,6 +2910,20 @@ async function testLauf(ordner) {
         if (!e.lmRettung) console.log('RETTUNG', JSON.stringify(kaputt));
         const ereignisse = still.split('\n\n').filter(Boolean);
         e.lmPing = ereignisse.filter((x) => x === 'event: ping\ndata: {"type": "ping"}').length >= 2 && /ganze Datei/.test(still) && ereignisse.every((x) => /^event: [a-z_]+\ndata: \{/.test(x)) && /message_stop/.test(ereignisse[ereignisse.length - 1]);
+        // "Context size has been exceeded." bekommt Woerter, an denen OpenCode/Claude Code einen Kontext-Ueberlauf erkennen
+        const lmPost = (art, inhalt) => fetch(`http://127.0.0.1:${cfg.port}/s/tabT/lmstudio/v1/chat/completions?${art}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ model: 'qwen/qwen4-35b-a3b', stream: art === 'voll', max_tokens: 16000, messages: [{ role: 'user', content: inhalt }] }) }).then((x) => x.text());
+        lmKontext.set('qwen/qwen4-35b-a3b', 98304); lmGeprueft.set('qwen/qwen4-35b-a3b', Date.now());
+        const voll = await lmPost('voll', 'hi');
+        // geteilter Kontext: zwei grosse Anfragen (je ~60k) passen nicht zusammen in 96k -> nacheinander; zwei kleine gleichzeitig
+        const gross = 'x'.repeat(210000);
+        lm.maxAktiv = 0; await Promise.all([lmPost('langsam', gross), lmPost('langsam', gross)]); const maxGross = lm.maxAktiv;
+        lm.maxAktiv = 0; await Promise.all([lmPost('langsam', 'a'), lmPost('langsam', 'b')]); const maxKlein = lm.maxAktiv;
+        const belegt = JSON.stringify([...proxy.lmBelegt.values()]);
+        const ocB = await baueBefehl('opencode', 'lmstudio,qwen/qwen4-35b-a3b', 'tabT', '');
+        let ocOpt = null; try { ocOpt = JSON.parse(ocB.env.OPENCODE_CONFIG_CONTENT).provider.glowline.options; } catch {}
+        const ocFrist = !!ocB.fehlt || (!!ocOpt && ocOpt.timeout === false && ocOpt.headerTimeout === false);
+        e.lmVoll = /Context size has been exceeded \(context window exceeded, prompt is too long/.test(voll) && maxGross === 1 && maxKlein === 2 && belegt === '[{"summe":0,"laeuft":0,"warte":[]}]' && ocFrist;
+        console.log('LM KONTEXT TEILEN', e.lmVoll ? 'ok' : 'FEHLT ' + JSON.stringify({ voll: voll.slice(0, 300), maxGross, maxKlein, belegt, ocFrist, ocOpt }));
         lmsAttrappe = null; cfg.backends.lmstudio = lmVorher; lmKontext.clear(); lmGeprueft.clear();
         fake.close();
       }
@@ -2937,7 +2962,7 @@ async function testLauf(ordner) {
         && e.namen === 'Glowline Code|Claude Code|Codex|OpenCode|Qwen Code|Antigravity' && e.design && e.vorschau && e.haken && e.hakenGespeichert && e.zusammenfassung && e.glStatus
         && e.modusClaude && e.modusCodex && e.modusQwen && e.modusOpencode && e.modusGl && e.modusFalsch && e.modusNormal
         && e.modusZeile === ',edits,auto,plan' && e.modusGespeichert && e.glModi === ',auto,plan'
-        && e.lmListe && e.lmLaden && e.lmNeu && e.lmRuhe && e.lmKleiner && e.lmClaude && e.lmBleibt && e.lm256 && e.lm32 && e.lmPing && e.lmRettung && e.lmAusgabe;
+        && e.lmListe && e.lmLaden && e.lmNeu && e.lmRuhe && e.lmKleiner && e.lmClaude && e.lmBleibt && e.lm256 && e.lm32 && e.lmPing && e.lmRettung && e.lmAusgabe && e.lmVoll;
       console.log('CLIS', ok ? 'ok' : 'FEHLT', JSON.stringify(e));
     }
     if (was.includes('kette')) {
