@@ -1319,7 +1319,13 @@ ipcMain.handle('gedaechtnis:lesen', (_e, id) => ({ text: gedaechtnis.lese(id), a
 ipcMain.on('gedaechtnis:loeschen', (_e, id) => gedaechtnis.loesche(id));
 // ARTEX (lokales Pentest-Werkzeug): Status, starten/stoppen, Ordner waehlen, im Browser oeffnen
 ipcMain.handle('artex:status', () => artex.status());
-ipcMain.handle('artex:start', () => artex.starten());
+ipcMain.handle('artex:profil', () => artex.profil());
+// ARTEX-Profile auf den Mess-Proxy zeigen lassen (nicht im Test: echte ARTEX-Datenbank nie anfassen)
+function artexMessen() {
+  if (process.env.GLOWLINE_TEST || !proxy || !proxy.server) return Promise.resolve(null);
+  return artex.messenEinrichten(cfg.port, cfg.backends).then((r) => { if (r && r.ok) sende('artex-profil', r.profil); return r; }).catch(() => null);
+}
+ipcMain.handle('artex:start', async () => { const r = await artex.starten(); if (r && r.ok) artexMessen(); return r; });
 ipcMain.handle('artex:stop', async () => { await artex.stoppen(); return artex.status(); });
 ipcMain.handle('artex:ordner', async () => {
   const r = await dialog.showOpenDialog(win, { title: 'Select your ARTEX folder', properties: ['openDirectory'] });
@@ -3258,6 +3264,52 @@ async function testLauf(ordner) {
       for (const s of alle) for (const e of s.raus) if (!(e.h === 30 && e.rund === '8px') && !ERLAUBT.test(e.n)) falsch.set(e.n + ' h' + e.h + ' r' + e.rund, s.wo);
       console.log('KNOPFCHECK', falsch.size ? 'FEHLT' : 'ok', alle.reduce((n, s) => n + s.raus.length, 0) + ' Elemente auf ' + alle.length + ' Seiten', JSON.stringify([...falsch]));
 
+    }
+    if (was.includes('artexmessen')) {
+      // ARTEX-Profile auf den Mess-Proxy umbiegen und beim Beenden zurueck – mit einer WEGWERF-Datenbank
+      // (ARTEX' eigenes portables Postgres als Programm, eigener Datenordner + Port), nie die echte ARTEX-DB
+      const { execFileSync } = require('child_process');
+      const pgsql = path.join(process.env.USERPROFILE, 'Projekte', 'ARTEX', 'pg', 'pgsql');
+      if (!fs.existsSync(path.join(pgsql, 'bin', 'initdb.exe'))) console.log('ARTEX MESSEN uebersprungen (kein portables Postgres)');
+      else {
+        const wo = path.join(process.env.GLOWLINE_TEST, 'artexfake');
+        const bin = (x) => path.join(pgsql, 'bin', x);
+        const dbPort = 54000 + Math.floor(Math.random() * 900);
+        fs.mkdirSync(path.join(wo, 'pg'), { recursive: true });
+        execFileSync('cmd', ['/c', 'mklink', '/J', path.join(wo, 'pg', 'pgsql'), pgsql], { windowsHide: true });
+        fs.mkdirSync(path.join(wo, 'app', 'artex-9.9.9'), { recursive: true });
+        fs.writeFileSync(path.join(wo, 'app', 'artex-9.9.9', 'artex.exe'), '');
+        fs.writeFileSync(path.join(wo, 'app', 'artex-9.9.9', 'config.json'), JSON.stringify({ database: { host: '127.0.0.1', port: dbPort, user: 'artex', password: '', dbname: 'artex' } }));
+        const daten = path.join(wo, 'pg', 'data');
+        execFileSync(bin('initdb.exe'), ['-D', daten, '-U', 'artex', '-A', 'trust', '-E', 'UTF8'], { windowsHide: true, stdio: 'ignore' });
+        execFileSync(bin('pg_ctl.exe'), ['-D', daten, '-o', '-p ' + dbPort, '-l', path.join(wo, 'pg', 'pg.log'), '-w', 'start'], { windowsHide: true, stdio: 'ignore' });
+        const psql = (befehl, db = 'artex') => execFileSync(bin('psql.exe'), ['-h', '127.0.0.1', '-p', String(dbPort), '-U', 'artex', '-d', db, '-At', '-F', '|', '-c', befehl], { windowsHide: true }).toString().trim();
+        try {
+          psql('CREATE DATABASE artex', 'postgres');
+          psql("CREATE TABLE llm_profiles (id bigserial PRIMARY KEY, name text, format text, base_url text, model text, is_default boolean NOT NULL DEFAULT false); INSERT INTO llm_profiles (name, format, base_url, model, is_default) VALUES ('Ollama', 'ollama', NULL, 'gemma-x', false), ('LM-Studio', 'openai', 'http://127.0.0.1:1235/v1', 'qwen-test', true), ('Cloud', 'openai', 'https://api.openai.com/v1', 'gpt-x', false)");
+          const vorOrdner = cfg.artexOrdner, vorBasis = cfg.artexBasis;
+          cfg.artexOrdner = wo; cfg.artexBasis = {};
+          const bk = { lmstudio: 'http://127.0.0.1:1235', ollama: 'http://127.0.0.1:11434' };
+          const r1 = await artex.messenEinrichten(cfg.port, bk);
+          const nach = psql('SELECT id, coalesce(base_url, \'-\') FROM llm_profiles ORDER BY id');
+          const r2 = await artex.messenEinrichten(cfg.port, bk);
+          const basis = JSON.stringify(cfg.artexBasis);
+          const zurueck = artex.messenZurueck(cfg.port);
+          const danach = psql('SELECT id, coalesce(base_url, \'-\') FROM llm_profiles ORDER BY id');
+          const g = 'http://127.0.0.1:' + cfg.port + '/s/artex/';
+          const soll = `1|${g}ollama/v1\n2|${g}lmstudio/v1\n3|https://api.openai.com/v1`;
+          // Leiste in der ARTEX-Ansicht: Modell aus dem Standard-Profil, bevor ARTEX etwas fragt
+          const leiste = await js(`(() => { const a = ansicht; artexProfil = ${JSON.stringify(r1.profil)}; ansicht = 'artex'; zeichneLeiste(); const n = $('#modell-name').textContent + '|' + $('#tool-name').textContent; ansicht = a; artexProfil = null; zeichneLeiste(); return n; })()`);
+          console.log('ARTEX MESSEN', r1.ok && r1.geaendert === 2 && nach.replace(/\r/g, '') === soll && r2.geaendert === 0 && basis === JSON.stringify({ 1: '', 2: 'http://127.0.0.1:1235/v1' })
+            && zurueck && danach.replace(/\r/g, '') === '1|-\n2|http://127.0.0.1:1235/v1\n3|https://api.openai.com/v1' && JSON.stringify(cfg.artexBasis) === '{}'
+            && r1.profil && r1.profil.model === 'qwen-test' && r1.profil.backend === 'lmstudio' && /^qwen-test\|ARTEX$/.test(leiste) ? 'ok' : 'FEHLT',
+            JSON.stringify({ r1, r2, nach, basis, zurueck, danach, leiste }));
+          cfg.artexOrdner = vorOrdner; cfg.artexBasis = vorBasis;
+        } finally {
+          try { execFileSync(bin('pg_ctl.exe'), ['-D', daten, '-m', 'immediate', '-w', 'stop'], { windowsHide: true, stdio: 'ignore' }); } catch {}
+          try { execFileSync('cmd', ['/c', 'rmdir', path.join(wo, 'pg', 'pgsql')], { windowsHide: true }); } catch {}
+        }
+      }
     }
     if (was.includes('system')) {
       // Settings → System: Helligkeit, Version/Updates, Release Notes, versteckte Startwerte (10× Tab)
@@ -5348,7 +5400,7 @@ if (!process.env.GLOWLINE_TEST && !app.requestSingleInstanceLock()) {
   app.on('second-instance', () => zeigeFenster());
   app.on('before-quit', () => { wirklichBeenden = true; });
   // fertig geladenes Update beim Beenden still installieren (Einstellung "auto")
-  app.on('will-quit', () => { statistik.jetztSpeichern(); gedaechtnis.alleLoeschen(); update.beimBeenden(); terminal.stoppe(); handy.alleStopp(); artex.beimBeenden(); apps.beimBeenden(); });
+  app.on('will-quit', () => { statistik.jetztSpeichern(); gedaechtnis.alleLoeschen(); update.beimBeenden(); terminal.stoppe(); handy.alleStopp(); if (!process.env.GLOWLINE_TEST) { try { artex.messenZurueck(cfg.port); } catch {} } artex.beimBeenden(); apps.beimBeenden(); });
   app.setAppUserModelId('Glowline');
   app.whenReady().then(async () => {
     try { fs.rmSync(tabOrdner(), { recursive: true, force: true }); } catch {} // Dateien je Agent vom letzten Mal
@@ -5376,6 +5428,7 @@ if (!process.env.GLOWLINE_TEST && !app.requestSingleInstanceLock()) {
     proxy.blase = blase;
     proxy.kette = kette;
     proxy.vorLm = lmBereit; // LM-Studio-Modelle vor jeder Anfrage mit genug Kontext geladen halten
+    setTimeout(artexMessen, 4000); setInterval(artexMessen, 120000); // ARTEX laeuft oft schon (Autostart) oder kommt spaeter
     kette.melden = (x) => sende('kette', x);
     try { await proxy.listen(cfg.port); } catch (e) {
       if (process.env.GLOWLINE_TEST) console.log('TEST PORT BELEGT', cfg.port, e.code);

@@ -1220,6 +1220,9 @@ async function zeigeMenueApps() {
 // startet ARTEX bei Bedarf und laedt die Seite erst, wenn der Port erreichbar ist.
 const AX_LEER = 'data:text/html,%3Cbody%20style%3D%22background%3A%230e0e0e%22%3E%3C%2Fbody%3E';
 let artexLaedt = false;
+let artexProfil = null; // { model, backend } des ARTEX-Standardprofils
+window.api.onArtexProfil((p) => { artexProfil = p; if (ansicht === 'artex') zeichneLeiste(); });
+window.api.artexProfil().then((p) => { if (p) artexProfil = p; }).catch(() => {});
 async function zeigeArtex() {
   ansicht = 'artex';
   document.body.dataset.ansicht = ansicht;
@@ -2639,7 +2642,8 @@ function zeichneLeiste() {
 
   // Prompt / Kontext
   const inApp = !!appKennung();
-  const modelId = inApp ? (m && m.model) || '' : imChat() ? aktuellesModell() || '' : sitzung && KONTO[sitzung.tool] ? '' : (sitzung && sitzung.tool !== 'shell' && sitzung.model) || (m && m.model) || '';
+  // ARTEX: bis zur ersten Anfrage das Modell aus seinem Standard-Profil zeigen
+  const modelId = inApp ? (m && m.model) || (ansicht === 'artex' && artexProfil && artexProfil.model ? (artexProfil.backend || 'lmstudio') + ',' + artexProfil.model : '') : imChat() ? aktuellesModell() || '' : sitzung && KONTO[sitzung.tool] ? '' : (sitzung && sitzung.tool !== 'shell' && sitzung.model) || (m && m.model) || '';
   const wolke = istWolkeId(modelId);
   const name = modelId.replace(/^[a-z]+,/, '');
   const backend = BACKEND_NAME[backendVon(modelId)] || 'Ollama';

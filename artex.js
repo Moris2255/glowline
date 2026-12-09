@@ -5,7 +5,7 @@
 const fs = require('fs');
 const path = require('path');
 const http = require('http');
-const { spawn } = require('child_process');
+const { spawn, spawnSync } = require('child_process');
 
 // Hilfsprogramm ausfuehren und auf sein Ende warten. Ohne Ausgabe-Kanaele: pg_ctl startet den Datenbank-Server,
 // der sonst die Kanaele erbt und offen haelt – dann kaeme die Rueckmeldung nie (execFile haengt).
@@ -141,4 +141,84 @@ async function status() {
   return { installiert: !!g, ordner: g ? g.ordner : (holeConfig().artexOrdner || ''), laeuft: await erreichbar(), unser: !!artexProc, url: URL, port: PORT };
 }
 
-module.exports = { init, status, starten, stoppen, beimBeenden, erreichbar, setzeOrdner, gefunden, URL, PORT };
+// ---------- Messen: ARTEX fragt sein Modell ueber Glowline ----------
+// ARTEX speichert seine Modell-Profile (Basis-URL, Modell) in seiner eigenen Datenbank. Damit Glowline Tokens pro
+// Sekunde und "Saved" fuer ARTEX zeigen kann, zeigen die lokalen Profile (LM Studio, Ollama) waehrend Glowline laeuft
+// auf Glowlines Mess-Proxy (/s/artex/<backend>/v1) – der reicht alles unveraendert an LM Studio / Ollama weiter.
+// Beim Beenden von Glowline kommen die Original-Adressen zurueck, damit ARTEX auch ohne Glowline weiter klappt.
+function dbZugang(g) {
+  try {
+    const d = JSON.parse(fs.readFileSync(path.join(g.appDir, 'config.json'), 'utf8')).database || {};
+    return { host: d.host || '127.0.0.1', port: String(d.port || 5433), user: d.user || 'artex', db: d.dbname || 'artex', pw: d.password || '' };
+  } catch { return null; }
+}
+function sqlArgs(z, befehl) { return ['-h', z.host, '-p', z.port, '-U', z.user, '-d', z.db, '-w', '-X', '-q', '-A', '-t', '-F', '\t', '-c', befehl]; }
+function sql(g, befehl) {
+  const z = dbZugang(g);
+  const exe = path.join(g.pgBin, 'psql.exe');
+  if (!z || !fs.existsSync(exe)) return Promise.resolve(null);
+  return new Promise((loese) => {
+    let aus = '', p;
+    try { p = spawn(exe, sqlArgs(z, befehl), { windowsHide: true, env: { ...process.env, PGPASSWORD: z.pw, PGCONNECT_TIMEOUT: '3', PGCLIENTENCODING: 'UTF8' } }); } catch { return loese(null); }
+    const t = setTimeout(() => { try { p.kill(); } catch {} loese(null); }, 20000);
+    p.stdout.on('data', (d) => (aus += d));
+    p.stderr.on('data', (d) => { if (process.env.GLOWLINE_TEST) console.log('ARTEX SQL FEHLER', String(d).trim()); });
+    p.on('error', () => { clearTimeout(t); loese(null); });
+    p.on('exit', (code) => { clearTimeout(t); loese(code === 0 ? aus : null); });
+  });
+}
+const q = (s) => "'" + String(s).replace(/'/g, "''") + "'";
+const portVon = (u) => { try { const x = new globalThis.URL(u); return x.port || (x.protocol === 'https:' ? '443' : '80'); } catch { return ''; } };
+// Welches lokale Backend steckt hinter einem Profil? null = Cloud/fremd (bleibt unangetastet)
+function backendVon(p, backends) {
+  const basis = (p.basis || '').trim();
+  if (!basis) return p.format === 'ollama' ? 'ollama' : null; // ARTEX nimmt fuer Ollama ohne Adresse 127.0.0.1:11434
+  if (!/^https?:\/\/(127\.0\.0\.1|localhost|\[::1\])(:\d+)?(\/|$)/i.test(basis)) return null;
+  for (const b of ['lmstudio', 'ollama']) if (backends[b] && portVon(backends[b]) === portVon(basis)) return b;
+  return null;
+}
+const glowBasis = (glowPort, backend) => `http://127.0.0.1:${glowPort}/s/artex/${backend}/v1`;
+const istGlow = (basis, glowPort) => (basis || '').startsWith(`http://127.0.0.1:${glowPort}/s/artex/`);
+function profileLesen(text) {
+  return String(text || '').split(/\r?\n/).filter(Boolean).map((z) => {
+    const [id, format, basis, model, standard] = z.split('\t');
+    return { id: +id, format, basis: basis || '', model, standard: standard === 't' };
+  }).filter((p) => p.id);
+}
+let profilStand = null; // { model, backend } des Standard-Profils (fuer die Leiste, bevor ARTEX etwas fragt)
+async function messenEinrichten(glowPort, backends) {
+  const g = gefunden();
+  if (!g || !glowPort) return { ok: false };
+  const text = await sql(g, 'SELECT id, format, coalesce(base_url, \'\'), model, is_default FROM llm_profiles ORDER BY id');
+  if (text == null) return { ok: false, grund: 'keine-db' };
+  const cfg = holeConfig();
+  const alt = { ...(cfg.artexBasis || {}) };
+  let geaendert = 0;
+  for (const p of profileLesen(text)) {
+    if (istGlow(p.basis, glowPort)) continue;
+    const b = backendVon(p, backends);
+    if (!b) { delete alt[p.id]; continue; }
+    if (await sql(g, `UPDATE llm_profiles SET base_url = ${q(glowBasis(glowPort, b))} WHERE id = ${p.id} AND coalesce(base_url, '') = ${q(p.basis)}`) != null) { alt[p.id] = p.basis; geaendert++; }
+  }
+  if (geaendert || JSON.stringify(alt) !== JSON.stringify(cfg.artexBasis || {})) { cfg.artexBasis = alt; setzeConfig(); }
+  const std = profileLesen(await sql(g, 'SELECT id, format, coalesce(base_url, \'\'), model, is_default FROM llm_profiles WHERE is_default')).find((p) => p.standard);
+  profilStand = std ? { model: std.model, backend: (std.basis.match(/\/s\/artex\/([a-z]+)\//) || [])[1] || backendVon(std, backends) } : null;
+  return { ok: true, geaendert, profil: profilStand };
+}
+// Original-Adressen zurueck (synchron: laeuft beim Beenden von Glowline)
+function messenZurueck(glowPort) {
+  const cfg = holeConfig();
+  const alt = cfg.artexBasis || {};
+  const g = gefunden();
+  if (!g || !Object.keys(alt).length) return false;
+  const z = dbZugang(g);
+  const exe = path.join(g.pgBin, 'psql.exe');
+  if (!z || !fs.existsSync(exe)) return false;
+  const befehl = Object.entries(alt).map(([id, basis]) => `UPDATE llm_profiles SET base_url = ${basis ? q(basis) : 'NULL'} WHERE id = ${+id} AND base_url LIKE ${q(`http://127.0.0.1:${glowPort}/s/artex/%`)};`).join(' ');
+  const r = spawnSync(exe, sqlArgs(z, befehl), { windowsHide: true, timeout: 8000, env: { ...process.env, PGPASSWORD: z.pw, PGCONNECT_TIMEOUT: '3' } });
+  if (r.status === 0) { cfg.artexBasis = {}; setzeConfig(); return true; }
+  return false;
+}
+const profil = () => profilStand;
+
+module.exports = { init, status, starten, stoppen, beimBeenden, erreichbar, setzeOrdner, gefunden, URL, PORT, messenEinrichten, messenZurueck, profil, backendVon, glowBasis, profileLesen };

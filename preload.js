@@ -135,6 +135,8 @@ contextBridge.exposeInMainWorld('api', {
   onFilm: (cb) => ipcRenderer.on('film', (_e, s) => cb(s)),
   updatePruefen: () => ipcRenderer.invoke('update:pruefen'),
   updateNotizen: () => ipcRenderer.invoke('update:notizen'),
+  artexProfil: () => ipcRenderer.invoke('artex:profil'),
+  onArtexProfil: (f) => ipcRenderer.on('artex-profil', (_e, x) => f(x)),
   updateSeite: () => ipcRenderer.send('update:seite'),
   updateJetzt: () => ipcRenderer.invoke('update:jetzt'),
   updateLaden: () => ipcRenderer.invoke('update:laden'),
