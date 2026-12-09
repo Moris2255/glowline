@@ -32,7 +32,7 @@ const SELECTS = [
 ];
 const FELDER = [
   '.bib-leiste input', '.k-aktion input', '.s-feld input:not([type=range]):not([type=checkbox])', '.m-kopf input', '.p-felder input',
-  '.app-feld input', '.kette-key input',
+  '.app-feld input', '.kette-key input', '.start-feld',
 ];
 const MENUES = ['.menue', '[id="update-pop"]', '[id="hoeren-pop"]', '.sa-pop', '[id="chat-befehle"]'];
 const FENSTER = ['.bib-fenster', '.ein-fenster'];
@@ -142,7 +142,9 @@ ${is(SELECTS)} option:hover, ${is(SELECTS)} option:focus-visible { background: v
 ${is(SELECTS)} option:checked { color: var(--weiss); font-weight: 600; }
 ${is(SELECTS)} option::checkmark { order: 1; margin-left: auto; color: var(--leise); }
 /* Eingabefelder neben Knoepfen: gleiche Hoehe und Rundung */
-${is(FELDER)} { box-sizing: border-box; height: var(--k-hoehe); padding-top: 0; padding-bottom: 0; border-radius: var(--k-rund); transition: border-color .15s; }
+${is(FELDER)} { box-sizing: border-box; height: var(--k-hoehe); padding: 0 10px; border: 1px solid var(--linie); border-radius: var(--k-rund); background: var(--bg); color: var(--text); font: 12.5px var(--mono); outline: none; transition: border-color .15s; }
+${is(FELDER)}:hover { border-color: var(--k-rand-hover); }
+${is(FELDER)}:focus { border-color: var(--k-rand-an); }
 /* Knoepfe unten in der Leiste klappen Menues auf: Pfeil dreht sich mit */
 .chip { border-radius: var(--k-rund); transition: background-color .12s, border-color .12s, transform .12s var(--k-feder); }
 .chip:active { transform: scale(.97); }

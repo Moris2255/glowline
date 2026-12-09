@@ -353,7 +353,7 @@ details.denken div { max-height: 220px; overflow-y: auto; padding: 6px 0 0 12px;
 .n-notizen button::before { content: "◆ "; color: #a78bfa; }
 .chat-eingabe { display: flex; align-items: flex-end; gap: 8px; background: var(--bg2); border: 1px solid var(--linie); border-radius: 14px; padding: 8px 8px 8px 14px; }
 .chat-eingabe:focus-within { border-color: #4a4845; }
-#chat-bild { align-self: center; font-size: 15px; padding: 2px 4px; opacity: .55; }
+#chat-bild { align-self: center; display: inline-flex; align-items: center; justify-content: center; width: var(--k-hoehe); height: var(--k-hoehe); border-radius: var(--k-rund); font-size: 15px; padding: 0; opacity: .55; }
 #chat-bild:hover { opacity: 1; }
 #chat-anhang { position: relative; align-self: center; flex: none; }
 #chat-anhang img { display: block; height: 40px; max-width: 72px; object-fit: cover; border-radius: 6px; border: 1px solid var(--linie); }
@@ -368,8 +368,8 @@ details.denken div { max-height: 220px; overflow-y: auto; padding: 6px 0 0 12px;
 .n-medien details summary { cursor: pointer; width: max-content; }
 .n-medien details div { margin-top: 4px; color: var(--leise); max-width: 560px; }
 .n-medien .m-knopf { align-self: flex-start; }
-#chat-text { flex: 1; resize: none; background: none; border: 0; outline: none; color: var(--text); font: 13.5px/1.5 var(--sans); max-height: 220px; padding: 4px 0; }
-#chat-los { padding: 6px 16px; border-radius: 9px; background: var(--weiss); color: var(--bg); font-weight: 600; font-size: 12px; }
+#chat-text { flex: 1; resize: none; background: none; border: 0; outline: none; color: var(--text); font: 13.5px/1.5 var(--sans); max-height: 220px; padding: 5px 0; }
+#chat-los { box-sizing: border-box; height: var(--k-hoehe); padding: 0 16px; border-radius: var(--k-rund); background: var(--weiss); color: var(--bg); font-weight: 600; font-size: 12px; }
 #chat-los.stopp { background: var(--bg3); color: var(--text); border: 1px solid var(--linie); }
 #tools > button.bald { opacity: .5; cursor: default; }
 #tools > button.bald:hover { background: none; }
@@ -609,7 +609,7 @@ body[data-ansicht="studio"] #f-vram { display: flex; }
 #auto-rollen .rolle-kopf { display: flex; flex-direction: column; gap: 2px; }
 #auto-rollen .rolle-kopf b { color: var(--text); font-weight: 600; font-size: 14px; }
 #auto-rollen .rolle-kopf small { color: var(--sehrleise); font-size: 12px; }
-#auto-rollen .rolle select { width: 100%; max-width: none; font-size: 13px; padding: 7px 8px; border: 1px solid var(--linie); border-radius: 8px; }
+#auto-rollen .rolle select { width: 100%; max-width: none; }
 
 /* Cowork: Befehls-Vorschlaege ueber dem Eingabefeld */
 #chat-befehle { position: absolute; left: 0; right: 0; bottom: 64px; max-height: 320px; overflow-y: auto; background: var(--bg2); border: 1px solid var(--linie); border-radius: 10px; padding: 4px; z-index: 5; box-shadow: 0 8px 30px rgba(0,0,0,.45); }
@@ -743,7 +743,7 @@ body.link-app #bib-express { display: none !important; }
 .mic.nimmt i { opacity: 1; }
 .mic.schreibt { color: var(--text); cursor: wait; animation: mic-puls 1s ease-in-out infinite; }
 @keyframes mic-puls { 50% { opacity: .35; } }
-#chat-mic { align-self: center; width: 28px; height: 28px; border-radius: 8px; }
+#chat-mic { align-self: center; width: var(--k-hoehe); height: var(--k-hoehe); border-radius: var(--k-rund); }
 #hoeren-pop { position: fixed; right: 18px; bottom: 96px; width: 400px; max-width: calc(100vw - 32px); z-index: 61; background: var(--bg2); border: 1px solid var(--linie); border-radius: 14px; padding: 14px 16px; box-shadow: 0 12px 40px rgba(0,0,0,.45); display: flex; flex-direction: column; gap: 10px; }
 #hoeren-pop p { margin: 0; color: var(--leise); font-size: 12.5px; line-height: 1.5; }
 #hoeren-pop .hp-fehler { color: var(--rot); }
@@ -860,7 +860,7 @@ body.link-app #bib-express { display: none !important; }
 .einst-notizen b:first-child { margin-top: 0; }
 .einst-notizen ul { margin: 0; padding-left: 18px; color: var(--leise); font-size: 12.5px; line-height: 1.5; }
 .einst-notizen .anp-knopf { margin-top: 10px; }
-.start-feld { flex: none; box-sizing: border-box; width: 210px; height: 30px; font: 13px var(--mono); padding: 0 10px; border-radius: 8px; border: 1px solid var(--linie); background: var(--bg3); color: var(--text); text-align: right; }
+.start-feld { flex: none; width: 210px; text-align: right; }
 .start-feld::-webkit-inner-spin-button, .start-feld::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
 .start-feld:focus { outline: none; border-color: var(--leise); }
 .einst-karte .einst-liste { min-height: 44px; padding: 7px 16px; gap: 10px; cursor: pointer; }
@@ -1246,7 +1246,9 @@ body.durchsicht .raster.mehrere .ag-feld { background: transparent; }
 :is(.einst-zeile select, .anp-start select, [id="auto-rollen"] .rolle select, .kette-lokal select, .s-nacht-zeit select, .hp-fuss select, .s-feld select, [id="apps-wahl"]) option:checked { color: var(--weiss); font-weight: 600; }
 :is(.einst-zeile select, .anp-start select, [id="auto-rollen"] .rolle select, .kette-lokal select, .s-nacht-zeit select, .hp-fuss select, .s-feld select, [id="apps-wahl"]) option::checkmark { order: 1; margin-left: auto; color: var(--leise); }
 /* Eingabefelder neben Knoepfen: gleiche Hoehe und Rundung */
-:is(.bib-leiste input, .k-aktion input, .s-feld input:not([type=range]):not([type=checkbox]), .m-kopf input, .p-felder input, .app-feld input, .kette-key input) { box-sizing: border-box; height: var(--k-hoehe); padding-top: 0; padding-bottom: 0; border-radius: var(--k-rund); transition: border-color .15s; }
+:is(.bib-leiste input, .k-aktion input, .s-feld input:not([type=range]):not([type=checkbox]), .m-kopf input, .p-felder input, .app-feld input, .kette-key input, .start-feld) { box-sizing: border-box; height: var(--k-hoehe); padding: 0 10px; border: 1px solid var(--linie); border-radius: var(--k-rund); background: var(--bg); color: var(--text); font: 12.5px var(--mono); outline: none; transition: border-color .15s; }
+:is(.bib-leiste input, .k-aktion input, .s-feld input:not([type=range]):not([type=checkbox]), .m-kopf input, .p-felder input, .app-feld input, .kette-key input, .start-feld):hover { border-color: var(--k-rand-hover); }
+:is(.bib-leiste input, .k-aktion input, .s-feld input:not([type=range]):not([type=checkbox]), .m-kopf input, .p-felder input, .app-feld input, .kette-key input, .start-feld):focus { border-color: var(--k-rand-an); }
 /* Knoepfe unten in der Leiste klappen Menues auf: Pfeil dreht sich mit */
 .chip { border-radius: var(--k-rund); transition: background-color .12s, border-color .12s, transform .12s var(--k-feder); }
 .chip:active { transform: scale(.97); }

@@ -3225,6 +3225,40 @@ async function testLauf(ordner) {
       const ok = r.ok && r.integrationen.join() === 'claude,codex' && skill && nochmal.ok && !nochmal.neu.length && weg.ok && rest === 'eigen.txt';
       console.log('SPECKIT ECHT', ok ? 'ok' : 'FEHLT ' + JSON.stringify({ r, skill, nochmal, weg, rest, schritte }));
     }
+    if (was.includes('knopfcheck')) {
+      // Misst JEDEN sichtbaren Knopf / jedes Feld / Drop-down auf allen Seiten gegen den Standard (30px hoch, 8px rund)
+      const messe = (wo) => js(`(() => {
+        const raus = [];
+        const sichtbar = (e) => { const r = e.getBoundingClientRect(); if (r.width < 2 || r.height < 2) return false; let x = e; while (x) { const st = getComputedStyle(x); if (st.display === 'none' || st.visibility === 'hidden') return false; x = x.parentElement; } return r.bottom > 0 && r.top < innerHeight && r.right > 0 && r.left < innerWidth; };
+        const name = (e) => e.tagName.toLowerCase() + (e.id ? '#' + e.id : '') + (e.className && typeof e.className === 'string' ? '.' + e.className.trim().split(/\s+/).join('.') : '') + (e.type && e.tagName === 'INPUT' ? '[' + e.type + ']' : '') + ' in ' + (e.parentElement ? (e.parentElement.id ? '#' + e.parentElement.id : '.' + String(e.parentElement.className).split(' ')[0]) : '');
+        for (const e of document.querySelectorAll('button, select, input:not([type=range]):not([type=checkbox]):not([type=radio]):not([type=hidden]):not([type=file]), textarea')) {
+          if (!sichtbar(e)) continue;
+          const st = getComputedStyle(e), r = e.getBoundingClientRect();
+          raus.push({ n: name(e), t: (e.textContent || e.placeholder || e.value || '').trim().slice(0, 24), h: Math.round(r.height), rund: st.borderTopLeftRadius, fs: st.fontSize, tag: e.tagName });
+        }
+        return JSON.stringify({ wo: ${JSON.stringify(wo)}, raus });
+      })()`);
+      const alle = [];
+      const nimm = async (wo) => { await warte(900); alle.push(JSON.parse(await messe(wo))); };
+      for (const t of ['allgemein', 'agenten', 'clis', 'apps', 'system', 'meine', 'laden', 'downloads', 'cowork', 'konten', 'stats']) {
+        await js(`${t === 'meine' || t === 'laden' || t === 'downloads' || t === 'cowork' || t === 'konten' || t === 'stats' ? `oeffneBib('${t}')` : `oeffneEinstellungen('${t}')`}`);
+        await nimm('settings:' + t); if (t === 'konten' || t === 'meine') await bild('kc-' + t);
+        if (t === 'system') { await js(`(() => { for (let i = 0; i < 10; i++) document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true })); })()`); await nimm('settings:system-geheim'); await bild('kc-system'); }
+      }
+      await js(`schliesseBib()`);
+      await js(`zeigeTerminal()`); await nimm('terminal');
+      await js(`zeigeWorkspace('chat')`).catch(() => {}); await nimm('chat'); await bild('kc-chat');
+      const bereiche = JSON.parse(await js(`JSON.stringify(Object.keys(BEREICHE))`));
+      for (const b of bereiche) { await js(`zeigeStudio('${b}')`); await nimm('studio:' + b); }
+      await js(`zeigeTerminal()`);
+      require('fs').writeFileSync(require('path').join(process.env.GLOWLINE_TEST, 'knopfcheck.json'), JSON.stringify(alle, null, 1));
+      // erlaubt anders: Umschalter-Innenknoepfe, Karten, Listenzeilen, Ampel, schmale Titelleiste, Text-Links, Pfeile in Chips, Textfelder
+      const ERLAUBT = /in (#studio-tabs|\.anzahl-knoepfe|\.chat-modi|\.kette-modi|\.s-formate|#p-tabs|\.bib-tabs|\.sa-wahlen|#ampel|#titel|\.ae-punkt|\.s-galerie|\.apps-raster|\.cli-karte|#ziele)$|^button\.(k-link|kette-mehr)|^textarea/;
+      const falsch = new Map();
+      for (const s of alle) for (const e of s.raus) if (!(e.h === 30 && e.rund === '8px') && !ERLAUBT.test(e.n)) falsch.set(e.n + ' h' + e.h + ' r' + e.rund, s.wo);
+      console.log('KNOPFCHECK', falsch.size ? 'FEHLT' : 'ok', alle.reduce((n, s) => n + s.raus.length, 0) + ' Elemente auf ' + alle.length + ' Seiten', JSON.stringify([...falsch]));
+
+    }
     if (was.includes('system')) {
       // Settings → System: Helligkeit, Version/Updates, Release Notes, versteckte Startwerte (10× Tab)
       await js(`oeffneEinstellungen('system')`); await warte(1500);
