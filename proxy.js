@@ -30,7 +30,7 @@ function holeOhneFrist(url, { method = 'GET', headers = {}, body, signal } = {})
 // Ping nach so viel Stille (ms); im Selbsttest kuerzer (proxy.pingMs)
 const PING_LOKAL = 20000;
 
-const GEMESSEN = new Set(['/v1/messages', '/v1/responses', '/v1/chat/completions', '/v1/completions', '/api/chat', '/api/generate']);
+const GEMESSEN = new Set(['/v1/messages', '/v1/responses', '/responses', '/v1/chat/completions', '/v1/completions', '/api/chat', '/api/generate']);
 const WEG_ANFRAGE = new Set(['host', 'content-length', 'connection', 'accept-encoding']);
 const WEG_ANTWORT = new Set(['content-encoding', 'content-length', 'transfer-encoding', 'connection']);
 
@@ -42,6 +42,9 @@ function teileModell(name) {
   return m ? { backend: m[1], model: m[2] } : { backend: null, model: name };
 }
 const istWolke = (b) => WOLKEN_IDS.includes(b);
+// Werkzeuge mit eigenem Google-Login (Gemini CLI): Glowline reicht Anfragen samt Login unveraendert durch und misst nur
+const DURCH = { google: 'https://cloudcode-pa.googleapis.com', googleapi: 'https://generativelanguage.googleapis.com' };
+const gemessen = (pfad) => GEMESSEN.has(pfad) || /:(stream)?generateContent$/i.test(pfad);
 
 function liesKoerper(req) {
   return new Promise((ok, fehler) => {
@@ -101,6 +104,7 @@ class StatsProxy extends EventEmitter {
     this.cfg = cfg;
     this.nr = 0;
     this.lmBelegt = new Map(); // Modell -> { summe, laeuft, warte: [] }
+    this.durch = { ...DURCH };
   }
 
   // Platz im Kontext eines LM-Studio-Modells reservieren; liefert eine Freigabe-Funktion (einmal aufrufbar)
@@ -199,8 +203,9 @@ class StatsProxy extends EventEmitter {
     // Cloud-Kette ("kette,auto"): Anbieter der Reihe nach, bei Limit/Fehler weiter zum naechsten (kette.js)
     const kette = backend === 'kette' && this.kette && req.method === 'POST' && !!json && pfad !== '/v1/messages/count_tokens';
     if (backend === 'kette' && !kette) backend = 'ollama';
-    const wolke = !kette && istWolke(backend) && this.wolke;
-    if (!kette && !wolke && !this.cfg.backends[backend]) backend = 'ollama';
+    const durch = this.durch[backend] || null;
+    const wolke = !kette && !durch && istWolke(backend) && this.wolke;
+    if (!kette && !wolke && !durch && !this.cfg.backends[backend]) backend = 'ollama';
 
     if (!wolke && pfad === '/v1/messages/count_tokens') return this.zaehleTokens(req, res, backend, pfad + url.search, json);
 
@@ -219,12 +224,24 @@ class StatsProxy extends EventEmitter {
       }
     }
     // Cloud: der Schluessel kommt erst hier dazu (Platzhalter "glowline" wird ersetzt)
-    const zielFuer = (b, k) => (wolke || (kette && istWolke(b)) ? this.wolke(b, pfad, k) : this.cfg.backends[b] + pfad) + url.search;
+    const zielFuer = (b, k) => (durch ? durch + pfad : wolke || (kette && istWolke(b)) ? this.wolke(b, pfad, k) : this.cfg.backends[b] + pfad) + url.search;
+    // Gemini-API: das Modell steht im Pfad (/v1beta/models/<modell>:streamGenerateContent)
+    if (!model && durch) { const mp = /\/models\/([^/:]+):/.exec(pfad); if (mp) model = mp[1]; }
 
     const ac = new AbortController();
     res.on('close', () => { if (!res.writableFinished) ac.abort(); });
 
-    const st = req.method === 'POST' && json && GEMESSEN.has(pfad) ? this.beginne(tab, backend, model, json) : null;
+    // OpenAI-Chat gestreamt ohne include_usage: dann kommt nie eine Token-Zahl (Prompt, Saved bleiben leer – z. B. ARTEX, Qwen Code).
+    // Glowline fragt die Zaehler selbst mit an und nimmt das zusaetzliche Stueck ({choices: [], usage}) wieder raus,
+    // damit der Client genau das bekommt, was er bestellt hat. Mistral kennt den Schalter nicht (schickt die Zahlen ohnehin).
+    let usageVerstecken = false;
+    if (json && pfad === '/v1/chat/completions' && json.stream === true && !(json.stream_options && json.stream_options.include_usage)
+      && !kette && backend !== 'mistral') {
+      json.stream_options = { ...(json.stream_options || {}), include_usage: true };
+      usageVerstecken = true;
+    }
+    const st = req.method === 'POST' && json && gemessen(pfad) ? this.beginne(tab, backend, model, json) : null;
+    if (st) st.rohLaenge = roh.length;
     // Subagent-Ansicht: welche Unterhaltung ist das (Haupt-Agent oder Subagent)?
     if (st && this.sicht) { try { this.sicht.start(st, json, pfad); } catch {} }
     // Bubble oben am Bildschirm: arbeitet gerade ein Agent?
@@ -284,11 +301,28 @@ class StatsProxy extends EventEmitter {
     res.writeHead(oben.status, rk);
     if (!oben.body) { res.end(); if (st) this.beende(st, oben.ok ? 'ok' : 'fehler'); return; }
 
-    const strom = (oben.headers.get('content-type') || '').includes('event-stream');
+    // ChatGPT (Codex-Login) schickt seinen Stream ohne content-type: dann zaehlt, was bestellt war
+    const ctOben = oben.headers.get('content-type') || '';
+    const strom = ctOben.includes('event-stream') || (!ctOben && !!json && json.stream === true);
     // Ollamas eigenes Format (/api/chat, /api/generate) streamt eine JSON-Zeile pro Stueck statt SSE
     const zeilen = !strom && (oben.headers.get('content-type') || '').includes('ndjson');
     const dec = new TextDecoder();
     let puffer = '', ganz = '';
+    // nur die von Glowline zusaetzlich bestellten Zaehler-Stuecke rausfiltern (ganze SSE-Ereignisse, nie halbe)
+    const filter = usageVerstecken && strom && oben.ok ? { dec: new TextDecoder(), rest: '' } : null;
+    const schreibe = (b) => {
+      if (!filter) return res.write(b);
+      filter.rest += filter.dec.decode(b, { stream: true });
+      let t, raus = '';
+      while ((t = /\r?\n\r?\n/.exec(filter.rest))) {
+        const ev = filter.rest.slice(0, t.index + t[0].length);
+        filter.rest = filter.rest.slice(t.index + t[0].length);
+        const d = /^data:\s*(\{.*\})\s*$/s.exec(ev.trim());
+        if (d) { try { const j = JSON.parse(d[1]); if (Array.isArray(j.choices) && !j.choices.length && j.usage) continue; } catch {} }
+        raus += ev;
+      }
+      if (raus) res.write(raus);
+    };
     // Lebenszeichen: LM Studio schickt einen Werkzeug-Aufruf (z. B. Write mit einer ganzen Datei) erst, wenn er fertig ist –
     // bei langsamen lokalen Modellen minutenlang kein Byte. Damit niemand (Claude Code, Codex …) wegen Stille auflegt,
     // schickt Glowline dann alle 20 s einen Ping: im Anthropic-Format ein "ping"-Ereignis, sonst einen SSE-Kommentar.
@@ -299,9 +333,9 @@ class StatsProxy extends EventEmitter {
     // ist das JSON halb und LM Studio schickt nur "event: error – Failed to generate a valid tool call". Claude Code
     // nennt das "Server error mid-response" und die ganze Aufgabe bleibt stehen. Glowline macht daraus ein sauberes
     // Ende mit stop_reason "max_tokens": dann macht Claude Code selbst weiter ("Output token limit hit … in kleineren Stuecken").
-    const retten = strom && oben.ok && pfad === '/v1/messages' && !istWolke(backend) && backend !== 'kette'
+    const retten = strom && oben.ok && pfad === '/v1/messages' && !istWolke(backend) && !durch && backend !== 'kette'
       ? { dec: new TextDecoder(), rest: '', offen: new Set(), fertig: false } : null;
-    const ping = pingMs && strom && oben.ok && !istWolke(backend) && backend !== 'kette'
+    const ping = pingMs && strom && oben.ok && !istWolke(backend) && !durch && backend !== 'kette'
       ? setInterval(() => {
         if (Date.now() - letzte < pingMs || res.writableEnded || !/\n\r?\n$/.test(ende)) return;
         res.write(pfad === '/v1/messages' ? 'event: ping\ndata: {"type": "ping"}\n\n' : ': ping\n\n');
@@ -315,8 +349,8 @@ class StatsProxy extends EventEmitter {
           stueck = rettungsEnde(retten, Buffer.from(roh), json && json.max_tokens);
           if (retten.fertig && st) st.gerettet = true;
         }
-        if (!istWolke(backend) && backend !== 'kette') stueck = vollUebersetzen(stueck);
-        res.write(stueck);
+        if (!istWolke(backend) && !durch && backend !== 'kette') stueck = vollUebersetzen(stueck);
+        schreibe(stueck);
         letzte = Date.now();
         if (ping) ende = (ende + Buffer.from(stueck).toString('latin1')).slice(-4);
         if (!st) continue;
@@ -334,16 +368,18 @@ class StatsProxy extends EventEmitter {
       }
     } catch {
       if (ping) clearInterval(ping);
-      if (st) this.beende(st, 'abgebrochen');
+      // Clients legen oft direkt nach dem letzten Ereignis auf (Codex): war die Antwort schon komplett, ist das kein Abbruch
+      if (st) this.beende(st, st.komplett ? 'ok' : 'abgebrochen');
       res.end();
       return;
     }
     if (ping) clearInterval(ping);
+    if (filter && filter.rest) res.write(filter.rest);
     res.end();
     if (!st) return;
     if (!oben.ok) return this.beende(st, 'fehler', fehlerText(ganz) || `HTTP ${oben.status}`);
     if (zeilen && puffer.trim()) this.ereignis(st, puffer.trim());
-    if (!strom && !zeilen && ganz) { try { const j = JSON.parse(ganz); this.verbrauch(st, j.usage || ollamaVerbrauch(st, j)); } catch {} }
+    if (!strom && !zeilen && ganz) { try { const j = JSON.parse(ganz); const g = geminiTeil(j); this.verbrauch(st, j.usage || (g && geminiVerbrauch(g.usageMetadata)) || ollamaVerbrauch(st, j)); } catch {} }
     this.beende(st, 'ok');
   }
 
@@ -388,7 +424,8 @@ class StatsProxy extends EventEmitter {
   }
 
   ereignis(st, daten) {
-    if (!daten || daten === '[DONE]') return;
+    if (daten === '[DONE]') { st.komplett = true; return; }
+    if (!daten) return;
     let d;
     try { d = JSON.parse(daten); } catch { return; }
     const t = d.type;
@@ -396,18 +433,27 @@ class StatsProxy extends EventEmitter {
     if (t === 'content_block_delta') token = true;
     else if (t === 'message_start') this.verbrauch(st, d.message && d.message.usage);
     else if (t === 'message_delta') this.verbrauch(st, d.usage);
+    else if (t === 'message_stop') st.komplett = true;
     else if (typeof t === 'string' && t.startsWith('response.')) {
       if (t.endsWith('.delta')) token = true;
-      else if (t === 'response.completed' || t === 'response.incomplete') this.verbrauch(st, d.response && d.response.usage);
+      else if (t === 'response.completed' || t === 'response.incomplete') { this.verbrauch(st, d.response && d.response.usage); st.komplett = true; }
     } else if (Array.isArray(d.choices)) {
       const dl = d.choices[0] && (d.choices[0].delta || d.choices[0]);
       if (dl && (dl.content || dl.reasoning || dl.reasoning_content || dl.tool_calls || dl.text)) token = true;
       if (d.usage) this.verbrauch(st, d.usage);
+    } else if (geminiTeil(d)) {
+      // Gemini (Google-Login: { response: { candidates, usageMetadata } }, API: { candidates, usageMetadata }) – kommt in Stuecken
+      const g = geminiTeil(d);
+      st.stueckweise = true;
+      const teile = (g.candidates && g.candidates[0] && g.candidates[0].content && g.candidates[0].content.parts) || [];
+      if (teile.some((p) => p.text || p.functionCall)) token = true;
+      if (g.usageMetadata) this.verbrauch(st, geminiVerbrauch(g.usageMetadata));
+      if (g.candidates && g.candidates[0] && g.candidates[0].finishReason) st.komplett = true;
     } else if ('done' in d && (d.message || 'response' in d)) {
       // Ollama-eigenes Format: { message: { content }, done } bzw. { response, done }, am Ende die Zaehler
       const m = d.message || {};
       if (m.content || m.thinking || (m.tool_calls && m.tool_calls.length) || d.response || d.thinking) token = true;
-      if (d.done) this.verbrauch(st, ollamaVerbrauch(st, d));
+      if (d.done) { this.verbrauch(st, ollamaVerbrauch(st, d)); st.komplett = true; }
     }
     if (token) this.tick(st);
     if (st.sicht && this.sicht) { try { this.sicht.lies(st, d); } catch {} }
@@ -432,13 +478,16 @@ class StatsProxy extends EventEmitter {
   beende(st, status, meldung) {
     const ende = Date.now();
     const aus = st.ausgabe || st.deltas;
+    // Anbieter ohne Token-Zahl fuer den Prompt: grob aus der Groesse der Anfrage schaetzen (~3,5 Zeichen pro Token)
+    if (status === 'ok' && !st.eingabe && st.rohLaenge > 0) { st.eingabe = st.neu = Math.ceil(st.rohLaenge / 3.5); st.geschaetzt = true; }
     if (st.sicht && this.sicht) { try { this.sicht.ende(st, status, aus); } catch {} }
     if (this.blase) { try { this.blase.ende(st, status); } catch {} }
     const ttft = st.erstes ? (st.erstes - st.t0) / 1000 : null;
     // Nur wenn wirklich Token fuer Token gestreamt wurde, ist (Tokens / Streamzeit) die echte Geschwindigkeit.
     // Kommt z. B. ein Tool-Aufruf am Stueck, waere das Zeitfenster winzig -> unrealistische Spitzen.
     const fenster = (ende - (st.erstes || ende)) / 1000;
-    const dekodier = st.olTps ? st.olTps : st.erstes && st.deltas >= 8 && fenster >= 0.5 && st.deltas >= aus * 0.7
+    const stueckTps = st.stueckweise && st.erstes && st.deltas >= 3 && fenster >= 0.3 && aus > st.deltas ? (aus - aus / st.deltas) / fenster : null;
+    const dekodier = st.olTps ? st.olTps : stueckTps ? stueckTps : st.erstes && st.deltas >= 8 && fenster >= 0.5 && st.deltas >= aus * 0.7
       ? (Math.max(aus, st.deltas) - 1) / fenster
       : null;
     this.emit('stat', {
@@ -450,6 +499,11 @@ class StatsProxy extends EventEmitter {
     });
   }
 }
+
+const geminiTeil = (d) => (d && d.response && typeof d.response === 'object' && (d.response.candidates || d.response.usageMetadata) ? d.response
+  : d && (d.candidates || d.usageMetadata) ? d : null);
+const geminiVerbrauch = (u) => u && ({ prompt_tokens: u.promptTokenCount || 0, completion_tokens: (u.candidatesTokenCount || 0) + (u.thoughtsTokenCount || 0),
+  prompt_tokens_details: { cached_tokens: u.cachedContentTokenCount || 0 } });
 
 // Ollamas eigene Zaehler (prompt_eval_count / eval_count) ins OpenAI-Format; dazu Ollamas eigene, genaue Geschwindigkeit
 function ollamaVerbrauch(st, d) {

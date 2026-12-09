@@ -189,8 +189,11 @@ let profilStand = null; // { model, backend } des Standard-Profils (fuer die Lei
 async function messenEinrichten(glowPort, backends) {
   const g = gefunden();
   if (!g || !glowPort) return { ok: false };
-  const text = await sql(g, 'SELECT id, format, coalesce(base_url, \'\'), model, is_default FROM llm_profiles ORDER BY id');
+  const LESEN = 'SELECT id, format, coalesce(base_url, \'\'), model, is_default FROM llm_profiles ORDER BY id';
+  let text = await sql(g, LESEN);
   if (text == null) return { ok: false, grund: 'keine-db' };
+  // direkt nach dem Start der Datenbank kommt die erste Antwort manchmal leer – einmal nachfragen
+  if (!profileLesen(text).length) text = (await sql(g, LESEN)) || '';
   const cfg = holeConfig();
   const alt = { ...(cfg.artexBasis || {}) };
   let geaendert = 0;

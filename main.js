@@ -826,6 +826,11 @@ async function baueBefehl(tool, modellId, tab, aufgabe, fortsetzen) {
     if (INSTALL[tool].konto) {
       const args = ['-NoLogo', '-NoProfile', '-NoExit', '-Command', [`& ${q(exe)}`, ...designs.modusArgs(tool, cliEinst(tool).modus)].join(' ')];
       if (/\.ps1$/i.test(exe)) args.splice(2, 0, '-ExecutionPolicy', 'Bypass');
+      // Gemini CLI (Google-Login oder Gemini-API-Schluessel): Anfragen laufen samt Login unveraendert ueber den Mess-Proxy
+      if (tool === 'gemini') {
+        if (!env.CODE_ASSIST_ENDPOINT) env.CODE_ASSIST_ENDPOINT = `http://127.0.0.1:${cfg.port}/s/${tab}/google`;
+        if (!env.GOOGLE_GEMINI_BASE_URL) env.GOOGLE_GEMINI_BASE_URL = `http://127.0.0.1:${cfg.port}/s/${tab}/googleapi`;
+      }
       return { file: 'powershell.exe', args, env };
     }
   }
@@ -923,12 +928,15 @@ async function baueBefehl(tool, modellId, tab, aufgabe, fortsetzen) {
     a.push('--model', q(wolke ? model : (backend || 'ollama') + ',' + model));
     zeile = '& ' + a.join(' ');
   } else if (tool === 'codex' && backend === 'chatgpt') {
-    zeile = `& ${q(exe)}`; // eigenes ChatGPT-Login und Standardmodell von Codex
+    // eigenes ChatGPT-Login und Standardmodell von Codex – die Anfragen laufen ueber den Mess-Proxy (der reicht das
+    // Login unveraendert an chatgpt.com weiter), damit die Leiste auch hier Tokens pro Sekunde & Co. zeigt
+    const anbieter = `model_providers.glowchat={ name = 'ChatGPT', base_url = '${basis}', wire_api = 'responses', requires_openai_auth = true }`;
+    zeile = `& ${q(exe)} -c ${q("model_provider='glowchat'")} -c ${q(anbieter)}`;
   } else if (tool === 'codex' && wolke) {
     // OpenAI-API ueber den Proxy: der setzt den Schluessel ein und misst
     env.GLOWLINE_KEY = 'glowline';
-    const anbieter = `model_providers.glowline={ name = "Glowline", base_url = "${basis}/v1", env_key = "GLOWLINE_KEY", wire_api = "responses" }`;
-    zeile = `& ${q(exe)} -c ${q('model_provider="glowline"')} -c ${q(anbieter)} -m ${q(model)}`;
+    const anbieter = `model_providers.glowline={ name = 'Glowline', base_url = '${basis}/v1', env_key = 'GLOWLINE_KEY', wire_api = 'responses' }`;
+    zeile = `& ${q(exe)} -c ${q("model_provider='glowline'")} -c ${q(anbieter)} -m ${q(model)}`;
   } else if (tool === 'codex') {
     env.CODEX_OSS_BASE_URL = basis + '/v1';
     zeile = `& ${q(exe)} --oss --local-provider ${backend === 'lmstudio' ? 'lmstudio' : 'ollama'} -m ${q(model)}`;
@@ -997,12 +1005,12 @@ async function baueBefehl(tool, modellId, tab, aufgabe, fortsetzen) {
   // Start-Modus (⚙ Settings → CLIs): Codex und Qwen Code bekommen ihn als Argument
   if ((tool === 'codex' || tool === 'qwen') && zeile) zeile = [zeile, ...designs.modusArgs(tool, cliEinst(tool).modus)].join(' ');
   // Codex: Syntax-Theme nur fuer diesen Start
-  if (tool === 'codex' && zeile && cliEinst('codex').theme) zeile += ` -c ${q(`tui.theme="${cliEinst('codex').theme}"`)}`;
+  if (tool === 'codex' && zeile && cliEinst('codex').theme) zeile += ` -c ${q(`tui.theme='${cliEinst('codex').theme}'`)}`;
 
-  if (tool === 'codex' && zeile && mitStudio) zeile += ` -c ${q(`mcp_servers.glowline_studio.url="${agenten.url()}"`)} -c mcp_servers.glowline_studio.tool_timeout_sec=1800`;
-  if (tool === 'codex' && zeile && mitGedaechtnis) zeile += ` -c ${q(`mcp_servers.glowline_memory.url="${agenten.urlGedaechtnis(aufgabe)}"`)} -c ${q('mcp_servers.glowline_memory.default_tools_approval_mode="approve"')}`;
-  if (tool === 'codex' && zeile && mitBruecke) zeile += ` -c ${q(`mcp_servers.glowline_agents.url="${agenten.urlBruecke(tab)}"`)} -c ${q('mcp_servers.glowline_agents.default_tools_approval_mode="approve"')} -c mcp_servers.glowline_agents.tool_timeout_sec=960`;
-  if (tool === 'codex' && zeile && mitGehirn) zeile += ` -c ${q(`mcp_servers.glowline_obsidian.url="${agenten.urlObsidian()}"`)} -c ${q('mcp_servers.glowline_obsidian.default_tools_approval_mode="approve"')}`;
+  if (tool === 'codex' && zeile && mitStudio) zeile += ` -c ${q(`mcp_servers.glowline_studio.url='${agenten.url()}'`)} -c mcp_servers.glowline_studio.tool_timeout_sec=1800`;
+  if (tool === 'codex' && zeile && mitGedaechtnis) zeile += ` -c ${q(`mcp_servers.glowline_memory.url='${agenten.urlGedaechtnis(aufgabe)}'`)} -c ${q("mcp_servers.glowline_memory.default_tools_approval_mode='approve'")}`;
+  if (tool === 'codex' && zeile && mitBruecke) zeile += ` -c ${q(`mcp_servers.glowline_agents.url='${agenten.urlBruecke(tab)}'`)} -c ${q("mcp_servers.glowline_agents.default_tools_approval_mode='approve'")} -c mcp_servers.glowline_agents.tool_timeout_sec=960`;
+  if (tool === 'codex' && zeile && mitGehirn) zeile += ` -c ${q(`mcp_servers.glowline_obsidian.url='${agenten.urlObsidian()}'`)} -c ${q("mcp_servers.glowline_obsidian.default_tools_approval_mode='approve'")}`;
   const args = zeile ? ['-NoLogo', '-NoProfile', '-NoExit', '-Command', zeile] : ['-NoLogo'];
   if (exe && /\.ps1$/i.test(exe)) args.splice(2, 0, '-ExecutionPolicy', 'Bypass');
   return { file: 'powershell.exe', args, env };
@@ -2018,7 +2026,7 @@ async function testLauf(ordner) {
       studio.status = st;
       const z = (x) => x.args[x.args.length - 1];
       console.log('GEHIRN AGENTEN', /--allowedTools=mcp__glowline-obsidian/.test(z(b)) && cmcp.mcpServers['glowline-obsidian'] && !cmcp.mcpServers['glowline-studio']
-        && /glowline_obsidian\.default_tools_approval_mode="approve"/.test(z(cx)) && qmcp.mcpServers['glowline-obsidian'].trust === true ? 'ok' : 'FEHLT ' + z(b) + ' | ' + z(cx));
+        && /glowline_obsidian\.default_tools_approval_mode=''approve''/.test(z(cx)) && qmcp.mcpServers['glowline-obsidian'].trust === true ? 'ok' : 'FEHLT ' + z(b) + ' | ' + z(cx));
       // Fenster: Chips unter der Antwort + "Save to Obsidian"
       await js(`gehirnPruefen()`); await warte(500);
       await js(`zeigeWorkspace('auto'); { const v = chat.verlaeufe[chat.modus] || (chat.verlaeufe[chat.modus] = []); v.length = 0; v.push({ role: 'user', content: 'Python Benachrichtigung?' }, { role: 'assistant', content: '# Benachrichtigungen\\n\\nNimm winotify.', modell: 'test', frage: 'Python Benachrichtigung?', notizen: [{ rel: 'Wissen/Python unter Windows.md', titel: 'Python unter Windows' }] }); } zeichneChat()`);
@@ -2086,7 +2094,7 @@ async function testLauf(ordner) {
       const ohne = await baueBefehl('claude', 'ollama/test:1b', 'gedtest', id);
       cfg.arbeitsgedaechtnis = '256k'; studio.status = st; cfg.obsidian = ob;
       console.log('GEDAECHTNIS AGENTEN', /--allowedTools=mcp__glowline-memory/.test(z(b)) && /--append-system-prompt-file/.test(z(b)) && /read_memory/.test(fs.readFileSync(tabDatei('gedtest', 'claude-anhang.md'), 'utf8')) && cmcp.mcpServers['glowline-memory'].url.endsWith('/gedaechtnis/' + id)
-        && /glowline_memory\.default_tools_approval_mode="approve"/.test(z(cx)) && qmcp.mcpServers['glowline-memory'].trust === true && !/--allowedTools|--mcp-config|--append-system-prompt/.test(z(ohne)) ? 'ok' : 'FEHLT ' + z(b) + ' | ' + z(ohne));
+        && /glowline_memory\.default_tools_approval_mode=''approve''/.test(z(cx)) && qmcp.mcpServers['glowline-memory'].trust === true && !/--allowedTools|--mcp-config|--append-system-prompt/.test(z(ohne)) ? 'ok' : 'FEHLT ' + z(b) + ' | ' + z(ohne));
       // Kein Memory-Knopf mehr in der Leiste: Stand + "Forget" + Groesse stehen in ⚙ Settings → Agents & tools → Working memory
       await js(`zeigeTerminal && zeigeTerminal(); aufgabe = '${id}'; 1`).catch(() => js(`aufgabe = '${id}'; 1`));
       await js(`document.body.dataset.ansicht = 'terminal'; 1`);
@@ -2786,7 +2794,7 @@ async function testLauf(ordner) {
         e.ohne = !/--tools=|--system-prompt-file/.test(letzte(await baueBefehl('claude', 'ollama,qwen3:8b', 'tabT', '')));
       }
       const cx = await baueBefehl('codex', 'ollama,qwen3:8b', 'tabT', '');
-      e.codex = !!cx.fehlt || letzte(cx).includes(`tui.theme="dracula"`);
+      e.codex = !!cx.fehlt || letzte(cx).includes(`tui.theme=''dracula''`);
       const oc = await baueBefehl('opencode', 'ollama,qwen3:8b', 'tabT', '');
       e.opencode = !!oc.fehlt || (JSON.parse(oc.env.OPENCODE_CLI_CONFIG_CONTENT || '{}').theme || {}).name === 'tokyonight';
       const qw = await baueBefehl('qwen', 'ollama,qwen3:8b', 'tabT', '');
@@ -3231,6 +3239,148 @@ async function testLauf(ordner) {
       const ok = r.ok && r.integrationen.join() === 'claude,codex' && skill && nochmal.ok && !nochmal.neu.length && weg.ok && rest === 'eigen.txt';
       console.log('SPECKIT ECHT', ok ? 'ok' : 'FEHLT ' + JSON.stringify({ r, skill, nochmal, weg, rest, schritte }));
     }
+    if (was.includes('leiste')) {
+      // Die Leiste unten fuer JEDES Format und JEDEN Anbieter: ein falscher Server spricht alle Formate
+      // (Anthropic, OpenAI Chat mit/ohne include_usage, Responses, Ollama), der echte Mess-Proxy steht dazwischen.
+      const http = require('http');
+      const N = 30, SCHRITT = 20; // 30 Tokens, alle 20 ms -> ~50 tok/s
+      let ungefragtUsage = 0;
+      const fake = http.createServer((q, r) => {
+        let b = ''; q.on('data', (d) => (b += d)); q.on('end', async () => {
+          const j = JSON.parse(b || '{}');
+          const pfad = q.url.replace(/\?.*$/, '');
+          const warte2 = (ms) => new Promise((x) => setTimeout(x, ms));
+          const sse = (o) => r.write('data: ' + JSON.stringify(o) + '\n\n');
+          await warte2(150); // "Prefill"
+          if (pfad.endsWith('/messages')) {
+            if (!j.stream) { r.setHeader('content-type', 'application/json'); return r.end(JSON.stringify({ type: 'message', content: [{ type: 'text', text: 'x'.repeat(N) }], usage: { input_tokens: 1200, output_tokens: N } })); }
+            r.setHeader('content-type', 'text/event-stream');
+            r.write('event: message_start\n'); sse({ type: 'message_start', message: { usage: { input_tokens: 1200, output_tokens: 1 } } });
+            for (let i = 0; i < N; i++) { sse({ type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: 'w' } }); await warte2(SCHRITT); }
+            sse({ type: 'message_delta', delta: { stop_reason: 'end_turn' }, usage: { output_tokens: N } }); sse({ type: 'message_stop' });
+            return r.end();
+          }
+          if (/:streamGenerateContent$/.test(pfad)) {
+            // Gemini: Stuecke zu je 5 Tokens, Google-Login packt alles in { response: ... }
+            r.setHeader('content-type', 'text/event-stream');
+            const pack = (o) => (pfad.startsWith('/v1internal') ? { response: o, traceId: 't' } : o);
+            for (let i = 0; i < N / 5; i++) { sse(pack({ candidates: [{ content: { role: 'model', parts: [{ text: 'w w w w w ' }] } }] })); await warte2(SCHRITT * 5); }
+            sse(pack({ candidates: [{ content: { role: 'model', parts: [{ text: '' }] }, finishReason: 'STOP' }], usageMetadata: { promptTokenCount: 1200, candidatesTokenCount: N, totalTokenCount: 1200 + N } }));
+            return r.end();
+          }
+          if (pfad.endsWith('/responses')) {
+            // ChatGPT (Codex-Login): ohne content-type, und die Leitung bleibt nach dem Ende noch offen (Codex legt selbst auf)
+            const offen = !pfad.startsWith('/v1/');
+            if (!offen) r.setHeader('content-type', 'text/event-stream');
+            for (let i = 0; i < N; i++) { sse({ type: 'response.output_text.delta', delta: 'w' }); await warte2(SCHRITT); }
+            sse({ type: 'response.completed', response: { usage: { input_tokens: 1200, output_tokens: N, input_tokens_details: { cached_tokens: 0 } } } });
+            if (offen) await warte2(3000);
+            return r.end();
+          }
+          if (pfad.endsWith('/chat/completions')) {
+            const usage = { prompt_tokens: 1200, completion_tokens: N, total_tokens: 1200 + N };
+            if (!j.stream) { r.setHeader('content-type', 'application/json'); return r.end(JSON.stringify({ choices: [{ message: { role: 'assistant', content: 'x'.repeat(N) } }], usage })); }
+            r.setHeader('content-type', 'text/event-stream');
+            for (let i = 0; i < N; i++) { sse({ choices: [{ index: 0, delta: { content: 'w' } }] }); await warte2(SCHRITT); }
+            sse({ choices: [{ index: 0, delta: {}, finish_reason: 'stop' }] });
+            if (j.stream_options && j.stream_options.include_usage) sse({ choices: [], usage });
+            r.write('data: [DONE]\n\n');
+            return r.end();
+          }
+          if (pfad === '/api/chat') {
+            r.setHeader('content-type', 'application/x-ndjson');
+            for (let i = 0; i < N; i++) { r.write(JSON.stringify({ message: { content: 'w' }, done: false }) + '\n'); await warte2(SCHRITT); }
+            return r.end(JSON.stringify({ message: { content: '' }, done: true, prompt_eval_count: 1200, eval_count: N, eval_duration: N * SCHRITT * 1e6 }) + '\n');
+          }
+          r.statusCode = 404; r.end('{}');
+        });
+      });
+      await new Promise((ok) => fake.listen(0, '127.0.0.1', ok));
+      const basisFake = 'http://127.0.0.1:' + fake.address().port;
+      const altB = { ...cfg.backends }, altWolke = proxy.wolke, altLm = proxy.vorLm, altDurch = proxy.durch;
+      proxy.durch = { google: basisFake, googleapi: basisFake };
+      cfg.backends.ollama = basisFake; cfg.backends.lmstudio = basisFake;
+      proxy.wolke = (b, pfad) => basisFake + pfad;
+      proxy.vorLm = null;
+      // Was der Client zu sehen bekommt (darf keine ungefragten Zusatz-Stuecke enthalten)
+      const frage = async (tab, backend, pfad, body) => {
+        const ac = new AbortController();
+        const r = await fetch(`http://127.0.0.1:${cfg.port}/s/${tab}/${backend}${pfad}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), signal: ac.signal });
+        let text = '';
+        if (pfad === '/responses') {
+          // wie Codex: nach response.completed sofort auflegen
+          const dec = new TextDecoder();
+          try { for await (const s of r.body) { text += dec.decode(s, { stream: true }); if (text.includes('response.completed')) { ac.abort(); break; } } } catch {}
+        } else text = await r.text();
+        if (pfad === '/v1/chat/completions' && body.stream && !(body.stream_options && body.stream_options.include_usage) && /"choices":\[\]/.test(text)) ungefragtUsage++;
+        return text;
+      };
+      const msg = [{ role: 'user', content: 'x'.repeat(4000) }];
+      const FORMATE = {
+        'anthropic-strom': ['/v1/messages', { model: 'm', stream: true, max_tokens: 100, messages: msg }],
+        'anthropic-ganz': ['/v1/messages', { model: 'm', max_tokens: 100, messages: msg }],
+        'responses-strom': ['/v1/responses', { model: 'm', stream: true, input: msg }],
+        'chat-strom+usage': ['/v1/chat/completions', { model: 'm', stream: true, stream_options: { include_usage: true }, messages: msg }],
+        'chat-strom': ['/v1/chat/completions', { model: 'm', stream: true, messages: msg }],
+        'chat-ganz': ['/v1/chat/completions', { model: 'm', messages: msg }],
+        'ollama-strom': ['/api/chat', { model: 'm', messages: msg }],
+        'responses-offen': ['/responses', { model: 'm', stream: true, input: msg }],
+        'gemini-login': ['/v1internal:streamGenerateContent?alt=sse', { model: 'm', project: 'p', request: { contents: [{ role: 'user', parts: [{ text: 'x'.repeat(4000) }] }] } }],
+        'gemini-api': ['/v1beta/models/testmodell:streamGenerateContent?alt=sse', { contents: [{ role: 'user', parts: [{ text: 'x'.repeat(4000) }] }] }],
+      };
+      // Werkzeug -> was es spricht, mit welchen Anbietern
+      const lokal = ['ollama', 'lmstudio'];
+      const chatWolken = ['openai', 'openrouter', 'gemini', 'deepseek', 'groq', 'mistral', 'xai'];
+      const FAELLE = [
+        ['claude', 'anthropic-strom', [...lokal, 'abo', 'anthropic']],
+        ['codex', 'responses-strom', [...lokal, 'openai']],
+        ['codex', 'chat-strom', lokal],
+        ['opencode', 'chat-strom+usage', [...lokal, ...chatWolken]],
+        ['opencode', 'anthropic-strom', ['anthropic']],
+        ['qwen', 'chat-strom', [...lokal, ...chatWolken]],
+        ['glowline', 'chat-strom+usage', [...lokal, ...chatWolken]],
+        ['chat', 'chat-strom+usage', [...lokal, ...chatWolken]],
+        ['app', 'ollama-strom', ['ollama']],
+        ['app', 'chat-ganz', lokal],
+        ['artex', 'chat-strom', lokal],
+        ['claude', 'anthropic-ganz', lokal],
+        ['codex', 'responses-offen', ['chatgpt']],
+        ['gemini', 'gemini-login', ['google']],
+        ['gemini', 'gemini-api', ['googleapi']],
+      ];
+      const tabelle = [];
+      let nr = 0;
+      for (const [werkzeug, format, anbieter] of FAELLE) for (const b of anbieter) {
+        const tab = werkzeug === 'app' ? 'app~lt' + (++nr) : werkzeug === 'artex' ? 'artex' : werkzeug === 'chat' ? 'chat' : 'lt' + (++nr);
+        await js(`stats.delete(${JSON.stringify(tab)})`);
+        const sparVor = +(await js('gespartJetzt()'));
+        const [pfad, body] = FORMATE[format];
+        await frage(tab, b, pfad, format === 'gemini-api' ? body : { ...body, model: 'testmodell' });
+        await warte(250);
+        const m = JSON.parse(await js(`(() => { const m = stats.get(${JSON.stringify(tab)}); const e = m && m.letzte; return JSON.stringify(e ? { tps: e.tps, ttft: e.ttft, prefill: e.prefill, ein: e.eingabe, aus: e.ausgabe, status: e.status, model: m.model, runde: !!(m.runde && m.runde.ende) } : null); })()`));
+        const spar = +(await js('gespartJetzt()')) - sparVor;
+        const wolke = !lokal.includes(b);
+        const fehlt = [];
+        if (!m) fehlt.push('keine Messung');
+        else {
+          if (m.status !== 'ok') fehlt.push('status ' + m.status);
+          if (!(m.tps > 20) && !/ganz/.test(format)) fehlt.push('tok/s');
+          if (!(m.ttft > 0) && !/ganz/.test(format)) fehlt.push('first token');
+          if (!(m.ein > 0)) fehlt.push('prompt');
+          if (!(m.aus >= N * 0.9)) fehlt.push('output');
+          if (!m.runde) fehlt.push('turn');
+          if (!/testmodell/.test(m.model || '')) fehlt.push('modell');
+          if (!wolke && !(spar > 0)) fehlt.push('saved');
+          if (wolke && spar !== 0) fehlt.push('saved bei Cloud');
+        }
+        tabelle.push({ werkzeug, format, b, fehlt, m, spar: +spar.toFixed(5) });
+      }
+      cfg.backends = Object.assign(cfg.backends, altB); proxy.wolke = altWolke; proxy.vorLm = altLm; proxy.durch = altDurch;
+      fake.close();
+      const schlecht = tabelle.filter((x) => x.fehlt.length);
+      for (const x of schlecht) console.log('  LEISTE LUECKE', x.werkzeug, x.format, x.b, '->', x.fehlt.join(', '), JSON.stringify(x.m));
+      console.log('LEISTE ALLE ANBIETER', !schlecht.length && !ungefragtUsage ? 'ok' : 'FEHLT', tabelle.length + ' Faelle, ' + schlecht.length + ' mit Luecken, ungefragte Usage-Stuecke ' + ungefragtUsage);
+    }
     if (was.includes('knopfcheck')) {
       // Misst JEDEN sichtbaren Knopf / jedes Feld / Drop-down auf allen Seiten gegen den Standard (30px hoch, 8px rund)
       const messe = (wo) => js(`(() => {
@@ -3299,7 +3449,7 @@ async function testLauf(ordner) {
           const g = 'http://127.0.0.1:' + cfg.port + '/s/artex/';
           const soll = `1|${g}ollama/v1\n2|${g}lmstudio/v1\n3|https://api.openai.com/v1`;
           // Leiste in der ARTEX-Ansicht: Modell aus dem Standard-Profil, bevor ARTEX etwas fragt
-          const leiste = await js(`(() => { const a = ansicht; artexProfil = ${JSON.stringify(r1.profil)}; ansicht = 'artex'; zeichneLeiste(); const n = $('#modell-name').textContent + '|' + $('#tool-name').textContent; ansicht = a; artexProfil = null; zeichneLeiste(); return n; })()`);
+          const leiste = await js(`(() => { const a = ansicht, s = stats.get('artex'); stats.delete('artex'); artexProfil = ${JSON.stringify(r1.profil)}; ansicht = 'artex'; zeichneLeiste(); const n = $('#modell-name').textContent + '|' + $('#tool-name').textContent; ansicht = a; artexProfil = null; if (s) stats.set('artex', s); zeichneLeiste(); return n; })()`);
           console.log('ARTEX MESSEN', r1.ok && r1.geaendert === 2 && nach.replace(/\r/g, '') === soll && r2.geaendert === 0 && basis === JSON.stringify({ 1: '', 2: 'http://127.0.0.1:1235/v1' })
             && zurueck && danach.replace(/\r/g, '') === '1|-\n2|http://127.0.0.1:1235/v1\n3|https://api.openai.com/v1' && JSON.stringify(cfg.artexBasis) === '{}'
             && r1.profil && r1.profil.model === 'qwen-test' && r1.profil.backend === 'lmstudio' && /^qwen-test\|ARTEX$/.test(leiste) ? 'ok' : 'FEHLT',

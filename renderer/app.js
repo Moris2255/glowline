@@ -16,7 +16,7 @@ const TESTMODUS = new URLSearchParams(location.search).has('test');
 // Die Quantisierung steht ohnehin in der Info daneben, der volle Name im Tooltip.
 const QUANT_TAG = /^(i1-)?(UD-)?(I?Q\d[\w]*|F16|BF16|F32)$|^latest$/i;
 function anzeigeName(voll) {
-  let n = String(voll || '').replace(/^(ollama|lmstudio|abo|chatgpt|anthropic|openai|openrouter|gemini|deepseek|groq|mistral|xai),/, ''), quelle = '', tag = '';
+  let n = String(voll || '').replace(/^(ollama|lmstudio|abo|chatgpt|google|googleapi|anthropic|openai|openrouter|gemini|deepseek|groq|mistral|xai),/, ''), quelle = '', tag = '';
   const hf = /^hf\.co\/([^/]+)\/(.+)$/i.exec(n);
   if (hf) [, quelle, n] = hf;
   const i = n.lastIndexOf(':');
@@ -32,9 +32,9 @@ let ansicht = 'terminal'; // terminal | chat | studio
 // ARTEX freigegeben (25.11. vom Nutzer getestet). Auf false = wieder gesperrt, Shift+Klick oeffnet es trotzdem.
 const ARTEX_FREI = true;
 const imChat = () => ansicht === 'chat' || ansicht === 'studio'; // Studio nutzt das Chat-Modell fuer den Prompt-Helfer
-const BACKEND_NAME = { kette: 'Cloud chain', ollama: 'Ollama', lmstudio: 'LM Studio', abo: 'Claude subscription', chatgpt: 'ChatGPT account', anthropic: 'Anthropic API', openai: 'OpenAI API', openrouter: 'OpenRouter', gemini: 'Google Gemini', deepseek: 'DeepSeek', groq: 'Groq', mistral: 'Mistral', xai: 'xAI' };
+const BACKEND_NAME = { kette: 'Cloud chain', ollama: 'Ollama', lmstudio: 'LM Studio', abo: 'Claude subscription', chatgpt: 'ChatGPT account', google: 'Google account', googleapi: 'Gemini API', anthropic: 'Anthropic API', openai: 'OpenAI API', openrouter: 'OpenRouter', gemini: 'Google Gemini', deepseek: 'DeepSeek', groq: 'Groq', mistral: 'Mistral', xai: 'xAI' };
 const backendVon = (id) => (/^([a-z]+),/.exec(id || '') || [])[1] || 'ollama';
-const istWolkeId = (id) => /^(kette|abo|chatgpt|anthropic|openai|openrouter|gemini|deepseek|groq|mistral|xai),/.test(id || '');
+const istWolkeId = (id) => /^(kette|abo|chatgpt|google|googleapi|anthropic|openai|openrouter|gemini|deepseek|groq|mistral|xai),/.test(id || '');
 // Apps (Lastlook & Co.) und ARTEX haben eigene Messwerte: ihre Anfragen laufen unter "app~<id>" bzw. "artex" durch den Proxy
 const appKennung = () => (ansicht === 'apps' && appAktiv ? 'app~' + appAktiv : ansicht === 'artex' ? 'artex' : null);
 const aktiveKennung = () => appKennung() || (imChat() ? 'chat' : sitzung && sitzung.kennung);
@@ -2643,7 +2643,7 @@ function zeichneLeiste() {
   // Prompt / Kontext
   const inApp = !!appKennung();
   // ARTEX: bis zur ersten Anfrage das Modell aus seinem Standard-Profil zeigen
-  const modelId = inApp ? (m && m.model) || (ansicht === 'artex' && artexProfil && artexProfil.model ? (artexProfil.backend || 'lmstudio') + ',' + artexProfil.model : '') : imChat() ? aktuellesModell() || '' : sitzung && KONTO[sitzung.tool] ? '' : (sitzung && sitzung.tool !== 'shell' && sitzung.model) || (m && m.model) || '';
+  const modelId = inApp ? (m && m.model) || (ansicht === 'artex' && artexProfil && artexProfil.model ? (artexProfil.backend || 'lmstudio') + ',' + artexProfil.model : '') : imChat() ? aktuellesModell() || '' : sitzung && KONTO[sitzung.tool] ? (m && m.model) || '' : (sitzung && sitzung.tool !== 'shell' && sitzung.model) || (m && m.model) || '';
   const wolke = istWolkeId(modelId);
   const name = modelId.replace(/^[a-z]+,/, '');
   const backend = BACKEND_NAME[backendVon(modelId)] || 'Ollama';

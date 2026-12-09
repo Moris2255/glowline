@@ -11,7 +11,7 @@ const HOME = os.homedir();
 // Cloud-Anbieter. format: welches API-Format der Anbieter spricht; nurWerkzeug: nur in diesem Werkzeug nutzbar
 const WOLKEN = {
   abo: { name: 'Claude subscription', basis: 'https://api.anthropic.com', format: 'anthropic', nurWerkzeug: 'claude' },
-  chatgpt: { name: 'ChatGPT account', basis: null, format: 'responses', nurWerkzeug: 'codex' },
+  chatgpt: { name: 'ChatGPT account', basis: 'https://chatgpt.com/backend-api/codex', format: 'responses', nurWerkzeug: 'codex' },
   anthropic: { name: 'Anthropic API', basis: 'https://api.anthropic.com', format: 'anthropic', key: 'anthropic', link: 'https://console.anthropic.com/settings/keys' },
   openai: { name: 'OpenAI API', basis: 'https://api.openai.com', format: 'openai', key: 'openai', link: 'https://platform.openai.com/api-keys' },
   openrouter: { name: 'OpenRouter', basis: 'https://openrouter.ai/api', format: 'openai', key: 'openrouter', link: 'https://openrouter.ai/keys' },
