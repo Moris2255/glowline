@@ -64,6 +64,8 @@ const STANDARD = {
   preise: { name: 'Claude Sonnet', eingabe: 3, cache: 0.3, ausgabe: 15 },
   tokens: null, // gezaehlte Tokens { neu, cache, ausgabe }
   gespartAlt: 0, // Betrag aus Versionen vor 1.7 (damals direkt in $ gezaehlt)
+  startWerte: null, // { dollar, tokens, anfragen }: Startwerte fuer die Gesamtzahlen (Settings → System, 10× Tab)
+  helligkeit: 100, // Helligkeit der Oberflaeche in % (Settings → System)
   // ⚙ Settings → CLIs: Design je CLI ('' = das, was man im CLI selbst eingestellt hat) + Claude Code fuer lokale Modelle
   clis: {
     glowline: { design: 'glowline' },
@@ -1499,6 +1501,8 @@ ipcMain.handle('installer:stand', (_e, id) => installerStand(id));
 // Nacht-Warteschlange (nacht.js)
 // Stats-Seite (statistik.js)
 ipcMain.handle('statistik:stand', () => statistik.stand());
+ipcMain.handle('update:notizen', () => update.notizen());
+ipcMain.on('update:seite', () => { if (!process.env.GLOWLINE_TEST) shell.openExternal('https://github.com/Moris2255/glowline/releases/tag/v' + app.getVersion()); });
 ipcMain.on('statistik:zaehle', (_e, x) => statistik.zaehle(x));
 // Spracheingabe (hoeren.js, Parakeet auf dem Prozessor) – auch in Glowline Link
 ipcMain.handle('hoeren:stand', () => hoeren.stand());
@@ -3220,6 +3224,93 @@ async function testLauf(ordner) {
       const rest = fs.readdirSync(d).join(',');
       const ok = r.ok && r.integrationen.join() === 'claude,codex' && skill && nochmal.ok && !nochmal.neu.length && weg.ok && rest === 'eigen.txt';
       console.log('SPECKIT ECHT', ok ? 'ok' : 'FEHLT ' + JSON.stringify({ r, skill, nochmal, weg, rest, schritte }));
+    }
+    if (was.includes('system')) {
+      // Settings → System: Helligkeit, Version/Updates, Release Notes, versteckte Startwerte (10× Tab)
+      await js(`oeffneEinstellungen('system')`); await warte(1500);
+      const sys = JSON.parse(await js(`JSON.stringify({ nav: !!document.querySelector('.bib-tabs button[data-tab="system"]'), gruppen: [...document.querySelectorAll('#einst .m-gruppe')].map((g) => g.textContent), regler: !!document.querySelector('#einst .helligkeit-regler input'), notizen: (document.querySelector('#einst .einst-notizen') || {}).innerText || '' })`));
+      console.log('SYSTEM SEITE', sys.nav && sys.regler && /^Display\|Version & updates\|What’s new in \d+\.\d+\.\d+$/.test(sys.gruppen.join('|')) && /Settings has a System page/.test(sys.notizen) && /tokens per second/.test(sys.notizen) ? 'ok' : 'FEHLT', JSON.stringify(sys));
+      await bild('sys-1-seite');
+      await js(`zeigeTab('allgemein')`); await warte(500);
+      const allg = await js(`[...document.querySelectorAll('#einst .m-gruppe')].map((g) => g.textContent).join('|')`);
+      console.log('SYSTEM UPDATES UMGEZOGEN', !/Updates|Version/.test(allg) ? 'ok' : 'FEHLT', allg);
+      await js(`zeigeTab('system')`); await warte(700);
+      const hell = await js(`(() => { const r = document.querySelector('#einst .helligkeit-regler input'); r.value = 120; r.dispatchEvent(new Event('input')); r.dispatchEvent(new Event('change')); const a = document.documentElement.style.filter + '|' + cfg.helligkeit + '|' + document.querySelector('#einst .helligkeit-regler .durchsicht-zahl').textContent; r.value = 100; r.dispatchEvent(new Event('input')); r.dispatchEvent(new Event('change')); return a + '|' + (document.documentElement.style.filter || 'leer'); })()`);
+      console.log('SYSTEM HELLIGKEIT', hell === 'brightness(1.2)|120|120 %|leer' ? 'ok' : 'FEHLT', hell);
+      // 9× Tab: noch nichts, 10×: Startwerte sichtbar
+      const tab = (n) => js(`(() => { for (let i = 0; i < ${n}; i++) document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true })); return !!document.querySelector('#einst .einst-start'); })()`);
+      const neun = await tab(9); await warte(1700);
+      const nachPause = await tab(9); await warte(100);
+      const zehn = await tab(1); await warte(400);
+      console.log('SYSTEM GEHEIM', !neun && !nachPause && zehn ? 'ok' : 'FEHLT', JSON.stringify({ neun, nachPause, zehn }));
+      await bild('sys-2-geheim');
+      const vorher = +(await js(`gespartJetzt()`));
+      const tokVorher = await js(`(zeigeTab('stats'), new Promise((r) => setTimeout(() => r([...document.querySelectorAll('.stats-karte')].slice(0, 3).map((k) => k.querySelector('b').textContent).join('|')), 900)))`);
+      await js(`zeigeTab('system')`); await warte(600);
+      // nach Seitenwechsel bleibt es offen (erst beim Schliessen der Settings wieder weg)
+      const nochDa = await js(`!!document.querySelector('#einst .einst-start')`);
+      await js(`(() => { const set = (f, v) => { const e = document.querySelector('#einst .start-feld[data-feld="' + f + '"]'); e.value = v; e.dispatchEvent(new Event('change')); }; set('dollar', 1000); set('tokens', 2000000); set('anfragen', 50); })()`);
+      await warte(300);
+      const nachher = +(await js(`gespartJetzt()`));
+      const leiste = await js(`document.querySelector('#gespart').textContent`);
+      const tokNach = await js(`(zeigeTab('stats'), new Promise((r) => setTimeout(() => r([...document.querySelectorAll('.stats-karte')].slice(0, 3).map((k) => k.querySelector('b').textContent).join('|')), 900)))`);
+      const st = statistik.stand().start;
+      console.log('SYSTEM STARTWERTE', nochDa && Math.abs(nachher - vorher - 1000) < 0.001 && /1[\d.,]*\d\s?\$/.test(leiste) && tokNach !== tokVorher && st.dollar === 1000 && st.tokens === 2e6 && st.anfragen === 50 ? 'ok' : 'FEHLT', JSON.stringify({ nochDa, vorher, nachher, leiste, tokVorher, tokNach, st }));
+      await js(`zeigeTab('system')`); await warte(600);
+      await js(`[...document.querySelectorAll('#einst .einst-start .anp-knopf')].pop().click()`); await warte(300);
+      const zurueck = +(await js(`gespartJetzt()`));
+      await js(`schliesseBib()`); await warte(300);
+      await js(`oeffneEinstellungen('system')`); await warte(800);
+      const wiederZu = await js(`!document.querySelector('#einst .einst-start')`);
+      console.log('SYSTEM ZURUECK', Math.abs(zurueck - vorher) < 0.001 && !cfg.startWerte && wiederZu ? 'ok' : 'FEHLT', JSON.stringify({ zurueck, vorher, wiederZu }));
+      await js(`schliesseBib()`);
+
+      // Apps: eigener Glowline-Port als Ollama-Adresse, gemessen wie die Coding-Werkzeuge
+      const http = require('http');
+      const altOllama = cfg.backends.ollama;
+      const fake = http.createServer((q, r) => {
+        let b = ''; q.on('data', (d) => (b += d)); q.on('end', () => {
+          if (q.url === '/api/tags') { r.setHeader('content-type', 'application/json'); return r.end('{"models":[{"name":"gemma-test:4b"}]}'); }
+          const j = JSON.parse(b || '{}');
+          if (q.url === '/api/chat' && j.stream !== false) {
+            r.setHeader('content-type', 'application/x-ndjson');
+            let i = 0;
+            const t = setInterval(() => {
+              if (i < 20) { r.write(JSON.stringify({ model: j.model, message: { role: 'assistant', content: 'w' + i + ' ' }, done: false }) + '\n'); i++; return; }
+              clearInterval(t);
+              r.end(JSON.stringify({ model: j.model, message: { role: 'assistant', content: '' }, done: true, prompt_eval_count: 321, eval_count: 40, eval_duration: 800000000 }) + '\n');
+            }, 25);
+            return;
+          }
+          if (q.url === '/api/chat') { r.setHeader('content-type', 'application/json; charset=utf-8'); return r.end(JSON.stringify({ model: j.model, message: { content: 'ok' }, done: true, prompt_eval_count: 100, eval_count: 10, eval_duration: 250000000 })); }
+          r.statusCode = 404; r.end();
+        });
+      });
+      await new Promise((ok) => fake.listen(0, '127.0.0.1', ok));
+      cfg.backends.ollama = 'http://127.0.0.1:' + fake.address().port;
+      const enden = [];
+      const hoer = (x) => { if (x.tab === 'app~systest' && x.phase === 'ende') enden.push(x); };
+      proxy.on('stat', hoer);
+      const tor = await proxy.appTor('app~systest');
+      const umg = await apps.llmUmgebung('systest');
+      const kostenVorher = await js(`JSON.stringify(kostenBereich('apps').tokens)`);
+      const tags = await fetch('http://127.0.0.1:' + tor + '/api/tags').then((r) => r.json()).catch((e) => ({ fehler: e.message }));
+      const strom = await fetch('http://127.0.0.1:' + tor + '/api/chat', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ model: 'gemma-test:4b', messages: [{ role: 'user', content: 'hi' }] }) }).then((r) => r.text());
+      const ganz = await fetch('http://127.0.0.1:' + tor + '/api/chat', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ model: 'gemma-test:4b', stream: false, messages: [{ role: 'user', content: 'hi' }] }) }).then((r) => r.json());
+      await warte(500);
+      const e1 = enden[0] || {}, e2 = enden[1] || {};
+      console.log('APPS PORT MISST', tags.models && strom.split('\n').filter(Boolean).length === 21 && ganz.message && ganz.message.content === 'ok'
+        && e1.status === 'ok' && e1.eingabe === 321 && e1.ausgabe === 40 && Math.abs(e1.tps - 50) < 0.01 && e1.model === 'gemma-test:4b' && e1.backend === 'ollama'
+        && e2.eingabe === 100 && e2.ausgabe === 10 && Math.abs(e2.tps - 40) < 0.01
+        && umg.OLLAMA_HOST === 'http://127.0.0.1:' + tor && umg.LASTLOOK_OLLAMA === umg.OLLAMA_HOST && umg.GLOWLINE_LLM_URL === umg.OLLAMA_HOST + '/v1' && (await proxy.appTor('app~systest')) === tor ? 'ok' : 'FEHLT',
+        JSON.stringify({ tor, tags, zeilen: strom.split('\n').filter(Boolean).length, e1, e2, umg: umg.OLLAMA_HOST }));
+      // Leiste in der App-Ansicht zeigt die Werte der App, "Saved" zaehlt im Bereich Apps
+      const app1 = JSON.parse(await js(`(() => { const a = ansicht, b = appAktiv; ansicht = 'apps'; appAktiv = 'systest'; zeichneLeiste(); const r = { tps: $('#tps').textContent, info: $('#modell-info').textContent, werkzeug: $('#tool-name').textContent, kosten: kostenBereich('apps').tokens, bereich: kostenBereichFuer({ tab: 'app~x' }) + '/' + kostenBereichFuer({ tab: 'artex' }) }; ansicht = a; appAktiv = b; zeichneLeiste(); return JSON.stringify(r); })()`));
+      const kv = JSON.parse(kostenVorher);
+      console.log('APPS LEISTE', /^40(.0)?$/.test(app1.tps) && /gemma-test:4b/.test(app1.info) && app1.werkzeug === 'Apps' && app1.kosten.ausgabe === kv.ausgabe + 50 && app1.bereich === 'apps/apps' ? 'ok' : 'FEHLT', JSON.stringify(app1), kostenVorher);
+      proxy.off('stat', hoer);
+      cfg.backends.ollama = altOllama;
+      fake.close();
     }
     if (was.includes('apps')) {
       // Erraten womit ein Projekt startet (Node/Python/Go/statisch) + GitHub-Link pruefen
@@ -5177,7 +5268,7 @@ function terminalStarten() {
     // "Saved costs" genau wie unten im Fenster; ohne Fenster die Summe der Stats-Seite
     gespart: async () => {
       try { if (win && !win.isDestroyed()) return +(await win.webContents.executeJavaScript('gespartJetzt()')) || 0; } catch {}
-      return Object.values(statistik.stand().tage || {}).reduce((a, t) => a + (t.dollar || 0), 0);
+      return statistik.start().dollar + Object.values(statistik.stand().tage || {}).reduce((a, t) => a + (t.dollar || 0), 0);
     },
     frage: (tab, f) => { if (/^t\d+$/.test(tab)) blase.frage(tab, f); },
     // gl im Tab hat ein Modell festgelegt (/model, /auto oder unten rechts): merken + Knopf im Fenster nachziehen
@@ -5229,6 +5320,7 @@ if (!process.env.GLOWLINE_TEST && !app.requestSingleInstanceLock()) {
     try { fs.rmSync(tabOrdner(), { recursive: true, force: true }); } catch {} // Dateien je Agent vom letzten Mal
     ladeConfig();
     statistik.init(path.dirname(cfgPfad));
+    statistik.setzeStart(() => cfg.startWerte);
     update.init({
       version: app.getVersion(), link: LINK_APP, cfg: () => cfg, sende, ladeDatei: studio.ladeDatei, test: !!process.env.GLOWLINE_TEST,
       ordner: process.env.GLOWLINE_TEST ? path.join(process.env.GLOWLINE_TEST, 'update') : path.join(app.getPath('userData'), 'update'),
@@ -5297,7 +5389,7 @@ if (!process.env.GLOWLINE_TEST && !app.requestSingleInstanceLock()) {
       setTimeout(() => { cfg.obsidianVersuch = Date.now(); speichereConfig(); gehirn.obsidianInstallieren(); }, 15000);
     }
     artex.init({ cfg: () => cfg, setCfg: speichereConfig, userData: app.getPath('userData') });
-    apps.init({ cfg: () => cfg, setCfg: speichereConfig, userData: app.getPath('userData') });
+    apps.init({ cfg: () => cfg, setCfg: speichereConfig, userData: app.getPath('userData'), tor: (id) => proxy && proxy.appTor('app~' + id) });
     addons.init({ userData: app.getPath('userData') });
     // Einmal am Tag still nachsehen, ob eigene Apps eine neue Version auf GitHub haben – nur Hinweis, nichts wird geaendert
     if (!gt) setTimeout(() => apps.pruefeAlle(20 * 3600e3).then((l) => { if (l.length) sende('apps-updates', l.map((a) => a.name)); }).catch(() => {}), 45000);

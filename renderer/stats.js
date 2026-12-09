@@ -48,9 +48,11 @@ async function zeichneStats() {
 
   const karten = elem('div', 'stats-karten');
   const karte = (titel, wert, extra, cls) => { const k = elem('div', 'stats-karte' + (cls ? ' ' + cls : '')); k.append(elem('small', null, titel), elem('b', null, wert)); if (extra) k.appendChild(elem('small', null, extra)); karten.appendChild(k); };
-  karte('Tokens on your PC', statZahl(Math.max(tokensGesamt, summe((t) => t.tokens))), 'today ' + statZahl(heuteT.tokens || 0));
-  karte('Saved', Math.max(gespartJetzt(), summe((t) => t.dollar)).toFixed(2) + ' $', 'today ' + (heuteT.dollar || 0).toFixed(2) + ' $');
-  karte('Requests', statZahl(summe((t) => t.anfragen)), 'today ' + statZahl(heuteT.anfragen || 0));
+  // Startwerte (Settings → System) kommen zu den Gesamtzahlen dazu, nicht zu "today"
+  const sw = startWerte();
+  karte('Tokens on your PC', statZahl(Math.max(tokensGesamt, summe((t) => t.tokens)) + sw.tokens), 'today ' + statZahl(heuteT.tokens || 0));
+  karte('Saved', (Math.max(gespartJetzt() - sw.dollar, summe((t) => t.dollar)) + sw.dollar).toFixed(2) + ' $', 'today ' + (heuteT.dollar || 0).toFixed(2) + ' $');
+  karte('Requests', statZahl(summe((t) => t.anfragen) + sw.anfragen), 'today ' + statZahl(heuteT.anfragen || 0));
   karte('Current streak', serien.aktuell + (serien.aktuell === 1 ? ' day' : ' days'), 'longest ' + serien.laengste);
   karte('Active days', String(serien.aktiv), 'since you started counting');
   karte('Favourite model', top[0] ? top[0][0].replace(/:latest$/, '') : '–', top[0] ? statZahl(top[0][1]) + ' tokens' : 'nothing yet', 'text');
@@ -115,6 +117,6 @@ async function zeichneStats() {
     }
     box.appendChild(l);
   }
-  box.appendChild(elem('p', 'stats-hinweis', 'Counts everything your local models answer in Glowline (Claude Code, Codex, OpenCode, Cowork …) and what the Studio makes. Cloud models aren’t counted – they cost money. Everything stays on this PC.'
+  box.appendChild(elem('p', 'stats-hinweis', 'Counts everything your local models answer in Glowline (Claude Code, Codex, OpenCode, Cowork, your apps …) and what the Studio makes. Cloud models aren’t counted – they cost money. Everything stays on this PC.'
     + (Object.keys(tage).length <= 2 ? ' The daily activity is recorded from version 5.0 on, so the map fills up from today.' : '')));
 }

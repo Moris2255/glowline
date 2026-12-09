@@ -1598,6 +1598,7 @@ function usageZeilen(st) {
   const tage = st.tage || {}, h = tage[st.heute] || {};
   const alle = { tokens: 0, anfragen: 0, dollar: 0 };
   for (const t of Object.values(tage)) for (const k in alle) alle[k] += t[k] || 0;
+  for (const k in alle) alle[k] += (st.start && +st.start[k]) || 0; // Startwerte aus Settings → System
   const min = Math.max(1, Math.round((Date.now() - S.sitzung.start) / 60000));
   const n = S.sitzung.nachrichten, g = st.gpu;
   const zeile = (k, v) => '  ' + f(C.text, k.padEnd(12)) + v;

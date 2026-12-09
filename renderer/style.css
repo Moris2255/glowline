@@ -853,6 +853,16 @@ body.link-app #bib-express { display: none !important; }
 .einst-text small.einst-pfad { font: 11.5px var(--mono); }
 .einst-zeile select { flex: none; width: 210px; font-size: 13px; padding: 6px 8px; border-radius: 8px; border: 1px solid var(--linie); background: var(--bg3); color: var(--text); }
 .einst-zeile .anp-knopf { flex: none; }
+/* Settings → System: Release Notes der installierten Version + versteckte Startwerte */
+.einst-notizen { padding: 12px 16px 14px; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; font-size: 13px; color: var(--text); }
+.einst-notizen > small { color: var(--sehrleise); font-size: 12px; }
+.einst-notizen b { font-weight: 500; font-size: 13px; margin-top: 6px; }
+.einst-notizen b:first-child { margin-top: 0; }
+.einst-notizen ul { margin: 0; padding-left: 18px; color: var(--leise); font-size: 12.5px; line-height: 1.5; }
+.einst-notizen .anp-knopf { margin-top: 10px; }
+.start-feld { flex: none; box-sizing: border-box; width: 210px; height: 30px; font: 13px var(--mono); padding: 0 10px; border-radius: 8px; border: 1px solid var(--linie); background: var(--bg3); color: var(--text); text-align: right; }
+.start-feld::-webkit-inner-spin-button, .start-feld::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+.start-feld:focus { outline: none; border-color: var(--leise); }
 .einst-karte .einst-liste { min-height: 44px; padding: 7px 16px; gap: 10px; cursor: pointer; }
 .einst-karte .einst-liste span { flex: 1; font-size: 13.5px; }
 .einst-karte .einst-liste:hover { background: var(--bg3); }

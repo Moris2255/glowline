@@ -30,7 +30,7 @@ function holeOhneFrist(url, { method = 'GET', headers = {}, body, signal } = {})
 // Ping nach so viel Stille (ms); im Selbsttest kuerzer (proxy.pingMs)
 const PING_LOKAL = 20000;
 
-const GEMESSEN = new Set(['/v1/messages', '/v1/responses', '/v1/chat/completions', '/v1/completions']);
+const GEMESSEN = new Set(['/v1/messages', '/v1/responses', '/v1/chat/completions', '/v1/completions', '/api/chat', '/api/generate']);
 const WEG_ANFRAGE = new Set(['host', 'content-length', 'connection', 'accept-encoding']);
 const WEG_ANTWORT = new Set(['content-encoding', 'content-length', 'transfer-encoding', 'connection']);
 
@@ -140,6 +140,30 @@ class StatsProxy extends EventEmitter {
     });
   }
 
+  // Eigener Port fuer eine App (Lastlook & Co.): die App bekommt ihn als Ollama-Adresse (OLLAMA_HOST usw.).
+  // Alles, was dort ankommt, laeuft durch denselben Mess-Proxy – unter der Kennung der App, damit Glowline
+  // Tokens pro Sekunde und "Saved" auch fuer Apps zeigt. Ollama-eigene Pfade (/api/...) gehen zu Ollama.
+  appTor(kennung) {
+    this.tore = this.tore || new Map();
+    if (this.tore.has(kennung)) return this.tore.get(kennung);
+    const p = new Promise((ok, fehler) => {
+      const srv = http.createServer((q, s) => {
+        const pfad = String(q.url || '/');
+        q.url = '/s/' + encodeURIComponent(kennung) + '/' + (pfad.startsWith('/api/') ? 'ollama' : 'auto') + pfad;
+        this.handle(q, s).catch((err) => {
+          if (!s.headersSent) s.writeHead(502, { 'content-type': 'application/json' });
+          s.end(JSON.stringify({ error: 'Glowline: ' + err.message }));
+        });
+      });
+      srv.requestTimeout = 0;
+      srv.headersTimeout = 0;
+      srv.on('error', (e) => { this.tore.delete(kennung); fehler(e); });
+      srv.listen(0, '127.0.0.1', () => ok(srv.address().port));
+    });
+    this.tore.set(kennung, p);
+    return p;
+  }
+
   async handle(req, res) {
     const z = { frei: null };
     try { return await this.anfrage(req, res, z); } finally { if (z.frei) z.frei(); }
@@ -153,7 +177,7 @@ class StatsProxy extends EventEmitter {
     const url = new URL(req.url, 'http://lokal');
     let pfad = url.pathname, tab = null, backend = 'auto';
     const s = /^\/s\/([^/]+)\/([^/]+)(\/.*)?$/.exec(pfad);
-    if (s) { tab = s[1]; backend = s[2]; pfad = s[3] || '/'; }
+    if (s) { tab = decodeURIComponent(s[1]); backend = s[2]; pfad = s[3] || '/'; }
     if (backend === 'auto') backend = this.cfg.defaultBackend || 'ollama';
 
     const roh = await liesKoerper(req);
@@ -261,6 +285,8 @@ class StatsProxy extends EventEmitter {
     if (!oben.body) { res.end(); if (st) this.beende(st, oben.ok ? 'ok' : 'fehler'); return; }
 
     const strom = (oben.headers.get('content-type') || '').includes('event-stream');
+    // Ollamas eigenes Format (/api/chat, /api/generate) streamt eine JSON-Zeile pro Stueck statt SSE
+    const zeilen = !strom && (oben.headers.get('content-type') || '').includes('ndjson');
     const dec = new TextDecoder();
     let puffer = '', ganz = '';
     // Lebenszeichen: LM Studio schickt einen Werkzeug-Aufruf (z. B. Write mit einer ganzen Datei) erst, wenn er fertig ist –
@@ -295,13 +321,14 @@ class StatsProxy extends EventEmitter {
         if (ping) ende = (ende + Buffer.from(stueck).toString('latin1')).slice(-4);
         if (!st) continue;
         const text = dec.decode(stueck, { stream: true });
-        if (strom && oben.ok) {
+        if ((strom || zeilen) && oben.ok) {
           puffer += text;
           let i;
           while ((i = puffer.indexOf('\n')) >= 0) {
             const zeile = puffer.slice(0, i).trim();
             puffer = puffer.slice(i + 1);
-            if (zeile.startsWith('data:')) this.ereignis(st, zeile.slice(5).trim());
+            if (strom && zeile.startsWith('data:')) this.ereignis(st, zeile.slice(5).trim());
+            else if (zeilen && zeile) this.ereignis(st, zeile);
           }
         } else if (ganz.length < 4e6) ganz += text;
       }
@@ -315,7 +342,8 @@ class StatsProxy extends EventEmitter {
     res.end();
     if (!st) return;
     if (!oben.ok) return this.beende(st, 'fehler', fehlerText(ganz) || `HTTP ${oben.status}`);
-    if (!strom && ganz) { try { this.verbrauch(st, JSON.parse(ganz).usage); } catch {} }
+    if (zeilen && puffer.trim()) this.ereignis(st, puffer.trim());
+    if (!strom && !zeilen && ganz) { try { const j = JSON.parse(ganz); this.verbrauch(st, j.usage || ollamaVerbrauch(st, j)); } catch {} }
     this.beende(st, 'ok');
   }
 
@@ -375,6 +403,11 @@ class StatsProxy extends EventEmitter {
       const dl = d.choices[0] && (d.choices[0].delta || d.choices[0]);
       if (dl && (dl.content || dl.reasoning || dl.reasoning_content || dl.tool_calls || dl.text)) token = true;
       if (d.usage) this.verbrauch(st, d.usage);
+    } else if ('done' in d && (d.message || 'response' in d)) {
+      // Ollama-eigenes Format: { message: { content }, done } bzw. { response, done }, am Ende die Zaehler
+      const m = d.message || {};
+      if (m.content || m.thinking || (m.tool_calls && m.tool_calls.length) || d.response || d.thinking) token = true;
+      if (d.done) this.verbrauch(st, ollamaVerbrauch(st, d));
     }
     if (token) this.tick(st);
     if (st.sicht && this.sicht) { try { this.sicht.lies(st, d); } catch {} }
@@ -405,7 +438,7 @@ class StatsProxy extends EventEmitter {
     // Nur wenn wirklich Token fuer Token gestreamt wurde, ist (Tokens / Streamzeit) die echte Geschwindigkeit.
     // Kommt z. B. ein Tool-Aufruf am Stueck, waere das Zeitfenster winzig -> unrealistische Spitzen.
     const fenster = (ende - (st.erstes || ende)) / 1000;
-    const dekodier = st.erstes && st.deltas >= 8 && fenster >= 0.5 && st.deltas >= aus * 0.7
+    const dekodier = st.olTps ? st.olTps : st.erstes && st.deltas >= 8 && fenster >= 0.5 && st.deltas >= aus * 0.7
       ? (Math.max(aus, st.deltas) - 1) / fenster
       : null;
     this.emit('stat', {
@@ -416,6 +449,13 @@ class StatsProxy extends EventEmitter {
       prefill: st.neu > 32 && ttft ? st.neu / ttft : null,
     });
   }
+}
+
+// Ollamas eigene Zaehler (prompt_eval_count / eval_count) ins OpenAI-Format; dazu Ollamas eigene, genaue Geschwindigkeit
+function ollamaVerbrauch(st, d) {
+  if (!d || d.eval_count == null) return null;
+  if (d.eval_duration > 0 && d.eval_count >= 8) st.olTps = d.eval_count / (d.eval_duration / 1e9);
+  return { prompt_tokens: d.prompt_eval_count || 0, completion_tokens: d.eval_count || 0 };
 }
 
 function fehlerText(roh) {

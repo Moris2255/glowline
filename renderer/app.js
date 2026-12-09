@@ -35,7 +35,9 @@ const imChat = () => ansicht === 'chat' || ansicht === 'studio'; // Studio nutzt
 const BACKEND_NAME = { kette: 'Cloud chain', ollama: 'Ollama', lmstudio: 'LM Studio', abo: 'Claude subscription', chatgpt: 'ChatGPT account', anthropic: 'Anthropic API', openai: 'OpenAI API', openrouter: 'OpenRouter', gemini: 'Google Gemini', deepseek: 'DeepSeek', groq: 'Groq', mistral: 'Mistral', xai: 'xAI' };
 const backendVon = (id) => (/^([a-z]+),/.exec(id || '') || [])[1] || 'ollama';
 const istWolkeId = (id) => /^(kette|abo|chatgpt|anthropic|openai|openrouter|gemini|deepseek|groq|mistral|xai),/.test(id || '');
-const aktiveKennung = () => (imChat() ? 'chat' : sitzung && sitzung.kennung);
+// Apps (Lastlook & Co.) und ARTEX haben eigene Messwerte: ihre Anfragen laufen unter "app~<id>" bzw. "artex" durch den Proxy
+const appKennung = () => (ansicht === 'apps' && appAktiv ? 'app~' + appAktiv : ansicht === 'artex' ? 'artex' : null);
+const aktiveKennung = () => appKennung() || (imChat() ? 'chat' : sitzung && sitzung.kennung);
 let liste = null; // Modell-Liste
 let status = { loaded: [] };
 let sitzung = null; // { id, kennung, tool, model, cwd, beendet }
@@ -479,6 +481,21 @@ $('#vl-suche').addEventListener('keydown', (e) => {
   else if (e.key === 'Enter') { const z = $('#vl-liste .vl-zeile'); if (z) z.click(); }
 });
 // Strg+Shift+H blendet den Verlauf ein/aus (auch aus dem Terminal heraus)
+// Settings → System: 10× Tab hintereinander (hoechstens 1,5 s Pause) zeigt die versteckten Startwerte
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Tab' || e.ctrlKey || e.altKey || e.metaKey || !einstOffen() || bibTab !== 'system' || geheimOffen) return;
+  const jetzt = Date.now();
+  tabZaehler = jetzt - tabZeit < 1500 ? tabZaehler + 1 : 1;
+  tabZeit = jetzt;
+  if (tabZaehler < 10) return;
+  e.preventDefault();
+  tabZaehler = 0;
+  geheimOffen = true;
+  zeichneEinstellungen();
+  const g = document.querySelector('#einst .einst-start');
+  if (g) g.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  hinweis('Starting balance unlocked', 3000);
+}, true);
 document.addEventListener('keydown', (e) => {
   if (e.ctrlKey && e.shiftKey && !e.altKey && e.key.toLowerCase() === 'h') { e.preventDefault(); verlaufUmschalten(); }
   // Strg+Shift+N: neuer Agent · Strg+1–9: zu Agent 1–9 wechseln. Nicht Strg+Alt: das ist AltGr – damit tippt man
@@ -685,10 +702,13 @@ function kurzPfad(p, max = 40) {
   while (t.length > 1 && aus.length + t[t.length - 1].length + 1 <= max) aus = t.pop() + '\\' + aus;
   return (t.length > 1 ? t[0] + '\\…\\' : t.length ? t[0] + '\\' : '') + aus;
 }
+let notizStand = null; // Release Notes der installierten Version (Settings → System)
+let geheimOffen = false, tabZaehler = 0, tabZeit = 0; // 10× Tab auf Settings → System: Startwerte zeigen
 // Einstellungs-Seiten im grossen Fenster (Seitenleiste: General, Agents & tools, Glowline Brain)
-const EINST_SEITEN = { allgemein: 'General', agenten: 'Agents & tools', clis: 'CLIs' };
+const EINST_SEITEN = { allgemein: 'General', agenten: 'Agents & tools', clis: 'CLIs', system: 'System' };
 const EINST_INFO = {
-  allgemein: 'How Glowline starts, how its window looks and closes, the bubble, voice input and updates.',
+  allgemein: 'How Glowline starts, how its window looks and closes, the bubble and voice input.',
+  system: 'How bright Glowline is, which version you have, what changed in it and where to update.',
   agenten: 'Where the agents work, what they remember, the Glowline Brain and what the tool menu shows.',
   clis: 'How each coding tool looks in its Glowline tab. Themes only apply inside Glowline – your own settings in the tools stay as they are.',
 };
@@ -755,7 +775,13 @@ function zeichneEinstellungen() {
     gruppe('Voice');
     hoerenMenueZeile(zeile);
 
-    gruppe('Updates');
+  }
+
+  if (teil === 'system') {
+    gruppe('Display');
+    zeile('Brightness', 'Makes the whole Glowline window brighter or darker – only Glowline, your screen stays as it is', helligkeitRegler()).classList.add('einst-helligkeit');
+
+    gruppe('Version & updates');
     zeile('Updates', 'Automatic: downloads in the background – Glowline always asks before it restarts',
       auswahl('updates', [['auto', 'Automatic'], ['fragen', 'Just tell me'], ['aus', 'Off']], cfg.updates || 'auto',
         (n) => 'Updates: ' + n + (n === 'Automatic' ? ' – downloads in the background, asks before installing' : '')));
@@ -771,6 +797,51 @@ function zeichneEinstellungen() {
     });
     const installK = updStand && updStand.neu ? knopf(updStand.bereit ? 'Restart & update' : 'Update', null, () => $('#update-chip').click()) : null;
     zeile('Glowline ' + v, neuText, installK, updK);
+
+    // Was hat sich in dieser Version geaendert (Release Notes der installierten Version)
+    gruppe('What’s new in ' + v).classList.add('einst-neu');
+    const neuBox = elem('div', 'einst-notizen');
+    karte.appendChild(neuBox);
+    if (!notizStand) {
+      neuBox.appendChild(elem('small', null, 'Loading the release notes…'));
+      window.api.updateNotizen().then((n) => { notizStand = n; if (einstOffen() && bibTab === 'system') zeichneEinstellungen(); }).catch(() => {});
+    } else if (!notizStand.punkte.length) neuBox.appendChild(elem('small', null, notizStand.fehler || 'No release notes for this version'));
+    else {
+      let ul = null;
+      for (const p of notizStand.punkte) {
+        if (/^\s+– /.test(p)) { if (!ul) ul = neuBox.appendChild(elem('ul')); ul.appendChild(elem('li', null, p.replace(/^\s+– /, ''))); }
+        else { neuBox.appendChild(elem('b', null, p)); ul = null; }
+      }
+    }
+    const ganz = knopf('All release notes', 'Open the release notes of this version on GitHub', () => window.api.updateSeite());
+    neuBox.appendChild(ganz);
+
+    // Versteckt: 10× Tab auf dieser Seite – Startwerte fuer "Saved", Tokens und Anfragen (zaehlen ueberall zu den Gesamtzahlen dazu)
+    if (geheimOffen) {
+      gruppe('Starting balance').classList.add('einst-start');
+      const sw = startWerte();
+      const feld = (schl, titel, unter, schritt) => {
+        const f = elem('input', 'start-feld');
+        Object.assign(f, { type: 'number', min: 0, step: schritt, value: sw[schl] || '' });
+        f.placeholder = '0';
+        f.dataset.feld = schl;
+        f.addEventListener('change', () => {
+          const n = Math.max(0, Math.min(schl === 'dollar' ? 1e7 : 1e13, +f.value || 0));
+          cfg.startWerte = { ...startWerte(), [schl]: n };
+          window.api.setConfig({ startWerte: cfg.startWerte });
+          zeichneLeiste();
+          if (typeof zeichneStats === 'function' && bibTab === 'stats') zeichneStats();
+          hinweis(titel + ' starts at ' + (schl === 'dollar' ? n.toFixed(2) + ' $' : zahl(n)) + ' – your own use is added on top', 3500);
+        });
+        zeile(titel, unter, f);
+      };
+      feld('dollar', 'Saved', 'Starting amount in $ – everything you save from now on is added to it', 0.01);
+      feld('tokens', 'Tokens', 'Starting number of tokens on your PC', 1000);
+      feld('anfragen', 'Requests', 'Starting number of requests', 1);
+      zeile('Reset', 'Back to only what you really used', knopf('Reset', 'Set all starting values back to 0', () => {
+        cfg.startWerte = null; window.api.setConfig({ startWerte: null }); zeichneLeiste(); zeichneEinstellungen(); hinweis('Starting balance reset');
+      }));
+    }
   }
 
   if (teil === 'agenten') {
@@ -1773,6 +1844,30 @@ function durchsichtAnwenden(wert = durchsichtWert()) {
     if ((t.options.theme.background === '#00000000') !== an) t.options.theme = { ...THEMA, background: an ? '#00000000' : THEMA.background };
   }
 }
+// Einstellung "Brightness" (Settings → System, 60–140 %): Filter auf dem Wurzel-Element (nur dort aendert ein Filter
+// nichts an fest positionierten Menues). 100 % = gar kein Filter.
+const helligkeitWert = () => Math.max(60, Math.min(140, Math.round(+cfg.helligkeit || 100)));
+function helligkeitAnwenden(wert = helligkeitWert()) {
+  document.documentElement.style.filter = wert === 100 ? '' : `brightness(${wert / 100})`;
+}
+function helligkeitRegler() {
+  const box = elem('div', 'durchsicht-regler helligkeit-regler');
+  const r = elem('input');
+  Object.assign(r, { type: 'range', min: 60, max: 140, step: 5, value: helligkeitWert() });
+  const zahl = elem('span', 'durchsicht-zahl');
+  const zeig = () => { r.style.setProperty('--wert', ((r.value - 60) / 80 * 100) + '%'); zahl.textContent = r.value + ' %'; };
+  r.addEventListener('input', () => { zeig(); helligkeitAnwenden(+r.value); });
+  r.addEventListener('change', () => {
+    cfg.helligkeit = +r.value;
+    window.api.setConfig({ helligkeit: cfg.helligkeit });
+    hinweis('Brightness: ' + cfg.helligkeit + ' %', 2500);
+  });
+  // Doppelklick: zurueck auf 100 %
+  r.addEventListener('dblclick', () => { r.value = 100; zeig(); helligkeitAnwenden(100); cfg.helligkeit = 100; window.api.setConfig({ helligkeit: 100 }); });
+  zeig();
+  box.append(r, zahl);
+  return box;
+}
 const durchsichtHinweis = () => (durchsichtWert() && cfg.durchsichtArt !== 'blur' && !document.body.classList.contains('fenster-klar') ? ' – restart Glowline to see the desktop through it' : '');
 // Schieber wie bei macOS + Clear/Blurred daneben
 function durchsichtRegler() {
@@ -2039,7 +2134,7 @@ async function oeffneBib(tab) {
   liste = await window.api.models();
   if (bibOffen()) zeichneBib();
 }
-function schliesseBib() { $('#bib').classList.add('versteckt'); $('#einst-chip').classList.remove('offen'); fokus(); }
+function schliesseBib() { geheimOffen = false; $('#bib').classList.add('versteckt'); $('#einst-chip').classList.remove('offen'); fokus(); }
 function zeigeTab(tab) {
   bibTab = tab;
   for (const b of document.querySelectorAll('.bib-tabs button')) b.classList.toggle('an', b.dataset.tab === tab);
@@ -2391,6 +2486,7 @@ const KOSTEN_BEREICHE = {
   coding: { name: 'Coding', art: 'text', std: 'sonnet', info: 'coding agents in the terminal and the Code model in Cowork' },
   denken: { name: 'Reasoning', art: 'text', std: 'gpt5', info: 'the Reasoning model in Cowork' },
   chat: { name: 'Chat', art: 'text', std: 'haiku', info: 'fast and vision answers in Cowork' },
+  apps: { name: 'Apps', art: 'text', std: 'haiku', info: 'your apps (Lastlook & co.) running on local models through Glowline' },
   bild: { name: 'Images', art: 'medien', zaehler: 'bild', einheit: 'per image', std: 'gptimage', liste: [
     { id: 'gptimage', name: 'GPT Image 1', je: 0.04 }, { id: 'flux', name: 'FLUX 1.1 Pro', je: 0.04 }, { id: 'imagen', name: 'Imagen 4 Ultra', je: 0.06 }] },
   video: { name: 'Video', art: 'medien', zaehler: 'videoSek', einheit: 'per second', std: 'sora', liste: [
@@ -2415,11 +2511,14 @@ function gespartIn(k) {
   if (b.art === 'text') { const p = x.preis, t = x.tokens; return (t.neu * p.eingabe + t.cache * p.cache + t.ausgabe * p.ausgabe) / 1e6; }
   return (medienZaehler()[b.zaehler] / (b.teiler || 1)) * (x.preis.je || 0);
 }
+// Startwerte (Settings → System, versteckt hinter 10× Tab): zaehlen zu allen Gesamtzahlen dazu
+const startWerte = () => { const s = cfg.startWerte || {}; const z = (x) => (Number.isFinite(+x) && +x > 0 ? +x : 0); return { dollar: z(s.dollar), tokens: z(s.tokens), anfragen: z(s.anfragen) }; };
 function gespartJetzt() {
-  return (cfg.gespartAlt || 0) + Object.keys(KOSTEN_BEREICHE).reduce((a, k) => a + gespartIn(k), 0);
+  return startWerte().dollar + (cfg.gespartAlt || 0) + Object.keys(KOSTEN_BEREICHE).reduce((a, k) => a + gespartIn(k), 0);
 }
 // welcher Bereich bekommt die Tokens: Terminal = Coding, Cowork je nach Rolle der Antwort
 function kostenBereichFuer(s) {
+  if (/^app~/.test(s.tab || '') || s.tab === 'artex') return 'apps';
   if (s.tab !== 'chat') return 'coding';
   const r = typeof chat !== 'undefined' && chat.antwort && chat.antwort.rolle;
   return r === 'coder' ? 'coding' : r === 'denker' ? 'denken' : 'chat';
@@ -2539,7 +2638,8 @@ function zeichneLeiste() {
   $('#letzte').textContent = m && m.zuletzt && !l ? 'Last reply ' + vor(Date.now() - m.zuletzt) : '';
 
   // Prompt / Kontext
-  const modelId = imChat() ? aktuellesModell() || '' : sitzung && KONTO[sitzung.tool] ? '' : (sitzung && sitzung.tool !== 'shell' && sitzung.model) || (m && m.model) || '';
+  const inApp = !!appKennung();
+  const modelId = inApp ? (m && m.model) || '' : imChat() ? aktuellesModell() || '' : sitzung && KONTO[sitzung.tool] ? '' : (sitzung && sitzung.tool !== 'shell' && sitzung.model) || (m && m.model) || '';
   const wolke = istWolkeId(modelId);
   const name = modelId.replace(/^[a-z]+,/, '');
   const backend = BACKEND_NAME[backendVon(modelId)] || 'Ollama';
@@ -2566,12 +2666,13 @@ function zeichneLeiste() {
     i.textContent = `  on ${backend}${gpuName ? ' · ' + gpuName : ''}${geladen ? '' : ' · not loaded'}`;
     $('#modell-info').append(i);
   } else {
-    $('#modell-info').textContent = sitzung && sitzung.tool === 'shell' ? 'PowerShell · no model'
+    $('#modell-info').textContent = inApp ? 'This app hasn’t asked a local model yet – its speed shows up here when it does'
+      : sitzung && sitzung.tool === 'shell' ? 'PowerShell · no model'
       : sitzung && sitzung.tool === 'glowline' ? 'Glowline Code · Cowork picks the right model for each message'
       : sitzung && KONTO[sitzung.tool] ? `${WERKZEUG_NAME[sitzung.tool]} · own ${KONTO[sitzung.tool]}, models chosen inside it` : 'No model active';
   }
-  $('#tool-name').textContent = ansicht === 'studio' ? 'Studio · ' + BEREICHE[sz.bereich].name : ansicht === 'chat' ? 'Cowork' : sitzung ? WERKZEUG_NAME[sitzung.tool] : 'Tool';
-  $('#modell-name').textContent = modelId ? kurzName : sitzung && KONTO[sitzung.tool] && !imChat() && ansicht === 'terminal' ? 'own account'
+  $('#tool-name').textContent = ansicht === 'artex' ? 'ARTEX' : ansicht === 'apps' ? 'Apps' : ansicht === 'studio' ? 'Studio · ' + BEREICHE[sz.bereich].name : ansicht === 'chat' ? 'Cowork' : sitzung ? WERKZEUG_NAME[sitzung.tool] : 'Tool';
+  $('#modell-name').textContent = modelId ? kurzName : inApp ? 'no model' : sitzung && KONTO[sitzung.tool] && !imChat() && ansicht === 'terminal' ? 'own account'
     : sitzung && sitzung.tool === 'glowline' && !imChat() && ansicht === 'terminal' ? 'Auto' : 'no model';
   $('#modell-chip').title = (modelId || '') + '\nClick: manage models';
   $('#modell-punkt').classList.toggle('an', !!geladen);
@@ -2697,6 +2798,7 @@ window.api.onStatus((s) => {
   vierterPunktAn(cfg.vollbildPunkt !== 'aus');
   ampelSeite(cfg.ampelSeite);
   durchsichtAnwenden();
+  helligkeitAnwenden();
   verlaufZeigen(!TESTMODUS && vlCfg().offen);
   ordneMenue();
   // Umstellung von altem "gespart"-Betrag auf Token-Zaehler: der bisherige Betrag bleibt erhalten

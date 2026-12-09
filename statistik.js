@@ -50,6 +50,13 @@ function medien(art, n = 1) {
   speichern();
 }
 
-function stand() { return { heute: heute(), tage: daten.tage }; }
+// Startwerte (Settings → System, versteckt): kommen zu den Gesamtzahlen dazu, nie zu einzelnen Tagen
+let startQuelle = () => null;
+function setzeStart(f) { startQuelle = f; }
+function start() {
+  const s = startQuelle() || {};
+  return { tokens: zahl(s.tokens), anfragen: zahl(s.anfragen), dollar: zahl(s.dollar) };
+}
+function stand() { return { heute: heute(), tage: daten.tage, start: start() }; }
 
-module.exports = { init, zaehle, medien, stand, jetztSpeichern, heute };
+module.exports = { init, zaehle, medien, stand, start, setzeStart, jetztSpeichern, heute };

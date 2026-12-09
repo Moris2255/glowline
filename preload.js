@@ -134,6 +134,8 @@ contextBridge.exposeInMainWorld('api', {
   handyStopp: (s) => ipcRenderer.send('handy:stopp', s),
   onFilm: (cb) => ipcRenderer.on('film', (_e, s) => cb(s)),
   updatePruefen: () => ipcRenderer.invoke('update:pruefen'),
+  updateNotizen: () => ipcRenderer.invoke('update:notizen'),
+  updateSeite: () => ipcRenderer.send('update:seite'),
   updateJetzt: () => ipcRenderer.invoke('update:jetzt'),
   updateLaden: () => ipcRenderer.invoke('update:laden'),
   onUpdate: (cb) => ipcRenderer.on('update', (_e, s) => cb(s)),

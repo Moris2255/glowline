@@ -71,6 +71,23 @@ async function pruefen() {
   return stand();
 }
 
+// Was hat sich in DIESER Version geaendert? (Settings → System) – Release Notes der installierten Version von GitHub,
+// einmal pro Start geholt. Im Selbsttest ohne Test-Server: feste Beispiel-Notizen statt Internet.
+let eigene = null;
+const BEISPIEL = ['### Settings has a System page', '- Version, updates and what changed', '### Apps show their speed', '- tokens per second for Lastlook & co.'].join('\n');
+async function notizen() {
+  if (eigene && eigene.punkte.length) return eigene;
+  const v = d.version;
+  if (d.test && !process.env.GLOWLINE_TEST_UPDATE) return (eigene = { version: v, punkte: punkte(BEISPIEL), link: '' });
+  const url = d.test ? process.env.GLOWLINE_TEST_UPDATE + '/tags/v' + v : API.replace(/\/latest$/, '/tags/v' + v);
+  try {
+    const r = await fetch(url, { headers: { 'user-agent': 'Glowline', accept: 'application/vnd.github+json' }, signal: AbortSignal.timeout(15000) });
+    if (!r.ok) return { version: v, punkte: [], fehler: r.status === 404 ? 'No release notes for this version' : 'Could not load (HTTP ' + r.status + ')' };
+    const j = await r.json();
+    return (eigene = { version: v, punkte: punkte(j.body), link: String(j.html_url || ''), datum: j.published_at || null });
+  } catch { return { version: v, punkte: [], fehler: 'Offline – could not load the release notes' }; }
+}
+
 // Release Notes kurz: die Abschnitts-Ueberschriften (ohne "Download"), sonst die ersten Stichpunkte – ohne Markdown
 // "What's new" aus den Release Notes: je Abschnitt die Ueberschrift + die ersten Punkte darunter (eingerueckt, beginnen mit "  – ").
 // Tests/Download-Abschnitte interessieren beim Update nicht.
@@ -156,4 +173,4 @@ function beimBeenden() {
   if (modus() === 'auto' && st.bereit) installieren(false);
 }
 
-module.exports = { init, stand, pruefen, laden, abbrechen, jetzt, beimBeenden, neuer, aufraeumen, punkte };
+module.exports = { notizen, init, stand, pruefen, laden, abbrechen, jetzt, beimBeenden, neuer, aufraeumen, punkte };

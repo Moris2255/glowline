@@ -7,11 +7,12 @@ const http = require('http');
 const crypto = require('crypto');
 const { spawn, execFile } = require('child_process');
 
-let holeConfig = () => ({}), setzeConfig = () => {}, WDIR = '';
+let holeConfig = () => ({}), setzeConfig = () => {}, WDIR = '', llmTor = null;
 const prozesse = new Map(); // id -> ChildProcess (laufend)
 
-function init({ cfg, setCfg, userData }) {
+function init({ cfg, setCfg, userData, tor }) {
   holeConfig = cfg || holeConfig;
+  llmTor = tor || null;
   setzeConfig = setCfg || setzeConfig;
   WDIR = path.join(userData, 'apps');
   fs.mkdirSync(WDIR, { recursive: true });
@@ -243,7 +244,7 @@ async function start(id) {
   const vor = await einrichten(id);
   if (!vor.ok) return vor;
   try {
-    const p = spawn(mitPm(a.start), [], { cwd: a.ordner, windowsHide: true, stdio: 'ignore', shell: true });
+    const p = spawn(mitPm(a.start), [], { cwd: a.ordner, windowsHide: true, stdio: 'ignore', shell: true, env: await llmUmgebung(id) });
     p.on('error', () => { if (prozesse.get(id) === p) prozesse.delete(id); });
     p.on('exit', () => { if (prozesse.get(id) === p) prozesse.delete(id); });
     prozesse.set(id, p);
@@ -251,6 +252,15 @@ async function start(id) {
   const da = await warteAufPort(a.port, 60, 500, () => prozesse.has(id));
   if (!da) { await stop(id); return { ok: false, grund: 'kein-port' }; }
   return { ok: true };
+}
+// Lokale Modelle der App ueber Glowline leiten: die App bekommt einen eigenen Glowline-Port als Ollama-Adresse,
+// dort misst Glowline Tokens pro Sekunde und zaehlt die Tokens fuer "Saved" und die Stats mit.
+// Apps lesen meist OLLAMA_HOST; GLOWLINE_OLLAMA / GLOWLINE_LLM_URL (OpenAI-Format) sind fuer eigene Apps gedacht.
+async function llmUmgebung(id) {
+  const port = llmTor ? await Promise.resolve(llmTor(id)).catch(() => null) : null;
+  if (!port) return process.env;
+  const basis = 'http://127.0.0.1:' + port;
+  return { ...process.env, OLLAMA_HOST: basis, GLOWLINE_OLLAMA: basis, LASTLOOK_OLLAMA: basis, GLOWLINE_LLM_URL: basis + '/v1' };
 }
 async function stop(id) {
   const p = prozesse.get(id);
@@ -330,4 +340,4 @@ async function pruefeAlle(abstand = 0) {
   return da;
 }
 
-module.exports = { init, ordnerWeg, fehlerZeilen, lauf, mitPm, hatProgramm, liste, hol, klonen, analysiere, speichere, entfernen, start, stop, status, beimBeenden, pruefeUpdate, aktualisiere, pruefeAlle, githubTeile, sichererName, freierOrdner, imOrdner, WDIR: () => WDIR };
+module.exports = { init, llmUmgebung, ordnerWeg, fehlerZeilen, lauf, mitPm, hatProgramm, liste, hol, klonen, analysiere, speichere, entfernen, start, stop, status, beimBeenden, pruefeUpdate, aktualisiere, pruefeAlle, githubTeile, sichererName, freierOrdner, imOrdner, WDIR: () => WDIR };
