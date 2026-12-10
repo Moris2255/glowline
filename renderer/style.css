@@ -1146,8 +1146,8 @@ body.durchsicht .raster.mehrere .ag-feld { background: transparent; }
 .kp-kopf b { color: var(--weiss); font-size: 13px; }
 .kp-kopf small { color: var(--sehrleise); font-size: 11px; }
 #kp-regler { width: 100%; accent-color: var(--akzent); margin: 2px 0 0; }
-.kp-stufen { display: flex; justify-content: space-between; font: 11px var(--mono); color: var(--sehrleise); margin-top: -4px; }
-.kp-stufen span { cursor: pointer; padding: 2px 3px; border-radius: 4px; }
+.kp-stufen { position: relative; height: 19px; font: 11px var(--mono); color: var(--sehrleise); margin-top: -4px; }
+.kp-stufen span { position: absolute; top: 0; transform: translateX(-50%); white-space: nowrap; cursor: pointer; padding: 2px 3px; border-radius: 4px; }
 .kp-stufen span:hover { color: var(--text); }
 .kp-stufen span.an { color: var(--weiss); font-weight: 600; }
 .kp-stand { font-size: 12px; color: var(--leise); min-height: 16px; }

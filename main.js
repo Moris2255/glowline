@@ -66,6 +66,8 @@ const STANDARD = {
   gespartAlt: 0, // Betrag aus Versionen vor 1.7 (damals direkt in $ gezaehlt)
   startWerte: null, // { dollar, tokens, anfragen }: Startwerte fuer die Gesamtzahlen (Settings → System, 10× Tab)
   helligkeit: 100, // Helligkeit der Oberflaeche in % (Settings → System)
+  durchsicht: 15, // Window transparency in % (0 = aus); Standard 15 % mit dem weichgezeichneten Look
+  durchsichtArt: 'blur',
   // ⚙ Settings → CLIs: Design je CLI ('' = das, was man im CLI selbst eingestellt hat) + Claude Code fuer lokale Modelle
   clis: {
     glowline: { design: 'glowline' },
@@ -3239,6 +3241,15 @@ async function testLauf(ordner) {
       const ok = r.ok && r.integrationen.join() === 'claude,codex' && skill && nochmal.ok && !nochmal.neu.length && weg.ok && rest === 'eigen.txt';
       console.log('SPECKIT ECHT', ok ? 'ok' : 'FEHLT ' + JSON.stringify({ r, skill, nochmal, weg, rest, schritte }));
     }
+    if (was.includes('kpmitte')) {
+      // Kontext-Regler: jede Zahl steht genau unter dem Punkt (Punkt 16 px breit, laeuft von 8 px bis Breite - 8 px)
+      await js(`zeigeTerminal(); kontextRegler(); 1`); await warte(500);
+      const m = JSON.parse(await js(`JSON.stringify((() => { const r = $('#kp-regler').getBoundingClientRect(); return [...document.querySelectorAll('#kp-stufen span')].map((s, i, a) => { const b = s.getBoundingClientRect(); return Math.round((b.left + b.width / 2 - (r.left + 8 + (r.width - 16) * i / (a.length - 1))) * 10) / 10; }); })())`));
+      const name = await js(`$('#f-kontext label').textContent`);
+      await bild('kp-mitte');
+      await js(`schliesseMenues(); 1`);
+      console.log('KONTEXT MITTE', m.length === 6 && m.every((d) => Math.abs(d) <= 1) && name === 'Context' ? 'ok' : 'FEHLT', JSON.stringify({ m, name }));
+    }
     if (was.includes('leiste')) {
       // Die Leiste unten fuer JEDES Format und JEDEN Anbieter: ein falscher Server spricht alle Formate
       // (Anthropic, OpenAI Chat mit/ohne include_usage, Responses, Ollama), der echte Mess-Proxy steht dazwischen.
@@ -3960,6 +3971,9 @@ async function testLauf(ordner) {
       // Einstellung "Window transparency": Flaechen durchscheinend, Menues deckend; Clear braucht ein so gestartetes Fenster
       const e = {};
       const alpha = () => { const bm = win.letztesBild; if (!bm) return -1; const { width: b, height: h } = bm.getSize(); const px = bm.toBitmap(); const i = (Math.round(h * 0.4) * b + Math.round(b * 0.6)) * 4; return px[i + 3]; };
+      // Standard fuer neue Installationen: 15 % mit weichgezeichnetem Look – danach von "Off"/Clear aus pruefen
+      e.standard = STANDARD.durchsicht === 15 && STANDARD.durchsichtArt === 'blur';
+      await js(`cfg.durchsicht = 0; cfg.durchsichtArt = 'klar'; window.api.setConfig({ durchsicht: 0, durchsichtArt: 'klar' }).then(() => durchsichtAnwenden())`); await warte(600);
       await js(`zeigeTerminal(); 1`);
       e.klar = await js(`document.body.classList.contains('fenster-klar')`) === !!process.env.GLOWLINE_TEST_DURCHSICHT;
       await js(`oeffneEinstellungen('allgemein')`); await warte(600);
@@ -3999,7 +4013,7 @@ async function testLauf(ordner) {
       await bild('t-durchsicht-aus');
       e.alphaAus = alpha();
       const klarTest = !!process.env.GLOWLINE_TEST_DURCHSICHT;
-      const ok = e.klar && e.zeilen && e.zeilen === 'Off' && e.zahl === '35 %|43.75%' && (klarTest ? e.hinweis === 'Transparency: 35 %' : /^Transparency: 35 % – restart Glowline/.test(e.hinweis)) && e.cfg === 35
+      const ok = e.standard && e.klar && e.zeilen && e.zeilen === 'Off' && e.zahl === '35 %|43.75%' && (klarTest ? e.hinweis === 'Transparency: 35 %' : /^Transparency: 35 % – restart Glowline/.test(e.hinweis)) && e.cfg === 35
         && e.an === 'true|rgba(14, 14, 14, 0.65)|true|#00000000|rgba(0, 0, 0, 0)' && !/rgba\(.*0\.\d+\)/.test(e.menue) && e.blur
         && e.aus === 'false|rgb(14, 14, 14)|false|#0e0e0e' && (klarTest ? e.alphaAn > 160 && e.alphaAn < 170 && e.alphaAus === 255 && e.dim === 'ok' : true);
       console.log('DURCHSICHT', ok ? 'ok' : 'FEHLT', JSON.stringify(e));
@@ -4575,7 +4589,7 @@ async function testLauf(ordner) {
       console.log('TERMINAL ANTWORT', /●/.test(sauber()) ? 'ok' : 'FEHLT', '| stat=' + /⎿/.test(sauber()));
       // Leiste unten: Werte wie im Fenster (Antwort kommt vom echten Ollama: abwarten, bis der Turn fertig ist)
       for (let i = 0; i < 60 && !/\d+ tok/.test(sauber()); i++) await warte(500);
-      console.log('TERMINAL LEISTE', ['First token', 'Prefill', 'Prompt', 'Output', 'Turn', 'GPU power', 'VRAM', 'Saved costs', ' on Ollama'].every((x) => sauber().includes(x)) && /\d+\.\ds/.test(sauber()) && /\d+ tok/.test(sauber()) ? 'ok' : 'FEHLT: ' + sauber().replace(/\s+/g, ' ').slice(-300));
+      console.log('TERMINAL LEISTE', ['First token', 'Prefill', 'Context', 'Output', 'Turn', 'GPU power', 'VRAM', 'Saved costs', ' on Ollama'].every((x) => sauber().includes(x)) && /\d+\.\ds/.test(sauber()) && /\d+ tok/.test(sauber()) ? 'ok' : 'FEHLT: ' + sauber().replace(/\s+/g, ' ').slice(-300));
       await tippe('/', 700); await bild('t-befehle');
       console.log('TERMINAL BEFEHLE', /\/help/.test(sauber()) && /\/think/.test(sauber()) ? 'ok' : 'FEHLT');
       await tippe('im', 500); await bild('t-befehle2');

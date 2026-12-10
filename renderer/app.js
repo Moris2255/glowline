@@ -594,12 +594,13 @@ document.addEventListener('keydown', (e) => {
 });
 
 // ---------------- Menues ----------------
-// Kontext-Regler: Klick auf "Prompt" in der Leiste. Stufe fuer LM-Studio-Modelle, laedt geladene Modelle sofort neu
+// Kontext-Regler: Klick auf "Context" in der Leiste. Stufe fuer LM-Studio-Modelle, laedt geladene Modelle sofort neu
 const KP_STUFEN = [32768, 65536, 98304, 131072, 196608, 262144];
 const kpWert = () => (KP_STUFEN.includes(+cfg.lmKontext) ? +cfg.lmKontext : 131072);
 function kpZeichne(wert) {
   $('#kp-regler').value = String(KP_STUFEN.indexOf(wert));
-  $('#kp-stufen').replaceChildren(...KP_STUFEN.map((k) => { const s = elem('span', k === wert ? 'an' : null, kurz(k)); s.addEventListener('click', () => kpSetzen(k)); return s; }));
+  // jede Zahl genau unter der Stelle, an der der Punkt (16 px breit) bei dieser Stufe steht
+  $('#kp-stufen').replaceChildren(...KP_STUFEN.map((k, i) => { const s = elem('span', k === wert ? 'an' : null, kurz(k)); s.style.left = `calc(8px + (100% - 16px) * ${i / (KP_STUFEN.length - 1)})`; s.addEventListener('click', () => kpSetzen(k)); return s; }));
 }
 function kontextRegler() {
   const pop = $('#kontext-pop');

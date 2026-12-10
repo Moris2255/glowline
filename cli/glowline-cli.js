@@ -525,7 +525,7 @@ function leiste(w) {
     [10, 'tok/s', f(C.hell + C.fett, wartet ? '…' : S.tps ? S.tps.toFixed(1) : '–') + ' ' + strich((S.tps || 0) / skala, 12) + f(C.dunkel, ' ' + skala)],
     [5, 'First token', f(C.hell, S.ttft != null ? S.ttft.toFixed(1) + 's' : wartet ? minSek(Date.now() - L.start) : '–')],
     [2, 'Prefill', f(C.hell, S.prefill ? Math.round(S.prefill) + ' tok/s' : S.kontext && S.prefill === 0 ? 'cached' : '–')],
-    [6, 'Prompt', S.kontext ? f(C.hell, kurzZahl(S.kontext) + (ctx ? ' / ' + kurzZahl(ctx) : '')) + (ctx ? ' ' + strich(S.kontext / ctx, 6, S.kontext / ctx > 0.85 ? C.rot : C.hell) : '') : f(C.hell, '–')],
+    [6, 'Context', S.kontext ? f(C.hell, kurzZahl(S.kontext) + (ctx ? ' / ' + kurzZahl(ctx) : '')) + (ctx ? ' ' + strich(S.kontext / ctx, 6, S.kontext / ctx > 0.85 ? C.rot : C.hell) : '') : f(C.hell, '–')],
     [7, 'Output', f(C.hell, S.ausgabe ? kurzZahl(S.ausgabe) + ' tok' : '–')],
     [3, 'Turn', f(C.hell, L ? minSek(Date.now() - L.start) : S.turnDauer ? minSek(S.turnDauer) : '–')],
     [4, 'GPU power', f(C.hell, g && g.power ? Math.round(g.power) + ' W' : '–')],
