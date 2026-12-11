@@ -29,7 +29,7 @@
         void box.offsetWidth;
         box.classList.remove('seg-ohne');
         if (vorher && !gleich(vorher, p)) setze(box, p);
-      } else setze(box, p);
+      } else { setze(box, p); box.classList.add('seg-bereit'); } // auch wenn er beim Laden der Schriften noch versteckt war
       box._zeiger = p;
       letzte.set(k, p);
     }

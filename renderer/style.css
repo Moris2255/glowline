@@ -96,6 +96,8 @@ body.ampel-rechts #verlauf-knopf { order: -1; margin-right: auto; }
 #vl-suche:focus { border-color: #3a3836; }
 #vl-suche::placeholder { color: var(--sehrleise); }
 #vl-filter { display: flex; flex-wrap: wrap; }
+#vl-ort { display: flex; }
+#vl-ort button { flex: 1; }
 #vl-filter button i { font-style: normal; color: var(--sehrleise); margin-left: 5px; }
 #vl-liste { flex: 1; min-height: 0; overflow-y: auto; margin-right: -4px; padding-right: 4px; scrollbar-width: thin; scrollbar-color: #2f2e2c transparent; }
 .vl-gruppe { font: 11px var(--sans); color: var(--sehrleise); padding: 10px 8px 4px; }

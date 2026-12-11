@@ -1296,8 +1296,8 @@ setInterval(() => {
 
 ipcMain.handle('models:list', () => modellListe(true));
 // Seitenleiste "History": Chats aller CLIs (nur gelesen)
-let verlaufHome; // nur im Selbsttest: erfundene CLI-Speicher statt der echten
-ipcMain.handle('verlauf:liste', () => verlauf.liste({ home: verlaufHome, userData: app.getPath('userData') }).catch(() => []));
+let verlaufHome, verlaufTemp; // nur im Selbsttest: erfundene CLI-Speicher statt der echten, eigener "Temp"-Ordner fuer Test-Chats
+ipcMain.handle('verlauf:liste', () => verlauf.liste({ home: verlaufHome, userData: app.getPath('userData'), temp: verlaufTemp }).catch(() => []));
 ipcMain.handle('tools:check', () => werkzeugeInstalliert());
 ipcMain.handle('konten:status', () => konten.status());
 ipcMain.handle('konten:setzen', (_e, id, wert) => { konten.setzeSchluessel(id, wert); return konten.status(); });
@@ -4130,6 +4130,11 @@ async function testLauf(ordner) {
       schreib('.claude/projects/C--p/c2-leer.jsonl', [{ type: 'user', isMeta: true, cwd: da, message: { role: 'user', content: 'meta' } }], 0);
       schreib('.claude/projects/C--q/c3-weg.jsonl', [{ type: 'user', cwd: weg, message: { role: 'user', content: 'Old project that was deleted' } }], 40);
       schreib('.codex/sessions/2026/12/05/rollout-2026-12-05-x.jsonl', [{ type: 'session_meta', payload: { id: '019a-codex-1', cwd: da } }, { type: 'event_msg', payload: { type: 'user_message', message: 'Build a snake game in one HTML file' } }], 1);
+      // Local / Cloud: Chat mit Cloud-Modell; Test-Chat in einem "Temp"-Ordner wird nie gezeigt
+      const vlTemp = path.join(ordner, 'vl-temp'); fs.mkdirSync(vlTemp, { recursive: true });
+      schreib('.claude/projects/C--w/c4-wolke.jsonl', [{ type: 'user', cwd: da, message: { role: 'user', content: 'Plan the cloud release' } }, { type: 'assistant', cwd: da, message: { role: 'assistant', model: 'claude-opus-5-5', content: [{ type: 'text', text: 'ok' }] } }], 2);
+      schreib('.claude/projects/C--t/c5-test.jsonl', [{ type: 'user', cwd: vlTemp, message: { role: 'user', content: 'Selbsttest chat' } }, { type: 'assistant', cwd: vlTemp, message: { role: 'assistant', model: 'qwen4-35b-a3b', content: [{ type: 'text', text: 'ok' }] } }], 0);
+      schreib('.codex/sessions/2026/12/06/rollout-2026-12-06-l.jsonl', [{ type: 'session_meta', payload: { id: '019a-codex-lokal', cwd: da } }, { type: 'turn_context', payload: { model: 'gemma4:31b-cloud' } }, { type: 'event_msg', payload: { type: 'user_message', message: 'Ollama cloud chat' } }], 5);
       schreib('.qwen/projects/p/chats/q-1.jsonl', [{ type: 'user', cwd: da, provenance: 'real_user', message: { parts: [{ text: 'Explain what this repo does' }] } }], 3);
       {
         const { DatabaseSync } = require('node:sqlite');
@@ -4145,8 +4150,8 @@ async function testLauf(ordner) {
       // Glowline-Code-Sitzungen frueherer Testgruppen kurz beiseite, damit die Liste genau bekannt ist
       const gls = path.join(app.getPath('userData'), 'gl-sitzungen');
       if (fs.existsSync(gls)) fs.renameSync(gls, gls + '-beiseite');
-      verlaufHome = home;
-      await js(`zeigeTerminal(); verlaufZeigen(true); 1`);
+      verlaufHome = home; verlaufTemp = [vlTemp];
+      await js(`cfg.verlauf = { ...vlCfg(), ort: 'lokal', filter: 'alle' }; zeigeTerminal(); verlaufZeigen(true); 1`);
       for (let i = 0; i < 20 && !(await js(`document.querySelectorAll('#vl-liste .vl-zeile').length`)); i++) await warte(300);
       const zeilen = () => js(`[...document.querySelectorAll('#vl-liste .vl-zeile')].map((z) => z.dataset.id).join(',')`);
       const gruppen = () => js(`[...document.querySelectorAll('#vl-liste .vl-gruppe')].map((z) => z.textContent).join(',')`);
@@ -4164,6 +4169,13 @@ async function testLauf(ordner) {
       await js(`$('#vl-filter [data-cli="alle"]').click(); $('#vl-suche').value = 'snake'; $('#vl-suche').dispatchEvent(new Event('input')); 1`); await warte(300);
       e.suche = await zeilen();
       await js(`$('#vl-suche').value = ''; $('#vl-suche').dispatchEvent(new Event('input')); 1`);
+      await js(`$('#vl-ort [data-ort="wolke"]').click(); 1`); await warte(300);
+      e.wolke = await zeilen() + '|' + (await js(`[...document.querySelectorAll('#vl-filter button')].map((b) => b.textContent).join(',')`)) + '|' + cfg.verlauf.ort;
+      await bild('v-verlauf-cloud');
+      await js(`$('#vl-ort [data-ort="alle"]').click(); 1`); await warte(300);
+      e.alleOrt = await zeilen();
+      await js(`$('#vl-ort [data-ort="lokal"]').click(); 1`); await warte(300);
+      await warte(400); e.ortZeiger = await js(`$('#vl-ort').classList.contains('seg-bereit') && $('#vl-ort button.an').dataset.ort`);
       // Klick: startet das richtige Werkzeug mit der Sitzungs-ID im Ordner des Chats (hier abgefangen, nichts wird wirklich gestartet)
       e.klick = await js(`(() => { const alt = starteSitzung; let n = null; starteSitzung = (x) => { n = x; }; $('#vl-liste [data-id="019a-codex-1"]').click(); starteSitzung = alt; return JSON.stringify(n); })()`);
       e.wegKlick = await js(`(() => { const alt = starteSitzung; let n = 'nichts'; starteSitzung = (x) => { n = x; }; $('#vl-liste [data-id="c3-weg"]').click(); starteSitzung = alt; return n + '|' + $('#hinweis').textContent; })()`);
@@ -4180,13 +4192,14 @@ async function testLauf(ordner) {
       e.cmdOpen = /--session 'ses_oc1'/.test(await arg('opencode', 'ses_oc1'));
       e.cmdGl = / --fortsetzen gl-1$/.test(await arg('glowline', 'gl-1'));
       e.cmdBoese = !/resume|evil/.test(await arg('claude', 'x"; evil')) && !/evil/.test(await arg('codex', 'a&evil'));
-      verlaufHome = undefined;
+      verlaufHome = undefined; verlaufTemp = undefined;
       if (fs.existsSync(gls + '-beiseite')) fs.renameSync(gls + '-beiseite', gls);
       await js(`verlaufZeigen(false); 1`);
       const ok = e.liste === 'c1-aaaa,ses_oc1,019a-codex-1,q-1,c3-weg' && e.gruppen === 'Today,Yesterday,Previous 7 days,Older'
         && e.chips === 'All5,Claude Code2,OpenCode1,Codex1,Qwen Code1' && e.titel === 'Login bug fix' && e.platz === '280|true|true'
         && e.cliGruppen === 'Claude Code,OpenCode,Codex,Qwen Code' && e.filter === '019a-codex-1' && e.suche === '019a-codex-1'
         && e.klick === JSON.stringify({ tool: 'codex', cwd: da, fortsetzen: '019a-codex-1' }) && /^nichts\|The folder of this chat is gone/.test(e.wegKlick)
+        && e.wolke === 'c4-wolke,019a-codex-lokal|All2,Claude Code1,Codex1|wolke' && e.alleOrt === 'c1-aaaa,ses_oc1,019a-codex-1,c4-wolke,q-1,019a-codex-lokal,c3-weg' && e.ortZeiger === 'lokal'
         && e.taste === 'true|false|false' && e.tasteAuf && e.cmdClaude && e.cmdCodex && e.cmdQwen && e.cmdOpen && e.cmdGl && e.cmdBoese;
       console.log('VERLAUF', ok ? 'ok' : 'FEHLT', JSON.stringify(e));
     }

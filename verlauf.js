@@ -11,6 +11,17 @@ const os = require('os');
 const zlib = require('zlib');
 
 const KOPF = 96 * 1024, ENDE = 160 * 1024, MAX = 500;
+
+// Lokal oder Cloud: am Modellnamen (Cloud-Modelle heissen claude-…, gpt-…, o3, gemini-… usw.). Ohne Modell: unbekannt (null).
+const WOLKE = /^(claude|anthropic|gpt|chatgpt|o\d|codex|gemini|grok|kette|openrouter|mistral-(large|medium)|deepseek-(chat|reasoner)|kimi-k)/i;
+function lokalModell(m) {
+  m = String(m || '').replace(/^(ollama|lmstudio|llamacpp),/, '').trim();
+  if (!m || m === '<synthetic>') return null;
+  return !WOLKE.test(m) && !/[-:]cloud$/i.test(m); // Ollama-Cloud-Modelle (gemma4:31b-cloud)
+}
+// Test- und Automatik-Chats: liegen im Temp-Ordner (Selbsttests, Skript-Laeufe) – standardmaessig ausgeblendet
+const TEMP = [os.tmpdir(), process.env.TEMP, process.env.TMP].filter(Boolean).map((p) => path.resolve(p).toLowerCase() + path.sep);
+const istTest = (cwd, temp = TEMP) => !!cwd && temp.some((t) => (path.resolve(cwd).toLowerCase() + path.sep).startsWith(t));
 const cache = new Map(); // Datei -> { schluessel, eintrag }
 
 // Erste Zeile einer Nachricht als Titel: ohne eingebettete Steuer-Tags, Leerraum zusammengezogen
@@ -61,15 +72,16 @@ async function claude(home) {
   const dateien = (await Promise.all(ordner.map((o) => dateienIn(o, (n) => n.endsWith('.jsonl'))))).flat();
   return Promise.all(dateien.map((d) => mitCache(d, async (st) => {
     const { kopf, ende } = await lesen(d, st.size);
-    let cwd = '', erste = '', ki = '', eigen = '';
+    let cwd = '', erste = '', ki = '', eigen = '', modell = '';
     for (const z of [...zeilen(kopf), ...zeilen(ende.slice(ende.indexOf('\n') + 1))]) {
       if (!cwd && z.cwd) cwd = z.cwd;
+      if (z.type === 'assistant' && z.message && z.message.model && z.message.model !== '<synthetic>') modell = z.message.model;
       if (z.type === 'custom-title' && z.customTitle) eigen = z.customTitle;
       else if (z.type === 'ai-title' && z.aiTitle) ki = z.aiTitle;
       else if (!erste && z.type === 'user' && !z.isMeta && !z.isSidechain && !z.isCompactSummary) { const t = claudeText(z.message); if (!technisch(t)) erste = t; }
     }
     if (!erste && !eigen) return null; // leer (nur gestartet) – nicht zeigen
-    return { cli: 'claude', id: path.basename(d, '.jsonl'), titel: titelAus(eigen || ki || erste), cwd };
+    return { cli: 'claude', id: path.basename(d, '.jsonl'), titel: titelAus(eigen || ki || erste), cwd, modell };
   })));
 }
 
@@ -94,19 +106,20 @@ async function codex(home) {
       if (!zlib.zstdDecompressSync) return null;
       text = zlib.zstdDecompressSync(await fs.promises.readFile(d), { maxOutputLength: 64 * 1024 * 1024 }).toString('utf8');
     } else text = (await lesen(d, st.size)).kopf;
-    let id = '', cwd = '', erste = '';
+    let id = '', cwd = '', erste = '', modell = '';
     for (const z of zeilen(text.slice(0, 4 * 1024 * 1024))) {
       const p = z.payload || {};
       if (z.type === 'session_meta') { id = p.id || p.session_id || id; cwd = p.cwd || cwd; }
+      if (z.type === 'turn_context' && p.model && !modell) modell = p.model;
       else if (!erste && z.type === 'event_msg' && p.type === 'user_message' && !technisch(p.message)) erste = p.message;
       else if (!erste && z.type === 'response_item' && p.type === 'message' && p.role === 'user') {
         const t = (p.content || []).find((x) => x && x.type === 'input_text' && !technisch(x.text));
         if (t) erste = t.text;
       }
-      if (id && erste) break;
+      if (id && erste && modell) break;
     }
     if (!id || !erste) return null;
-    return { cli: 'codex', id, titel: titelAus(erste), cwd };
+    return { cli: 'codex', id, titel: titelAus(erste), cwd, modell };
   })));
 }
 
@@ -131,16 +144,17 @@ async function qwen(home) {
   const dateien = (await Promise.all(ordner.map((o) => dateienIn(path.join(o, 'chats'), (n) => n.endsWith('.jsonl'))))).flat();
   return Promise.all(dateien.map((d) => mitCache(d, async (st) => {
     const { kopf } = await lesen(d, st.size);
-    let cwd = '', erste = '';
+    let cwd = '', erste = '', modell = '';
     for (const z of zeilen(kopf)) {
       if (!cwd && z.cwd) cwd = z.cwd;
+      if (!modell && z.model && z.model !== 'test') modell = z.model;
       if (z.type === 'user' && (!z.provenance || z.provenance === 'real_user')) {
         const t = ((z.message && z.message.parts) || []).map((p) => p.text || '').join(' ');
         if (!technisch(t)) { erste = t; break; }
       }
     }
     if (!erste) return null;
-    return { cli: 'qwen', id: path.basename(d, '.jsonl'), titel: titelAus(erste), cwd };
+    return { cli: 'qwen', id: path.basename(d, '.jsonl'), titel: titelAus(erste), cwd, modell, lokal: modell ? undefined : true }; // Qwen Code laeuft in Glowline lokal
   })));
 }
 
@@ -150,17 +164,20 @@ async function glowline(userData) {
   return Promise.all(dateien.map((d) => mitCache(d, async () => {
     const j = JSON.parse(await fs.promises.readFile(d, 'utf8'));
     if (!j.id || !(j.verlauf || []).some((m) => m.role === 'user')) return null;
-    return { cli: 'glowline', id: j.id, titel: titelAus(j.titel || ''), cwd: j.cwd || '', zeit: j.zeit };
+    return { cli: 'glowline', id: j.id, titel: titelAus(j.titel || ''), cwd: j.cwd || '', zeit: j.zeit, lokal: true };
   })));
 }
 
 // Alle zusammen, neueste zuerst. Ein kaputter Speicher stoert die anderen nicht.
-async function liste({ home = os.homedir(), userData } = {}) {
+async function liste({ home = os.homedir(), userData, temp } = {}) {
+  const tempOrdner = temp ? temp.map((p) => path.resolve(p).toLowerCase() + path.sep) : TEMP; // Selbsttest: eigener "Temp"-Ordner
   const teile = await Promise.all([claude(home), codex(home), Promise.resolve().then(() => opencode(home)), qwen(home), userData ? glowline(userData) : []]
     .map((p) => Promise.resolve(p).catch(() => [])));
   const alle = teile.flat().filter((e) => e && e.id && e.titel);
   const ordnerDa = new Map();
   for (const e of alle) {
+    if (e.lokal === undefined) e.lokal = lokalModell(e.modell);
+    e.test = istTest(e.cwd, tempOrdner) || e.modell === 'test';
     if (!ordnerDa.has(e.cwd)) ordnerDa.set(e.cwd, !!e.cwd && fs.existsSync(e.cwd));
     e.ordnerFehlt = !ordnerDa.get(e.cwd);
   }
@@ -170,4 +187,4 @@ async function liste({ home = os.homedir(), userData } = {}) {
 // Sitzungs-IDs landen in einer Befehlszeile: nur harmlose Zeichen
 const gueltigeId = (id) => typeof id === 'string' && /^[\w.-]{1,120}$/.test(id);
 
-module.exports = { liste, gueltigeId, titelAus };
+module.exports = { liste, gueltigeId, titelAus, lokalModell, istTest };
