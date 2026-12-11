@@ -81,7 +81,7 @@ async function claude(home) {
       else if (!erste && z.type === 'user' && !z.isMeta && !z.isSidechain && !z.isCompactSummary) { const t = claudeText(z.message); if (!technisch(t)) erste = t; }
     }
     if (!erste && !eigen) return null; // leer (nur gestartet) – nicht zeigen
-    return { cli: 'claude', id: path.basename(d, '.jsonl'), titel: titelAus(eigen || ki || erste), cwd, modell };
+    return { cli: 'claude', id: path.basename(d, '.jsonl'), titel: titelAus(eigen || ki || erste), cwd, modell, datei: d, start: st.birthtimeMs };
   })));
 }
 
@@ -119,7 +119,7 @@ async function codex(home) {
       if (id && erste && modell) break;
     }
     if (!id || !erste) return null;
-    return { cli: 'codex', id, titel: titelAus(erste), cwd, modell };
+    return { cli: 'codex', id, titel: titelAus(erste), cwd, modell, datei: d, start: st.birthtimeMs };
   })));
 }
 
@@ -131,9 +131,9 @@ function opencode(home) {
   try {
     const { DatabaseSync } = require('node:sqlite');
     db = new DatabaseSync(datei, { readOnly: true });
-    return db.prepare('SELECT id, title, directory, time_updated, tokens_input FROM session WHERE parent_id IS NULL AND time_archived IS NULL ORDER BY time_updated DESC LIMIT 300').all()
+    return db.prepare('SELECT * FROM session WHERE parent_id IS NULL AND time_archived IS NULL ORDER BY time_updated DESC LIMIT 300').all()
       .filter((s) => !(/^New session - /.test(s.title) && !s.tokens_input)) // nur geoeffnet, nie etwas gefragt
-      .map((s) => ({ cli: 'opencode', id: s.id, titel: titelAus(s.title), cwd: String(s.directory || '').replace(/\//g, path.sep), zeit: +s.time_updated }));
+      .map((s) => ({ cli: 'opencode', id: s.id, titel: titelAus(s.title), cwd: String(s.directory || '').replace(/\//g, path.sep), zeit: +s.time_updated, start: +(s.time_created || s.time_updated) }));
   } catch { return []; } finally { try { db && db.close(); } catch {} }
 }
 
@@ -154,7 +154,7 @@ async function qwen(home) {
       }
     }
     if (!erste) return null;
-    return { cli: 'qwen', id: path.basename(d, '.jsonl'), titel: titelAus(erste), cwd, modell, lokal: modell ? undefined : true }; // Qwen Code laeuft in Glowline lokal
+    return { cli: 'qwen', id: path.basename(d, '.jsonl'), titel: titelAus(erste), cwd, modell, lokal: modell ? undefined : true, datei: d, start: st.birthtimeMs }; // Qwen Code laeuft in Glowline lokal
   })));
 }
 
@@ -164,12 +164,19 @@ async function glowline(userData) {
   return Promise.all(dateien.map((d) => mitCache(d, async () => {
     const j = JSON.parse(await fs.promises.readFile(d, 'utf8'));
     if (!j.id || !(j.verlauf || []).some((m) => m.role === 'user')) return null;
-    return { cli: 'glowline', id: j.id, titel: titelAus(j.titel || ''), cwd: j.cwd || '', zeit: j.zeit, lokal: true };
+    return { cli: 'glowline', id: j.id, titel: titelAus(j.titel || ''), cwd: j.cwd || '', zeit: j.zeit, lokal: true, datei: d, app: true }; // Glowline Code gibt es nur in der App
   })));
 }
 
 // Alle zusammen, neueste zuerst. Ein kaputter Speicher stoert die anderen nicht.
-async function liste({ home = os.homedir(), userData, temp } = {}) {
+// In Glowline gestartet? Glowline merkt sich jeden Tab-Lauf (Werkzeug, Ordner, von–bis, fortgesetzte ID).
+// Ein Chat gehoert dazu, wenn er im Ordner eines Laufs desselben Werkzeugs (oder einer Shell im Tab) in dessen Zeit entstand.
+const ordnerGleich = (a, b) => !!a && !!b && path.resolve(a).toLowerCase() === path.resolve(b).toLowerCase();
+function ausApp(e, laeufe) {
+  return laeufe.some((l) => (l.id && l.id === e.id)
+    || ((l.tool === e.cli || l.tool === 'shell') && ordnerGleich(l.cwd, e.cwd) && e.start >= l.von - 10000 && e.start <= (l.bis || Date.now()) + 10000));
+}
+async function liste({ home = os.homedir(), userData, temp, laeufe = [] } = {}) {
   const tempOrdner = temp ? temp.map((p) => path.resolve(p).toLowerCase() + path.sep) : TEMP; // Selbsttest: eigener "Temp"-Ordner
   const teile = await Promise.all([claude(home), codex(home), Promise.resolve().then(() => opencode(home)), qwen(home), userData ? glowline(userData) : []]
     .map((p) => Promise.resolve(p).catch(() => [])));
@@ -178,6 +185,7 @@ async function liste({ home = os.homedir(), userData, temp } = {}) {
   for (const e of alle) {
     if (e.lokal === undefined) e.lokal = lokalModell(e.modell);
     e.test = istTest(e.cwd, tempOrdner) || e.modell === 'test';
+    e.app = !!e.app || ausApp(e, laeufe);
     if (!ordnerDa.has(e.cwd)) ordnerDa.set(e.cwd, !!e.cwd && fs.existsSync(e.cwd));
     e.ordnerFehlt = !ordnerDa.get(e.cwd);
   }
@@ -187,4 +195,4 @@ async function liste({ home = os.homedir(), userData, temp } = {}) {
 // Sitzungs-IDs landen in einer Befehlszeile: nur harmlose Zeichen
 const gueltigeId = (id) => typeof id === 'string' && /^[\w.-]{1,120}$/.test(id);
 
-module.exports = { liste, gueltigeId, titelAus, lokalModell, istTest };
+module.exports = { liste, gueltigeId, titelAus, lokalModell, istTest, ausApp };

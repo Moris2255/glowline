@@ -383,9 +383,9 @@ window.starteSitzung = starteSitzung;
 // ---------------- Verlauf (Seitenleiste links) ----------------
 // Chats aller CLIs aus deren eigenen Speichern (main: verlauf.js, nur lesen). Klick = Chat im Terminal fortsetzen.
 const vl = { eintraege: [], laedt: null };
-const vlCfg = () => ({ offen: false, art: 'zeit', filter: 'alle', ort: 'lokal', ...(cfg.verlauf || {}) });
-// Local / Cloud / All (am Modell des Chats); Test-Chats aus Temp-Ordnern zeigt Glowline nie (verlauf.js: test)
-const vlOrt = (e, ort) => !e.test && (ort === 'alle' || (ort === 'lokal' ? e.lokal !== false : e.lokal === false));
+const vlCfg = () => ({ offen: false, filter: 'alle', ort: 'lokal', ...(cfg.verlauf || {}) });
+// Nur Chats aus Glowline-Tabs (verlauf.js: app), Local / Cloud / All am Modell; Test-Chats aus Temp-Ordnern nie
+const vlOrt = (e, ort) => e.app && !e.test && (ort === 'alle' || (ort === 'lokal' ? e.lokal !== false : e.lokal === false));
 const vlOffen = () => !$('#verlauf').classList.contains('versteckt');
 function vlSpeichern(patch) { cfg.verlauf = { ...vlCfg(), ...patch }; window.api.setConfig({ verlauf: cfg.verlauf }); }
 function ladeVerlauf() {
@@ -416,7 +416,6 @@ function vlZeitGruppe(ms) {
 function zeichneVerlauf() {
   if (!vlOffen()) return;
   const c = vlCfg();
-  for (const b of document.querySelectorAll('#vl-art button')) b.classList.toggle('an', b.dataset.art === c.art);
   const ort = ['lokal', 'wolke', 'alle'].includes(c.ort) ? c.ort : 'lokal';
   for (const b of document.querySelectorAll('#vl-ort button')) {
     b.classList.toggle('an', b.dataset.ort === ort);
@@ -443,13 +442,13 @@ function zeichneVerlauf() {
   const oben = ziel.scrollTop;
   ziel.innerHTML = '';
   if (!l.length) {
-    ziel.append(elem('div', 'vl-leer', such ? 'No chat matches your search.' : vl.eintraege.length && !vl.laedt ? (ort === 'wolke' ? 'No chats with cloud models.' : 'No chats with local models yet.') : vl.laedt ? 'Loading…' : 'No chats yet. Chats from Claude Code, Codex, OpenCode, Qwen Code and Glowline Code show up here.'));
+    ziel.append(elem('div', 'vl-leer', such ? 'No chat matches your search.' : vl.laedt ? 'Loading…' : ort === 'wolke' ? 'No chats with cloud models yet.' : ort === 'lokal' ? 'No chats with local models yet. Chats you start in Glowline show up here.' : 'No chats yet. Chats you start in Glowline show up here.'));
     return;
   }
   // Gruppen nach Datum oder nach CLI; die Liste ist schon nach Zeit sortiert, also stehen die zuletzt benutzten CLIs oben
   const gruppen = new Map();
   for (const e of l) {
-    const g = c.art === 'cli' ? WERKZEUG_NAME[e.cli] || e.cli : vlZeitGruppe(e.zeit);
+    const g = vlZeitGruppe(e.zeit);
     if (!gruppen.has(g)) gruppen.set(g, []);
     gruppen.get(g).push(e);
   }
@@ -460,7 +459,7 @@ function zeichneVerlauf() {
       z.dataset.id = e.id;
       z.title = e.titel + '\n' + (e.cwd || '') + (e.ordnerFehlt ? '\n(this folder is gone)' : '');
       const info = elem('span');
-      if (c.art !== 'cli') info.append(elem('em', null, WERKZEUG_NAME[e.cli] || e.cli));
+      info.append(elem('em', null, WERKZEUG_NAME[e.cli] || e.cli));
       info.append(elem('u', null, ordnerName(e.cwd)), elem('s', null, vlZeit(e.zeit)));
       z.append(elem('b', null, e.titel), info);
       z.onclick = () => setzeChatFort(e);
@@ -487,7 +486,6 @@ function verlaufZeigen(an) {
 }
 function verlaufUmschalten() { const an = !vlOffen(); vlSpeichern({ offen: an }); verlaufZeigen(an); if (!an) fokus(); }
 $('#verlauf-knopf').addEventListener('click', verlaufUmschalten);
-for (const b of document.querySelectorAll('#vl-art button')) b.addEventListener('click', () => { vlSpeichern({ art: b.dataset.art }); zeichneVerlauf(); });
 for (const b of document.querySelectorAll('#vl-ort button')) b.addEventListener('click', () => { vlSpeichern({ ort: b.dataset.ort, filter: 'alle' }); zeichneVerlauf(); });
 $('#vl-suche').addEventListener('input', zeichneVerlauf);
 $('#vl-suche').addEventListener('keydown', (e) => {

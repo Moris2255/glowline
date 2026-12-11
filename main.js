@@ -1202,6 +1202,7 @@ ipcMain.handle('pty:spawn', async (_e, o) => {
   const cwd = o.cwd && fs.existsSync(o.cwd) ? o.cwd : HOME;
   const { file, args, env, fehlt } = await baueBefehl(o.tool, o.model, tab, o.aufgabe, o.fortsetzen);
   const p = pty.spawn(file, args, { name: 'xterm-256color', cols: o.cols || 120, rows: o.rows || 30, cwd, env, useConpty: true });
+  const laufEnde = fehlt || !o.tool ? () => {} : laufBeginn(o.tool, cwd, o.fortsetzen);
   // Ausgabe buendeln, damit schnelle Modelle das Fenster nicht mit IPC fluten
   let puffer = '', geplant = false, ende = '';
   p.onData((d) => {
@@ -1214,7 +1215,7 @@ ipcMain.handle('pty:spawn', async (_e, o) => {
     geplant = true;
     setTimeout(() => { sende('pty:data', id, puffer); puffer = ''; geplant = false; }, 8);
   });
-  p.onExit(({ exitCode }) => { ptys.delete(id); blase.weg(tab); aktivitaet.delete(tab); tabDateienWeg(tab); setTimeout(() => sende('pty:exit', id, exitCode), 20); });
+  p.onExit(({ exitCode }) => { laufEnde(); ptys.delete(id); blase.weg(tab); aktivitaet.delete(tab); tabDateienWeg(tab); setTimeout(() => sende('pty:exit', id, exitCode), 20); });
   ptys.set(id, p);
   blase.werkzeug(tab, o.tool);
   if (o.model) cfg.defaultModel = o.model;
@@ -1297,7 +1298,29 @@ setInterval(() => {
 ipcMain.handle('models:list', () => modellListe(true));
 // Seitenleiste "History": Chats aller CLIs (nur gelesen)
 let verlaufHome, verlaufTemp; // nur im Selbsttest: erfundene CLI-Speicher statt der echten, eigener "Temp"-Ordner fuer Test-Chats
-ipcMain.handle('verlauf:liste', () => verlauf.liste({ home: verlaufHome, userData: app.getPath('userData'), temp: verlaufTemp }).catch(() => []));
+// Tab-Laeufe merken, damit die History nur Chats zeigt, die in Glowline entstanden sind (verlauf.js ausApp)
+const laeufeDatei = () => path.join(app.getPath('userData'), 'gl-laeufe.json');
+let laeufe = null;
+function laeufeLaden() {
+  if (laeufe) return laeufe;
+  try { laeufe = JSON.parse(fs.readFileSync(laeufeDatei(), 'utf8')); } catch { laeufe = []; }
+  if (!Array.isArray(laeufe)) laeufe = [];
+  const jetzt = Date.now();
+  for (const l of laeufe) if (!l.bis) l.bis = jetzt; // Glowline wurde beendet, waehrend der Tab lief
+  return laeufe;
+}
+function laeufeSpeichern() {
+  const grenze = Date.now() - 180 * 86400000;
+  laeufe = laeufe.filter((l) => (l.bis || Date.now()) > grenze).slice(-3000);
+  try { fs.writeFileSync(laeufeDatei(), JSON.stringify(laeufe)); } catch {}
+}
+function laufBeginn(tool, cwd, fortsetzen) {
+  const l = { tool, cwd, von: Date.now(), bis: null };
+  if (verlauf.gueltigeId(fortsetzen)) l.id = fortsetzen;
+  laeufeLaden().push(l); laeufeSpeichern();
+  return () => { l.bis = Date.now(); laeufeSpeichern(); };
+}
+ipcMain.handle('verlauf:liste', () => verlauf.liste({ home: verlaufHome, userData: app.getPath('userData'), temp: verlaufTemp, laeufe: laeufeLaden() }).catch(() => []));
 ipcMain.handle('tools:check', () => werkzeugeInstalliert());
 ipcMain.handle('konten:status', () => konten.status());
 ipcMain.handle('konten:setzen', (_e, id, wert) => { konten.setzeSchluessel(id, wert); return konten.status(); });
@@ -4150,6 +4173,13 @@ async function testLauf(ordner) {
       // Glowline-Code-Sitzungen frueherer Testgruppen kurz beiseite, damit die Liste genau bekannt ist
       const gls = path.join(app.getPath('userData'), 'gl-sitzungen');
       if (fs.existsSync(gls)) fs.renameSync(gls, gls + '-beiseite');
+      // nur Chats aus Glowline-Tabs: Laeufe im Projektordner (und im geloeschten Ordner), ein Chat von aussen bleibt weg
+      const extern = path.join(ordner, 'vl-extern'); fs.mkdirSync(extern, { recursive: true });
+      schreib('.claude/projects/C--x/c6-extern.jsonl', [{ type: 'user', cwd: extern, message: { role: 'user', content: 'Started outside Glowline' } }, { type: 'assistant', cwd: extern, message: { role: 'assistant', model: 'qwen4-35b-a3b', content: [{ type: 'text', text: 'ok' }] } }], 0);
+      const laeufeVorher = laeufeLaden().slice();
+      for (const tool of ['claude', 'codex', 'qwen', 'opencode']) laeufe.push({ tool, cwd: da, von: Date.now() - 3 * 3600000, bis: Date.now() + 60000 }); // OpenCode-Sitzung ist 2 h alt
+      laeufe.push({ tool: 'shell', cwd: weg, von: Date.now() - 60000, bis: null });
+      laeufe.push({ tool: 'claude', cwd: vlTemp, von: Date.now() - 60000, bis: null });
       verlaufHome = home; verlaufTemp = [vlTemp];
       await js(`cfg.verlauf = { ...vlCfg(), ort: 'lokal', filter: 'alle' }; zeigeTerminal(); verlaufZeigen(true); 1`);
       for (let i = 0; i < 20 && !(await js(`document.querySelectorAll('#vl-liste .vl-zeile').length`)); i++) await warte(300);
@@ -4161,10 +4191,7 @@ async function testLauf(ordner) {
       e.titel = await js(`$('#vl-liste .vl-zeile b').textContent`);
       e.platz = await js(`(() => { const v = $('#verlauf').getBoundingClientRect(), t = $('#terms').getBoundingClientRect(); return Math.round(v.width) + '|' + (t.left >= v.right - 1) + '|' + $('#verlauf-knopf').classList.contains('an'); })()`);
       await bild('v-verlauf');
-      await js(`$('#vl-art [data-art="cli"]').click(); 1`); await warte(300);
-      e.cliGruppen = await gruppen();
-      await bild('v-verlauf-cli');
-      await js(`$('#vl-art [data-art="zeit"]').click(); $('#vl-filter [data-cli="codex"]').click(); 1`); await warte(300);
+      await js(`$('#vl-filter [data-cli="codex"]').click(); 1`); await warte(300);
       e.filter = await zeilen();
       await js(`$('#vl-filter [data-cli="alle"]').click(); $('#vl-suche').value = 'snake'; $('#vl-suche').dispatchEvent(new Event('input')); 1`); await warte(300);
       e.suche = await zeilen();
@@ -4192,12 +4219,16 @@ async function testLauf(ordner) {
       e.cmdOpen = /--session 'ses_oc1'/.test(await arg('opencode', 'ses_oc1'));
       e.cmdGl = / --fortsetzen gl-1$/.test(await arg('glowline', 'gl-1'));
       e.cmdBoese = !/resume|evil/.test(await arg('claude', 'x"; evil')) && !/evil/.test(await arg('codex', 'a&evil'));
-      verlaufHome = undefined; verlaufTemp = undefined;
+      verlaufHome = undefined; verlaufTemp = undefined; laeufe = laeufeVorher;
+      e.ohneTab = !(await js(`!!$('#vl-art')`));
+      // echter Tab-Lauf wird gemerkt (von/bis) und beim Schliessen beendet
+      { const ende = laufBeginn('claude', da, 'abc-1'); const l = laeufe[laeufe.length - 1]; const offen = l.bis === null; ende();
+        e.lauf = offen && l.bis >= l.von && l.id === 'abc-1' && JSON.parse(fs.readFileSync(laeufeDatei(), 'utf8')).some((x) => x.id === 'abc-1'); laeufe = laeufeVorher; laeufeSpeichern(); }
       if (fs.existsSync(gls + '-beiseite')) fs.renameSync(gls + '-beiseite', gls);
       await js(`verlaufZeigen(false); 1`);
       const ok = e.liste === 'c1-aaaa,ses_oc1,019a-codex-1,q-1,c3-weg' && e.gruppen === 'Today,Yesterday,Previous 7 days,Older'
         && e.chips === 'All5,Claude Code2,OpenCode1,Codex1,Qwen Code1' && e.titel === 'Login bug fix' && e.platz === '280|true|true'
-        && e.cliGruppen === 'Claude Code,OpenCode,Codex,Qwen Code' && e.filter === '019a-codex-1' && e.suche === '019a-codex-1'
+        && e.ohneTab && e.lauf && e.filter === '019a-codex-1' && e.suche === '019a-codex-1'
         && e.klick === JSON.stringify({ tool: 'codex', cwd: da, fortsetzen: '019a-codex-1' }) && /^nichts\|The folder of this chat is gone/.test(e.wegKlick)
         && e.wolke === 'c4-wolke,019a-codex-lokal|All2,Claude Code1,Codex1|wolke' && e.alleOrt === 'c1-aaaa,ses_oc1,019a-codex-1,c4-wolke,q-1,019a-codex-lokal,c3-weg' && e.ortZeiger === 'lokal'
         && e.taste === 'true|false|false' && e.tasteAuf && e.cmdClaude && e.cmdCodex && e.cmdQwen && e.cmdOpen && e.cmdGl && e.cmdBoese;
