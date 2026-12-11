@@ -1180,12 +1180,12 @@ body.durchsicht .raster.mehrere .ag-feld { background: transparent; }
 .kp-ultra:active { transform: scale(.98); }
 .kp-ultra svg { width: 13px; height: 13px; position: relative; z-index: 1; }
 .kp-ultra > span:last-child { position: relative; z-index: 1; }
-.kp-ultra.an { background: #f5b83d; border-color: #f5b83d; color: #1a1305; transition-delay: .45s; } /* erst die Welle, dann Bernstein */
+.kp-ultra.an { background: #f5b83d; border-color: #f5b83d; color: #1a1305; transition-delay: .75s; } /* erst die Welle, dann Bernstein */
 .kp-ultra.an:hover { background: #f8c55a; color: #1a1305; }
 .kp-ultra.an svg { animation: kp-blitz .45s .3s var(--k-feder); }
 @keyframes kp-blitz { 40% { transform: scale(1.35); } }
 .kp-pixel { position: absolute; inset: 0; pointer-events: none; }
-.kp-pixel canvas { position: absolute; inset: 0; mix-blend-mode: screen; }
+.kp-pixel canvas { position: absolute; inset: 0; }
 
 /* ========== Bedienelemente ==========
    Jede ART hat EIN Design (Erzeugt von build/bedien-block.js – Listen dort aendern, dann: node build/bedien-block.js renderer/style.css):

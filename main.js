@@ -3383,10 +3383,11 @@ async function testLauf(ordner) {
       const gesetzt = JSON.parse(await js(`JSON.stringify({ acW: $('#kp-w-ac').textContent, effW: $('#kp-w-eff').textContent, pop: $('#kp-eff').classList.contains('pop') })`));
       const setzOk = cfg.autocompact === '80' && cfg.effort.claude === 'xhigh' && gesetzt.acW === '80 % · at 95k' && gesetzt.effW === 'XHigh' && gesetzt.pop;
       // ⚡ Ultra Code: Pixel fliegen, Knopf wird bernstein, Effort-Spur auch
-      await js(`$('#kp-ultra').click(); 1`); await warte(120);
+      await js(`$('#kp-ultra').click(); 1`); await warte(300);
       const pixel = +await js(`(() => { const c = document.querySelector('#kp-ultra .kp-pixel canvas'); if (!c) return 0; const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 3; i < d.length; i += 4) if (d[i] > 0) n++; return n; })()`);
       await bild('c2-pixel');
-      if (process.env.GLOWLINE_TEST_WELLE) { for (let i = 0; i < 8; i++) { await js(`ultraPixel(${(i + 1) / 9}); 1`); await warte(60); await bild('c2-welle' + i); } await js(`$('#kp-ultra .kp-pixel').replaceChildren(); 1`); }
+      await warte(1500);
+      if (process.env.GLOWLINE_TEST_WELLE) { await js(`$('#kp-ultra').classList.remove('an'); 1`); await warte(500); for (let i = 0; i < 10; i++) { await js(`$('#kp-ultra').classList.remove('an'); ultraPixel(${[0.03, 0.07, 0.12, 0.18, 0.26, 0.35, 0.45, 0.56, 0.7, 0.85][i]}); 1`); await warte(60); await bild('c2-welle' + i); } await js(`$('#kp-ultra .kp-pixel').replaceChildren(); $('#kp-ultra').classList.add('an'); 1`); }
       await warte(1100);
       const u = JSON.parse(await js(`JSON.stringify({ an: $('#kp-ultra').classList.contains('an'), amb: $('#kp-eff-regler').classList.contains('amb'), effW: $('#kp-w-eff').textContent,
         farbe: getComputedStyle($('#kp-ultra')).backgroundColor, spur: getComputedStyle($('#kp-eff')).backgroundImage.includes('245, 184, 61'), rand: $('#kontext-pop').classList.contains('ultra'), mini: !!$('#kp-mini .blitz') })`));
