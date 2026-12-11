@@ -390,8 +390,9 @@ const vlOffen = () => !$('#verlauf').classList.contains('versteckt');
 function vlSpeichern(patch) { cfg.verlauf = { ...vlCfg(), ...patch }; window.api.setConfig({ verlauf: cfg.verlauf }); }
 function ladeVerlauf() {
   if (!vl.laedt) {
-    vl.laedt = window.api.verlaufListe().then((l) => { vl.eintraege = Array.isArray(l) ? l : []; zeichneVerlauf(); })
-      .catch(() => {}).finally(() => { vl.laedt = null; });
+    // erst "fertig" setzen, dann zeichnen – sonst bleibt "Loading…" stehen, wenn die Liste leer ist
+    vl.laedt = window.api.verlaufListe().then((l) => { vl.eintraege = Array.isArray(l) ? l : []; })
+      .catch(() => {}).finally(() => { vl.laedt = null; zeichneVerlauf(); });
   }
   return vl.laedt;
 }
@@ -442,7 +443,7 @@ function zeichneVerlauf() {
   const oben = ziel.scrollTop;
   ziel.innerHTML = '';
   if (!l.length) {
-    ziel.append(elem('div', 'vl-leer', such ? 'No chat matches your search.' : vl.laedt ? 'Loading…' : ort === 'wolke' ? 'No chats with cloud models yet.' : ort === 'lokal' ? 'No chats with local models yet. Chats you start in Glowline show up here.' : 'No chats yet. Chats you start in Glowline show up here.'));
+    ziel.append(elem('div', 'vl-leer', such ? 'No chat matches your search.' : vl.laedt ? 'Loading…' : (ort === 'wolke' ? 'No cloud chats yet.' : ort === 'lokal' ? 'No local chats yet.' : 'No history yet.') + ' Chats you start in Glowline show up here.'));
     return;
   }
   // Gruppen nach Datum oder nach CLI; die Liste ist schon nach Zeit sortiert, also stehen die zuletzt benutzten CLIs oben

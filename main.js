@@ -4219,6 +4219,9 @@ async function testLauf(ordner) {
       e.cmdOpen = /--session 'ses_oc1'/.test(await arg('opencode', 'ses_oc1'));
       e.cmdGl = / --fortsetzen gl-1$/.test(await arg('glowline', 'gl-1'));
       e.cmdBoese = !/resume|evil/.test(await arg('claude', 'x"; evil')) && !/evil/.test(await arg('codex', 'a&evil'));
+      // leere History: kein ewiges "Loading…", sondern ein klarer Hinweis
+      laeufe = []; await js(`verlaufZeigen(false); verlaufZeigen(true); 1`); await warte(1500);
+      e.leer = await js(`$('#vl-liste').textContent`);
       verlaufHome = undefined; verlaufTemp = undefined; laeufe = laeufeVorher;
       e.ohneTab = !(await js(`!!$('#vl-art')`));
       // echter Tab-Lauf wird gemerkt (von/bis) und beim Schliessen beendet
@@ -4228,7 +4231,7 @@ async function testLauf(ordner) {
       await js(`verlaufZeigen(false); 1`);
       const ok = e.liste === 'c1-aaaa,ses_oc1,019a-codex-1,q-1,c3-weg' && e.gruppen === 'Today,Yesterday,Previous 7 days,Older'
         && e.chips === 'All5,Claude Code2,OpenCode1,Codex1,Qwen Code1' && e.titel === 'Login bug fix' && e.platz === '280|true|true'
-        && e.ohneTab && e.lauf && e.filter === '019a-codex-1' && e.suche === '019a-codex-1'
+        && e.ohneTab && e.lauf && e.leer === 'No local chats yet. Chats you start in Glowline show up here.' && e.filter === '019a-codex-1' && e.suche === '019a-codex-1'
         && e.klick === JSON.stringify({ tool: 'codex', cwd: da, fortsetzen: '019a-codex-1' }) && /^nichts\|The folder of this chat is gone/.test(e.wegKlick)
         && e.wolke === 'c4-wolke,019a-codex-lokal|All2,Claude Code1,Codex1|wolke' && e.alleOrt === 'c1-aaaa,ses_oc1,019a-codex-1,c4-wolke,q-1,019a-codex-lokal,c3-weg' && e.ortZeiger === 'lokal'
         && e.taste === 'true|false|false' && e.tasteAuf && e.cmdClaude && e.cmdCodex && e.cmdQwen && e.cmdOpen && e.cmdGl && e.cmdBoese;

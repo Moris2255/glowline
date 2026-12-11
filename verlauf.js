@@ -164,7 +164,7 @@ async function glowline(userData) {
   return Promise.all(dateien.map((d) => mitCache(d, async () => {
     const j = JSON.parse(await fs.promises.readFile(d, 'utf8'));
     if (!j.id || !(j.verlauf || []).some((m) => m.role === 'user')) return null;
-    return { cli: 'glowline', id: j.id, titel: titelAus(j.titel || ''), cwd: j.cwd || '', zeit: j.zeit, lokal: true, datei: d, app: true }; // Glowline Code gibt es nur in der App
+    return { cli: 'glowline', id: j.id, titel: titelAus(j.titel || ''), cwd: j.cwd || '', zeit: j.zeit, lokal: true, datei: d, immerApp: true }; // Glowline Code gibt es nur in der App
   })));
 }
 
@@ -185,7 +185,7 @@ async function liste({ home = os.homedir(), userData, temp, laeufe = [] } = {}) 
   for (const e of alle) {
     if (e.lokal === undefined) e.lokal = lokalModell(e.modell);
     e.test = istTest(e.cwd, tempOrdner) || e.modell === 'test';
-    e.app = !!e.app || ausApp(e, laeufe);
+    e.app = !!e.immerApp || ausApp(e, laeufe); // jedes Mal neu: Eintraege liegen im Zwischenspeicher
     if (!ordnerDa.has(e.cwd)) ordnerDa.set(e.cwd, !!e.cwd && fs.existsSync(e.cwd));
     e.ordnerFehlt = !ordnerDa.get(e.cwd);
   }
