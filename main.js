@@ -3384,12 +3384,13 @@ async function testLauf(ordner) {
       const setzOk = cfg.autocompact === '80' && cfg.effort.claude === 'xhigh' && gesetzt.acW === '80 % · at 95k' && gesetzt.effW === 'XHigh' && gesetzt.pop;
       // ⚡ Ultra Code: Pixel fliegen, Knopf wird bernstein, Effort-Spur auch
       await js(`$('#kp-ultra').click(); 1`); await warte(120);
-      const pixel = +await js(`document.querySelectorAll('#kp-ultra .kp-pixel s').length`);
+      const pixel = +await js(`(() => { const c = document.querySelector('#kp-ultra .kp-pixel canvas'); if (!c) return 0; const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 3; i < d.length; i += 4) if (d[i] > 0) n++; return n; })()`);
       await bild('c2-pixel');
-      await warte(900);
+      if (process.env.GLOWLINE_TEST_WELLE) { for (let i = 0; i < 8; i++) { await js(`ultraPixel(${(i + 1) / 9}); 1`); await warte(60); await bild('c2-welle' + i); } await js(`$('#kp-ultra .kp-pixel').replaceChildren(); 1`); }
+      await warte(1100);
       const u = JSON.parse(await js(`JSON.stringify({ an: $('#kp-ultra').classList.contains('an'), amb: $('#kp-eff-regler').classList.contains('amb'), effW: $('#kp-w-eff').textContent,
         farbe: getComputedStyle($('#kp-ultra')).backgroundColor, spur: getComputedStyle($('#kp-eff')).backgroundImage.includes('245, 184, 61'), rand: $('#kontext-pop').classList.contains('ultra'), mini: !!$('#kp-mini .blitz') })`));
-      const ultraOk = pixel === 38 && cfg.ultracode === true && u.an && u.amb && u.effW === 'Ultra' && u.farbe === 'rgb(245, 184, 61)' && u.spur && u.rand && u.mini;
+      const ultraOk = pixel > 200 && !await js(`!!document.querySelector('#kp-ultra .kp-pixel canvas')`) && cfg.ultracode === true && u.an && u.amb && u.effW === 'Ultra' && u.farbe === 'rgb(245, 184, 61)' && u.spur && u.rand && u.mini;
       await bild('c2-ultra');
       // Startoptionen fuer Claude Code (Fenster 256k, Ausgabe 32k -> wirksam 236k; 80 % von 256k = 204,8k -> 86,8 % von 236k)
       const ccEnv = cfg.claude.env;

@@ -740,22 +740,39 @@ function ultraSetzen(an) {
   ploppen($('#kp-eff'));
   effLive('/effort ultracode ' + (an ? 'on' : 'off'));
 }
-// kleine Pixel fliegen aus der Mitte des Knopfs nach links und rechts (wie der Pixel-Schweif in Claude Code)
-function ultraPixel() {
-  const box = $('#kp-ultra .kp-pixel');
+// Pixel-Welle: ein Ring aus kleinen Quadraten laeuft einmal vom Blitz nach aussen und verblasst (wie bei Claude Code)
+function ultraPixel(festP) { // festP (0–1): nur dieses eine Bild zeichnen (Test)
+  const knopf = $('#kp-ultra'), box = $('#kp-ultra .kp-pixel');
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-  const b = box.parentElement.getBoundingClientRect().width || 288;
-  box.replaceChildren(...Array.from({ length: 38 }, () => {
-    const s = document.createElement('s');
-    const links = Math.random() < 0.5;
-    s.style.top = (4 + Math.random() * 22) + 'px';
-    s.style.left = (b / 2 - 2 + (Math.random() - 0.5) * 20) + 'px';
-    s.style.setProperty('--d', (links ? -1 : 1) * (b * 0.25 + Math.random() * b * 0.3) + 'px');
-    s.style.animationDelay = Math.round(Math.random() * 260) + 'ms';
-    return s;
-  }));
-  clearTimeout(ultraPixel.t);
-  ultraPixel.t = setTimeout(() => box.replaceChildren(), 1100);
+  const r = knopf.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
+  const w = Math.round(r.width) || 288, h = Math.round(r.height) || 32;
+  const c = document.createElement('canvas');
+  c.width = w * dpr; c.height = h * dpr; c.style.width = w + 'px'; c.style.height = h + 'px';
+  box.replaceChildren(c);
+  const g = c.getContext('2d'); g.scale(dpr, dpr);
+  const blitz = knopf.querySelector('svg').getBoundingClientRect();
+  const ox = blitz.left - r.left + blitz.width / 2, oy = h / 2;
+  const Z = 5, L = 1; // Zelle 5 px, 1 px Fuge
+  const weit = Math.max(ox, w - ox) + 20, dauer = 900, band = 26, t0 = performance.now();
+  cancelAnimationFrame(ultraPixel.f);
+  const bild = (t) => {
+    const p = festP != null ? festP : Math.min(1, (t - t0) / dauer), ring = (1 - Math.pow(1 - p, 1.6)) * weit; // zuegig los, weich aus
+    g.clearRect(0, 0, w, h);
+    for (let y = (oy % Z) - Z; y < h; y += Z) {
+      for (let x = (ox % Z) - Z; x < w; x += Z) {
+        const d = Math.hypot(x + Z / 2 - ox, y + Z / 2 - oy), hinter = ring - d;
+        if (hinter < 0 || hinter > band * 2.2) continue;
+        // hell an der Kante, dahinter ein kurzer Schweif; insgesamt blendet die Welle zum Ende aus
+        const a = (hinter < band ? 1 - hinter / band * 0.55 : 0.45 * (1 - (hinter - band) / (band * 1.2))) * (1 - Math.pow(p, 3));
+        if (a <= 0.02) continue;
+        g.fillStyle = `rgba(255, 214, 140, ${(a * 0.85).toFixed(3)})`;
+        g.fillRect(x + L, y + L, Z - L, Z - L);
+      }
+    }
+    if (festP != null) return;
+    if (p < 1) ultraPixel.f = requestAnimationFrame(bild); else box.replaceChildren();
+  };
+  ultraPixel.f = requestAnimationFrame(bild);
 }
 $('#f-kontext').addEventListener('click', kontextRegler);
 $('#kp-regler').addEventListener('input', () => { const w = KP_STUFEN[+$('#kp-regler').value]; $('#kp-w-ctx').textContent = kurz(w); });

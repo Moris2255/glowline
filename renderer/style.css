@@ -1175,18 +1175,17 @@ body.durchsicht .raster.mehrere .ag-feld { background: transparent; }
 /* ⚡ Ultra Code: schmaler Knopf ueber die ganze Breite; beim Einschalten fliegen Pixel aus der Mitte, dann Bernstein */
 .kp-ultra { position: relative; overflow: hidden; display: flex; align-items: center; justify-content: center; gap: 6px; width: 100%; height: 32px;
   border: 1px solid #333; border-radius: 10px; background: transparent; color: var(--leise); font-size: 12.5px; font-weight: 500; cursor: pointer;
-  transition: background-color .35s .25s, color .35s .25s, border-color .35s .25s, transform .12s var(--k-feder); }
+  transition: background-color .3s, color .3s, border-color .3s, transform .12s var(--k-feder); }
 .kp-ultra:hover { color: var(--text); border-color: #4a4845; }
 .kp-ultra:active { transform: scale(.98); }
 .kp-ultra svg { width: 13px; height: 13px; position: relative; z-index: 1; }
 .kp-ultra > span:last-child { position: relative; z-index: 1; }
-.kp-ultra.an { background: #f5b83d; border-color: #f5b83d; color: #1a1305; }
+.kp-ultra.an { background: #f5b83d; border-color: #f5b83d; color: #1a1305; transition-delay: .45s; } /* erst die Welle, dann Bernstein */
 .kp-ultra.an:hover { background: #f8c55a; color: #1a1305; }
 .kp-ultra.an svg { animation: kp-blitz .45s .3s var(--k-feder); }
 @keyframes kp-blitz { 40% { transform: scale(1.35); } }
 .kp-pixel { position: absolute; inset: 0; pointer-events: none; }
-.kp-pixel s { position: absolute; width: 4px; height: 4px; background: #f5b83d; opacity: 0; animation: kp-flug .7s steps(6) forwards; }
-@keyframes kp-flug { 0% { opacity: 0; transform: translateX(0); } 15% { opacity: 1; } 80% { opacity: 1; } 100% { opacity: 0; transform: translateX(var(--d)); } }
+.kp-pixel canvas { position: absolute; inset: 0; mix-blend-mode: screen; }
 
 /* ========== Bedienelemente ==========
    Jede ART hat EIN Design (Erzeugt von build/bedien-block.js – Listen dort aendern, dann: node build/bedien-block.js renderer/style.css):
