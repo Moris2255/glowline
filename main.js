@@ -1299,16 +1299,17 @@ function kontextMerken(s) {
   // nach dem Zusammenfassen ist der Kontext deutlich kleiner: dann darf es wieder
   tabKontext.set(s.tab, { tokens, gesendet: alt.gesendet && tokens >= alt.tokens * 0.6 ? alt.gesendet : 0, ruhig: 0, naechster: alt.naechster || 0 });
 }
-// Befehle fuer einen offenen Tab (z. B. /effort high aus dem Popover): kommen an, sobald er ruhig ist und niemand tippt
+// Befehle aus dem Popover (/effort …): sofort, ausser das Modell rechnet gerade an einer Anfrage oder man hat eben erst
+// im Terminal getippt. Nicht auf "ruhig" warten: das haelt nach Werkzeugen bis zu 90 s an (Ultra Code aus kam viel zu spaet).
 const tabBefehle = new Map(); // tab -> { text, seit }
-const tabRuhig = (tab, j) => agentZustand(tab).art === 'ruhe' && j - ((aktivitaet.get(tab) || {}).ein || 0) > 2500 && j - ((aktivitaet.get(tab) || {}).aus || 0) > 1500;
+const tabFrei = (tab, j) => { const T = blase.tabs.get(tab); return !(T && T.laeuft) && !(T && T.frage) && j - ((aktivitaet.get(tab) || {}).ein || 0) > 1200; };
 function leerlaufTakt() {
   const j = Date.now();
   for (const [tab, b] of tabBefehle) {
     if (!ptys.has(Number(tab.slice(1))) || j - b.seit > 600000) { tabBefehle.delete(tab); continue; }
-    if (!tabRuhig(tab, j)) continue;
+    if (!tabFrei(tab, j)) continue;
     tabBefehle.delete(tab);
-    fensterJs(`tabBefehl(${JSON.stringify(tab)}, ${JSON.stringify(b.text)})`).catch(() => {});
+    fensterJs(`tabBefehl(${JSON.stringify(tab)}, ${JSON.stringify(b.text)}, ${JSON.stringify(b.text.replace(/^\/effort /, 'Effort → ').replace('ultracode on', 'Ultra Code on').replace('ultracode off', 'Ultra Code off'))})`).catch(() => {});
   }
   if ([false, 'aus'].includes(cfg.leerlaufCompact)) return;
   for (const [tab, k] of tabKontext) {
@@ -1325,6 +1326,7 @@ setInterval(leerlaufTakt, 1000).unref?.();
 ipcMain.handle('tab:befehl', (_e, tab, text) => {
   if (!/^t\d+$/.test(String(tab)) || !/^\/effort [a-z]+( (on|off))?$/.test(String(text))) return false;
   tabBefehle.set(tab, { text, seit: Date.now() });
+  leerlaufTakt(); // gleich versuchen, nicht erst beim naechsten Takt
   return true;
 });
 let agentListe = []; // vom Fenster: [{ tab, name, tool, model, cwd }] in der Reihenfolge der Agents
@@ -3366,6 +3368,19 @@ async function testLauf(ordner) {
       const ok = r.ok && r.integrationen.join() === 'claude,codex' && skill && nochmal.ok && !nochmal.neu.length && weg.ok && rest === 'eigen.txt';
       console.log('SPECKIT ECHT', ok ? 'ok' : 'FEHLT ' + JSON.stringify({ r, skill, nochmal, weg, rest, schritte }));
     }
+    if (was.includes('ultraaus')) {
+      // Ultra Code an und wieder aus – langsam und schnell hintereinander
+      await js(`zeigeTerminal(); schliesseMenues(); cfg.ultracode = false; kontextRegler(); 1`); await warte(500);
+      const st = () => js(`JSON.stringify([cfg.ultracode, $('#kp-ultra').classList.contains('an'), getComputedStyle($('#kp-ultra')).backgroundColor, $('#kp-w-eff').textContent])`);
+      const r = [];
+      await js(`$('#kp-ultra').click(); 1`); await warte(1600); r.push(await st());
+      await js(`$('#kp-ultra').click(); 1`); await warte(1600); r.push(await st());
+      await js(`$('#kp-ultra').click(); 1`); await warte(300); await js(`$('#kp-ultra').click(); 1`); await warte(1600); r.push(await st());
+      const box = await js(`JSON.stringify((() => { const b = $('#kp-ultra').getBoundingClientRect(); const e = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2); return [e && e.tagName, e && e.className && String(e.className), e && !!e.closest('#kp-ultra')]; })())`);
+      await js(`$('#kp-ultra').click(); 1`); await warte(200);
+      const waehrend = await js(`JSON.stringify((() => { const b = $('#kp-ultra').getBoundingClientRect(); const e = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2); return [e && e.tagName, e && !!e.closest('#kp-ultra')]; })())`);
+      console.log('ULTRAAUS', JSON.stringify({ r, box, waehrend }));
+    }
     if (was.includes('c2')) {
       // Popover am Feld "Context": Stufenregler (Context/Autocompact/Effort), ⚡ Ultra Code, Startoptionen, Befehle im Leerlauf
       const alt = { effort: cfg.effort, ultracode: cfg.ultracode, autocompact: cfg.autocompact, lmKontext: cfg.lmKontext, leer: cfg.leerlaufCompact };
@@ -3416,10 +3431,17 @@ async function testLauf(ordner) {
       aktivitaet.set('t91', { ...(aktivitaet.get('t91') || {}), ein: Date.now() }); // tippt gerade
       await warte(1200);
       const zuFrueh = JSON.parse(await js(`JSON.stringify(window.__tb)`)).length === 0;
+      blase.tab('t94').werkzeug = { name: 'Bash', zeit: Date.now() - 10000 }; blase.tab('t94').seit = Date.now() - 20000; // galt frueher bis zu 90 s als "arbeitet"
+      const t0 = Date.now();
       const ipcOk = await js(`window.api.tabBefehl('t94', '/effort low')`) === true && await js(`window.api.tabBefehl('t94', '/effort low; rm x')`) === false;
+      await warte(300);
+      const sofort = JSON.parse(await js(`JSON.stringify(window.__tb)`)).includes('t94 /effort low') && Date.now() - t0 < 1500;
+      blase.tab('t94').laeuft = 1; await js(`window.api.tabBefehl('t94', '/effort high')`); await warte(1300);
+      const wartetBeiAnfrage = !JSON.parse(await js(`JSON.stringify(window.__tb)`)).includes('t94 /effort high');
+      blase.tab('t94').laeuft = 0; blase.tab('t94').seit = 0; blase.tab('t94').werkzeug = null;
       await warte(4500);
       const tb = JSON.parse(await js(`JSON.stringify(window.__tb)`));
-      const leerOk = zuFrueh && ipcOk && tb.includes('t91 /compact') && tb.includes('t94 /effort low') && !tb.includes('t94 /compact') && tb.filter((x) => x === 't91 /compact').length === 1;
+      const leerOk = zuFrueh && ipcOk && sofort && wartetBeiAnfrage && tb.includes('t94 /effort high') && tb.includes('t91 /compact') && tb.includes('t94 /effort low') && !tb.includes('t94 /compact') && tb.filter((x) => x === 't91 /compact').length === 1;
       await js(`tabBefehl = window.__tbAlt; 1`);
       ptys.delete(91); ptys.delete(94); tabKontext.delete('t91'); tabKontext.delete('t94'); compactPunkt.clear();
       // Codex-Tab: Effort mit Codex-Stufen, kein Ultra
@@ -3436,7 +3458,7 @@ async function testLauf(ordner) {
       Object.assign(cfg, { effort: alt.effort, ultracode: alt.ultracode, autocompact: alt.autocompact, lmKontext: alt.lmKontext, leerlaufCompact: alt.leer });
       await js(`Object.assign(cfg, ${JSON.stringify({ effort: alt.effort, ultracode: alt.ultracode, autocompact: alt.autocompact, lmKontext: alt.lmKontext })}); 1`);
       console.log('C2', aufOk && setzOk && ultraOk && startOk && leerOk && toolOk && einst === 'an' ? 'ok' : 'FEHLT', JSON.stringify({ aufOk, auf, setzOk, gesetzt, ultraOk, pixel, u, startOk,
-        teile: [/--effort xhigh/.test(zC), einstC.ultracode, /model_reasoning_effort=''xhigh''/.test(zX), (/model_auto_compact_token_limit=\d+/.exec(zX) || [''])[0], /--effort/.test(b2.args[b2.args.length - 1]), b2.env.CLAUDE_AUTOCOMPACT_PCT_OVERRIDE, compactPunkt.get('t93')], pct: b.env.CLAUDE_AUTOCOMPACT_PCT_OVERRIDE, punkt91: compactPunkt.get('t91'), zX: zX.slice(-160), b2pct: b2.env.CLAUDE_AUTOCOMPACT_PCT_OVERRIDE, leerOk, zuFrueh, ipcOk, tb, toolOk, codex, oc, einst }));
+        teile: [/--effort xhigh/.test(zC), einstC.ultracode, /model_reasoning_effort=''xhigh''/.test(zX), (/model_auto_compact_token_limit=\d+/.exec(zX) || [''])[0], /--effort/.test(b2.args[b2.args.length - 1]), b2.env.CLAUDE_AUTOCOMPACT_PCT_OVERRIDE, compactPunkt.get('t93')], pct: b.env.CLAUDE_AUTOCOMPACT_PCT_OVERRIDE, punkt91: compactPunkt.get('t91'), zX: zX.slice(-160), b2pct: b2.env.CLAUDE_AUTOCOMPACT_PCT_OVERRIDE, leerOk, zuFrueh, ipcOk, sofort, wartetBeiAnfrage, tb, toolOk, codex, oc, einst }));
     }
     if (was.includes('wofuer')) {
       // Proxy erkennt Denk-Stuecke (Chat-Format, Anthropic, Ollama), Statistik speichert Bereich + Nachdenken, Stats-Seite zeigt es
