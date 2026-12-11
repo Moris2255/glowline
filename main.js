@@ -3277,6 +3277,40 @@ async function testLauf(ordner) {
       const ok = r.ok && r.integrationen.join() === 'claude,codex' && skill && nochmal.ok && !nochmal.neu.length && weg.ok && rest === 'eigen.txt';
       console.log('SPECKIT ECHT', ok ? 'ok' : 'FEHLT ' + JSON.stringify({ r, skill, nochmal, weg, rest, schritte }));
     }
+    if (was.includes('wofuer')) {
+      // Proxy erkennt Denk-Stuecke (Chat-Format, Anthropic, Ollama), Statistik speichert Bereich + Nachdenken, Stats-Seite zeigt es
+      const p = proxy, st = { id: 9e6, deltas: 0, denkDeltas: 0, erstes: 1, gesendet: Date.now(), t0: Date.now() };
+      for (const d of [{ choices: [{ delta: { reasoning_content: 'a' } }] }, { choices: [{ delta: { reasoning_content: 'b' } }] }, { choices: [{ delta: { content: 'c' } }] },
+        { type: 'content_block_delta', delta: { type: 'thinking_delta', thinking: 'x' } }, { type: 'content_block_delta', delta: { type: 'text_delta', text: 'y' } },
+        { message: { thinking: 't' }, done: false }, { message: { content: 'u' }, done: false }]) p.ereignis(st, JSON.stringify(d));
+      const proxyOk = st.deltas === 7 && st.denkDeltas === 4;
+      const vorher = JSON.stringify(statistik.stand().tage[statistik.heute()] || {});
+      statistik.zaehle({ tokens: 6000, ausgabe: 1000, model: 'lmstudio,test-denker', bereich: 'denken', denken: 700 });
+      statistik.zaehle({ tokens: 3000, ausgabe: 500, model: 'lmstudio,test-denker', bereich: 'coding', denken: 100 });
+      statistik.zaehle({ tokens: 1000, ausgabe: 100, model: 'lmstudio,test-denker', bereich: 'quatsch', denken: 50 });
+      const a = statistik.stand().tage[statistik.heute()].arten['test-denker'];
+      const speicherOk = a.denken === 6000 && a.coding === 3000 && !a.quatsch && a.nachdenken === 800 && a.ausgabe === 1500;
+      await js(`oeffneEinstellungen('stats')`); await warte(400); await js(`zeigeTab('stats')`); await warte(1200);
+      const klick = await js(`(() => { const z = [...document.querySelectorAll('.stats-modell.klickbar')].find((e) => e.textContent.startsWith('test-denker')); if (!z) return false; z.click(); return true; })()`);
+      await warte(1200);
+      const ansicht = JSON.parse(await js(`JSON.stringify({ an: document.querySelector('.stats-umschalter button.an').dataset.ansicht, wahl: document.querySelector('.stats-modellwahl').value, reihen: [...document.querySelectorAll('.stats-modell')].map((m) => m.textContent), zeiger: document.querySelector('.stats-umschalter').classList.contains('seg-bereit') })`));
+      const anzeigeOk = klick && ansicht.an === 'wofuer' && ansicht.wahl === 'test-denker' && ansicht.reihen[0] === 'Reasoning6.7k' && ansicht.reihen.includes('Coding3.3k') && ansicht.reihen.some((r) => /^Thinking5\d %$/.test(r)) && ansicht.zeiger;
+      await bild('wofuer');
+      await js(`document.querySelector('.stats-umschalter [data-ansicht="modelle"]').click()`); await warte(1000);
+      const zurueck = await js(`document.querySelector('.stats-titel:not(:first-child)') ? '' : ''`) === '' && await js(`[...document.querySelectorAll('.stats-modell')].every((m) => !/^(Coding|Reasoning|Thinking)/.test(m.textContent))`);
+      console.log('WOFUER', proxyOk && speicherOk && anzeigeOk && zurueck ? 'ok' : 'FEHLT', JSON.stringify({ proxyOk, st: [st.deltas, st.denkDeltas], speicherOk, a, klick, ansicht, zurueck, vorher: vorher.length }));
+      await js(`schliesseBib()`);
+    }
+    if (was.includes('statsbild')) {
+      // nur Bild: Stats-Seite (mit GLOWLINE_TEST_STATS = Kopie einer echten statistik.json + Startwerten)
+      await js(`oeffneEinstellungen('stats')`); await warte(400); await js(`zeigeTab('stats')`); await warte(1500);
+      await bild('statsbild');
+      console.log('STATSBILD', await js(`[...document.querySelectorAll('.stats-karte')].map((k) => k.querySelector('b').textContent).join(' | ') + ' || ' + [...document.querySelectorAll('.stats-modell')].map((m) => m.textContent).join(' / ')`));
+      await js(`document.querySelector('.stats-umschalter [data-ansicht="wofuer"]').click()`); await warte(1200);
+      await js(`(document.querySelector('.stats-kopf') || document.body).scrollIntoView()`); await warte(300);
+      await bild('statsbild-wofuer');
+      console.log('STATSBILD WOFUER', await js(`document.querySelector('.stats-modellwahl').value + ' || ' + [...document.querySelectorAll('.stats-modell')].map((m) => m.textContent).join(' / ') + ' || ' + document.querySelector('.stats-wofuer-kopf small').textContent`));
+    }
     if (was.includes('kpmitte')) {
       // Kontext-Regler: jede Zahl steht genau unter dem Punkt (Punkt 16 px breit, laeuft von 8 px bis Breite - 8 px)
       await js(`zeigeTerminal(); kontextRegler(); 1`); await warte(500);
@@ -3532,8 +3566,34 @@ async function testLauf(ordner) {
       await js(`zeigeTab('system')`); await warte(600);
       // nach Seitenwechsel bleibt es offen (erst beim Schliessen der Settings wieder weg)
       const nochDa = await js(`!!document.querySelector('#einst .einst-start')`);
-      await js(`(() => { const set = (f, v) => { const e = document.querySelector('#einst .start-feld[data-feld="' + f + '"]'); e.value = v; e.dispatchEvent(new Event('change')); }; set('dollar', 1000); set('tokens', 2000000); set('anfragen', 50); })()`);
-      await warte(300);
+      const setze = async (f, v) => { await js(`(() => { const e = document.querySelector('#einst .start-feld[data-feld="${f}"]'); e.value = '${v}'; e.dispatchEvent(new Event('change')); })()`); await warte(500); };
+      const feldWert = (f) => js(`document.querySelector('#einst .start-feld[data-feld="${f}"]').value`);
+      // 1) nur Tokens: Saved + Requests rechnen sich selbst aus, Vorgeschichte entsteht
+      const aktivVorher = await js(`(zeigeTab('stats'), new Promise((r) => setTimeout(() => r(document.querySelectorAll('.stats-heat i.s1, .stats-heat i.s2, .stats-heat i.s3, .stats-heat i.s4').length), 900)))`);
+      await js(`zeigeTab('system')`); await warte(600);
+      await setze('tokens', 2000000);
+      const auto = { ...cfg.startWerte, felder: [await feldWert('dollar'), await feldWert('anfragen')] };
+      const er = statistik.stand().erfunden, ew = Object.values(er);
+      const summe = (f) => ew.reduce((x, t) => x + f(t), 0);
+      const vor = Object.keys(er).every((k) => !Object.keys(statistik.stand().tage).some((e) => e <= k && statistik.stand().tage[e].anfragen > 0));
+      const modellSumme = ew.every((t) => Object.values(t.modelle).reduce((x, n) => x + n, 0) === t.tokens);
+      const gleich = JSON.stringify(er) === JSON.stringify(statistik.stand().erfunden);
+      const bereiche = +(await js(`Object.keys(START_ANTEIL).reduce((a, k) => a + startAnteil(k).dollar, 0)`));
+      const seite = JSON.parse(await js(`(zeigeTab('stats'), new Promise((r) => setTimeout(() => r(JSON.stringify({ aktiv: document.querySelectorAll('.stats-heat i.s1, .stats-heat i.s2, .stats-heat i.s3, .stats-heat i.s4').length, modelle: document.querySelectorAll('.stats-modell').length, karten: [...document.querySelectorAll('.stats-karte')].map((k) => k.querySelector('b').textContent) })), 900)))`));
+      await bild('sys-3-vorgeschichte');
+      await js(`zeigeTab('system')`); await warte(600);
+      console.log('SYSTEM STARTWERTE AUTO', auto.tokens === 2e6 && auto.dollar > 0 && auto.anfragen > 0 && !(auto.eigen || {}).dollar && auto.felder[0] === auto.dollar.toFixed(2) && auto.felder[1] === String(auto.anfragen)
+        && ew.length >= 3 && summe((t) => t.tokens) === 2e6 && summe((t) => t.anfragen) === auto.anfragen && Math.abs(summe((t) => t.dollar) - auto.dollar) < 1e-6 && vor && modellSumme && gleich
+        && Math.abs(bereiche - auto.dollar) < 1e-6 && seite.aktiv >= aktivVorher + Math.min(ew.length, 3) && seite.modelle >= 1 ? 'ok' : 'FEHLT',
+        JSON.stringify({ auto, tage: ew.length, sT: summe((t) => t.tokens), sA: summe((t) => t.anfragen), sD: summe((t) => t.dollar), vor, modellSumme, gleich, bereiche, aktivVorher, seite }));
+      // 2) eigener Betrag bleibt, Requests rechnen weiter mit; Feld leeren = wieder automatisch
+      await setze('dollar', 1000);
+      await setze('tokens', 4000000);
+      const eigen = { ...cfg.startWerte };
+      await setze('dollar', '');
+      const wiederAuto = { ...cfg.startWerte };
+      console.log('SYSTEM STARTWERTE EIGEN', eigen.dollar === 1000 && eigen.eigen.dollar && eigen.anfragen > auto.anfragen && !wiederAuto.eigen.dollar && wiederAuto.dollar > 0 && wiederAuto.dollar !== 1000 ? 'ok' : 'FEHLT', JSON.stringify({ eigen, wiederAuto }));
+      await setze('dollar', 1000); await setze('tokens', 2000000); await setze('anfragen', 50);
       const nachher = +(await js(`gespartJetzt()`));
       const leiste = await js(`document.querySelector('#gespart').textContent`);
       const tokNach = await js(`(zeigeTab('stats'), new Promise((r) => setTimeout(() => r([...document.querySelectorAll('.stats-karte')].slice(0, 3).map((k) => k.querySelector('b').textContent).join('|')), 900)))`);
@@ -3545,7 +3605,7 @@ async function testLauf(ordner) {
       await js(`schliesseBib()`); await warte(300);
       await js(`oeffneEinstellungen('system')`); await warte(800);
       const wiederZu = await js(`!document.querySelector('#einst .einst-start')`);
-      console.log('SYSTEM ZURUECK', Math.abs(zurueck - vorher) < 0.001 && !cfg.startWerte && wiederZu ? 'ok' : 'FEHLT', JSON.stringify({ zurueck, vorher, wiederZu }));
+      console.log('SYSTEM ZURUECK', Math.abs(zurueck - vorher) < 0.001 && !cfg.startWerte && wiederZu && !Object.keys(statistik.stand().erfunden).length ? 'ok' : 'FEHLT', JSON.stringify({ zurueck, vorher, wiederZu }));
       await js(`schliesseBib()`);
 
       // Apps: eigener Glowline-Port als Ollama-Adresse, gemessen wie die Coding-Werkzeuge
@@ -5607,6 +5667,7 @@ if (!process.env.GLOWLINE_TEST && !app.requestSingleInstanceLock()) {
     ladeConfig();
     statistik.init(path.dirname(cfgPfad));
     statistik.setzeStart(() => cfg.startWerte);
+    statistik.setzeErsatz(() => [cfg.defaultModel].map((m) => String(m || '').replace(/^[a-z]+,/, '')));
     update.init({
       version: app.getVersion(), link: LINK_APP, cfg: () => cfg, sende, ladeDatei: studio.ladeDatei, test: !!process.env.GLOWLINE_TEST,
       ordner: process.env.GLOWLINE_TEST ? path.join(process.env.GLOWLINE_TEST, 'update') : path.join(app.getPath('userData'), 'update'),

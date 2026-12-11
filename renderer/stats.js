@@ -27,21 +27,56 @@ function statSerien(tage, heute) {
   return { aktiv: aktiv.size, aktuell, laengste };
 }
 
+// Einsatzbereiche auf der Stats-Seite (gleiche Namen wie bei "Saved costs")
+const STATS_BEREICHE = {
+  coding: { name: 'Coding', info: 'coding agents in the terminal and the Code model in Cowork' },
+  denken: { name: 'Reasoning', info: 'the Reasoning model in Cowork' },
+  chat: { name: 'Chat', info: 'fast and vision answers in Cowork' },
+  apps: { name: 'Apps', info: 'your apps (Lastlook & co.) through Glowline' },
+};
+let statsAnsicht = 'modelle', statsModell = null;
+// Wofuer ein Modell benutzt wurde: aufgezeichnete Bereiche; Tokens aus Tagen ohne Aufteilung (vor 8.1.16) nach dem
+// eigenen Verhaeltnis des Modells bzw. dem Gesamtverhaeltnis aus "Saved costs" verteilt
+function statWofuer(tage, m, gesamt) {
+  const b = { coding: 0, denken: 0, chat: 0, apps: 0 };
+  let nachdenken = 0, ausgabe = 0;
+  for (const t of Object.values(tage)) {
+    const a = (t.arten || {})[m];
+    if (!a) continue;
+    for (const k of Object.keys(b)) b[k] += a[k] || 0;
+    nachdenken += a.nachdenken || 0; ausgabe += a.ausgabe || 0;
+  }
+  const bekannt = Object.values(b).reduce((x, y) => x + y, 0);
+  const rest = Math.max(0, (gesamt || 0) - bekannt);
+  if (rest > 0) {
+    let v = bekannt > 0 ? { ...b } : {};
+    if (!bekannt) for (const k of Object.keys(b)) { const t = kostenBereich(k).tokens; v[k] = t.neu + t.cache + t.ausgabe; }
+    const vs = Object.values(v).reduce((x, y) => x + y, 0);
+    if (!vs) v = { coding: 1, denken: 0, chat: 0, apps: 0 };
+    const s2 = Object.values(v).reduce((x, y) => x + y, 0);
+    for (const k of Object.keys(b)) b[k] += Math.round((rest * v[k]) / s2);
+  }
+  return { bereiche: b, nachdenken, ausgabe, geschaetzt: rest > 0 && rest / (gesamt || 1) > 0.02 };
+}
+
 async function zeichneStats() {
   const box = $('#stats-inhalt');
   if (!box) return;
   const s = await window.api.statistik().catch(() => null);
   box.replaceChildren();
   if (!s) return;
-  const tage = s.tage || {};
-  const werte = Object.values(tage);
+  // echte Tage fuer die Gesamtzahlen (die Startwerte kommen dort als Summe dazu) – Heatmap, Serien und Modelle
+  // zeigen zusaetzlich die aus den Startwerten erfundene Vorgeschichte (Tage vor dem ersten echten Tag)
+  const echt = s.tage || {};
+  const tage = { ...(s.erfunden || {}), ...echt };
+  const werte = Object.values(echt);
   const summe = (f) => werte.reduce((a, t) => a + (f(t) || 0), 0);
   const serien = statSerien(tage, s.heute);
   // Gesamt-Tokens: Zaehler von "Saved costs" (laeuft schon laenger als die Tagesstatistik)
   const tokensGesamt = Object.keys(KOSTEN_BEREICHE).filter((k) => KOSTEN_BEREICHE[k].art === 'text')
     .reduce((a, k) => { const t = kostenBereich(k).tokens; return a + t.neu + t.cache + t.ausgabe; }, 0);
   const modelle = {};
-  for (const t of werte) for (const [m, n] of Object.entries(t.modelle || {})) modelle[m] = (modelle[m] || 0) + n;
+  for (const t of Object.values(tage)) for (const [m, n] of Object.entries(t.modelle || {})) modelle[m] = (modelle[m] || 0) + n;
   const top = Object.entries(modelle).sort((a, b) => b[1] - a[1]);
   const medien = (art) => summe((t) => (t.medien || {})[art]);
   const heuteT = tage[s.heute] || {};
@@ -101,22 +136,56 @@ async function zeichneStats() {
   setTimeout(groesse, 0);
   new ResizeObserver(() => requestAnimationFrame(groesse)).observe(hb);
 
-  // Lieblingsmodelle
+  // Lieblingsmodelle – Umschalter: alle Modelle oder wofuer ein Modell benutzt wurde (Coding, Reasoning, Chat, Apps + Nachdenken)
   if (top.length) {
-    box.appendChild(elem('div', 'stats-titel', 'Most used models'));
+    const kopf = elem('div', 'stats-kopf');
+    const um = elem('div', 's-formate stats-umschalter');
+    for (const [id, name] of [['modelle', 'Models'], ['wofuer', 'What for']]) {
+      const k = elem('button', statsAnsicht === id ? 'an' : null, name);
+      k.dataset.ansicht = id;
+      k.addEventListener('click', () => { if (statsAnsicht !== id) { statsAnsicht = id; zeichneStats(); } });
+      um.appendChild(k);
+    }
+    kopf.append(elem('div', 'stats-titel', statsAnsicht === 'wofuer' ? 'What you use it for' : 'Most used models'), um);
+    box.appendChild(kopf);
     const l = elem('div', 'stats-modelle');
-    for (const [m, n] of top.slice(0, 8)) {
-      const z = elem('div', 'stats-modell');
+    const zeile = (name, n, max, titel, klick) => {
+      const z = elem('div', 'stats-modell' + (klick ? ' klickbar' : ''));
       const balken = elem('div');
       const i = elem('i');
-      i.style.width = Math.max(2, (n / top[0][1]) * 100) + '%';
+      i.style.width = Math.max(2, (n / (max || 1)) * 100) + '%';
       balken.appendChild(i);
-      z.append(elem('span', null, m), balken, elem('b', null, statZahl(n)));
-      z.title = m;
+      z.append(elem('span', null, name), balken, elem('b', null, statZahl(n)));
+      z.title = titel || name;
+      if (klick) z.addEventListener('click', klick);
       l.appendChild(z);
+    };
+    if (statsAnsicht === 'wofuer') {
+      const m = top.some(([x]) => x === statsModell) ? statsModell : top[0][0];
+      const w = statWofuer(tage, m, modelle[m]);
+      const wahl = elem('select', 'stats-modellwahl');
+      for (const [x] of top.slice(0, 8)) wahl.appendChild(Object.assign(document.createElement('option'), { value: x, textContent: x, selected: x === m }));
+      wahl.addEventListener('change', () => { statsModell = wahl.value; zeichneStats(); });
+      const oben = elem('div', 'stats-wofuer-kopf');
+      oben.append(wahl, elem('small', null, statZahl(modelle[m]) + ' tokens' + (w.geschaetzt ? ' · days before the split was recorded are estimated from your overall use' : '')));
+      box.appendChild(oben);
+      const reihen = Object.entries(w.bereiche).filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1]);
+      for (const [b, n] of reihen) zeile(STATS_BEREICHE[b].name, n, reihen[0][1], STATS_BEREICHE[b].info);
+      if (w.ausgabe > 0 && w.nachdenken > 0) {
+        const p = Math.round((w.nachdenken / w.ausgabe) * 100);
+        const z = elem('div', 'stats-modell stats-denken');
+        const balken = elem('div'), i = elem('i');
+        i.style.width = Math.max(2, p) + '%';
+        balken.appendChild(i);
+        z.append(elem('span', null, 'Thinking'), balken, elem('b', null, p + ' %'));
+        z.title = statZahl(w.nachdenken) + ' of ' + statZahl(w.ausgabe) + ' written tokens were thinking before the answer';
+        l.appendChild(z);
+      }
+    } else {
+      for (const [m, n] of top.slice(0, 8)) zeile(m, n, top[0][1], m + ' – click to see what you use it for', () => { statsModell = m; statsAnsicht = 'wofuer'; zeichneStats(); });
     }
     box.appendChild(l);
   }
   box.appendChild(elem('p', 'stats-hinweis', 'Counts everything your local models answer in Glowline (Claude Code, Codex, OpenCode, Cowork, your apps …) and what the Studio makes. Cloud models aren’t counted – they cost money. Everything stays on this PC.'
-    + (Object.keys(tage).length <= 2 ? ' The daily activity is recorded from version 5.0 on, so the map fills up from today.' : '')));
+    + (Object.keys(echt).length <= 2 && !Object.keys(s.erfunden || {}).length ? ' The daily activity is recorded from version 5.0 on, so the map fills up from today.' : '')));
 }

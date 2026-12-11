@@ -821,28 +821,46 @@ function zeichneEinstellungen() {
     const ganz = knopf('All release notes', 'Open the release notes of this version on GitHub', () => window.api.updateSeite());
     neuBox.appendChild(ganz);
 
-    // Versteckt: 10× Tab auf dieser Seite – Startwerte fuer "Saved", Tokens und Anfragen (zaehlen ueberall zu den Gesamtzahlen dazu)
+    // Versteckt: 10× Tab auf dieser Seite – Startwerte fuer Tokens, "Saved" und Anfragen (zaehlen ueberall zu den Gesamtzahlen dazu).
+    // Tokens reicht: Saved und Requests rechnen sich aus dem eigenen Verbrauch aus, bis man selbst eine Zahl eintraegt.
+    // Aus den Startwerten entsteht ausserdem eine Vorgeschichte (Heatmap, Serien, Modelle – statistik.js erfundeneTage).
     if (geheimOffen) {
       gruppe('Starting balance').classList.add('einst-start');
-      const sw = startWerte();
+      const felder = {};
+      const unterAuto = { dollar: 'Calculated from your tokens – type your own amount to override', anfragen: 'Calculated from your tokens – type your own number to override' };
+      const unterEigen = { dollar: 'Your own amount – clear the field to calculate it from the tokens again', anfragen: 'Your own number – clear the field to calculate it from the tokens again' };
+      const speichern = async (patch, titel) => {
+        const alt = cfg.startWerte || {};
+        const neu = { ...startWerte(), eigen: { ...(alt.eigen || {}) }, ...patch, eigen: { ...(alt.eigen || {}), ...(patch.eigen || {}) } };
+        const auto = await startAuto(neu.tokens);
+        for (const k of ['dollar', 'anfragen']) if (!neu.eigen[k]) neu[k] = auto[k];
+        cfg.startWerte = neu;
+        await window.api.setConfig({ startWerte: neu });
+        for (const k of ['tokens', 'dollar', 'anfragen']) {
+          if (document.activeElement !== felder[k].f) felder[k].f.value = neu[k] ? (k === 'dollar' ? neu[k].toFixed(2) : String(neu[k])) : '';
+          if (felder[k].u) felder[k].u.textContent = neu.eigen[k] ? unterEigen[k] : unterAuto[k];
+        }
+        zeichneLeiste();
+        if (typeof zeichneStats === 'function' && bibTab === 'stats') zeichneStats();
+        if (titel) hinweis(titel, 3500);
+      };
       const feld = (schl, titel, unter, schritt) => {
+        const sw = cfg.startWerte || {};
         const f = elem('input', 'start-feld');
-        Object.assign(f, { type: 'number', min: 0, step: schritt, value: sw[schl] || '' });
-        f.placeholder = '0';
+        Object.assign(f, { type: 'number', min: 0, step: schritt, value: +sw[schl] > 0 ? (schl === 'dollar' ? (+sw[schl]).toFixed(2) : String(sw[schl])) : '' });
+        f.placeholder = schl === 'tokens' ? '0' : 'auto';
         f.dataset.feld = schl;
         f.addEventListener('change', () => {
           const n = Math.max(0, Math.min(schl === 'dollar' ? 1e7 : 1e13, +f.value || 0));
-          cfg.startWerte = { ...startWerte(), [schl]: n };
-          window.api.setConfig({ startWerte: cfg.startWerte });
-          zeichneLeiste();
-          if (typeof zeichneStats === 'function' && bibTab === 'stats') zeichneStats();
-          hinweis(titel + ' starts at ' + (schl === 'dollar' ? n.toFixed(2) + ' $' : zahl(n)) + ' – your own use is added on top', 3500);
+          if (schl === 'tokens') speichern({ tokens: Math.round(n) }, n ? 'Tokens start at ' + zahl(n) + ' – Saved, requests and your activity history follow automatically' : 'Starting tokens removed');
+          else speichern({ [schl]: n, eigen: { [schl]: n > 0 } }, n ? titel + ' starts at ' + (schl === 'dollar' ? n.toFixed(2) + ' $' : zahl(n)) : titel + ' is calculated from the tokens again');
         });
-        zeile(titel, unter, f);
+        const z = zeile(titel, schl === 'tokens' ? unter : (sw.eigen || {})[schl] ? unterEigen[schl] : unterAuto[schl], f);
+        felder[schl] = { f, u: z && z.querySelector('small') };
       };
-      feld('dollar', 'Saved', 'Starting amount in $ – everything you save from now on is added to it', 0.01);
-      feld('tokens', 'Tokens', 'Starting number of tokens on your PC', 1000);
-      feld('anfragen', 'Requests', 'Starting number of requests', 1);
+      feld('tokens', 'Tokens', 'Starting number of tokens on your PC – that is all you need to enter', 1000);
+      feld('dollar', 'Saved', '', 0.01);
+      feld('anfragen', 'Requests', '', 1);
       zeile('Reset', 'Back to only what you really used', knopf('Reset', 'Set all starting values back to 0', () => {
         cfg.startWerte = null; window.api.setConfig({ startWerte: null }); zeichneLeiste(); zeichneEinstellungen(); hinweis('Starting balance reset');
       }));
@@ -2514,15 +2532,39 @@ function kostenBereich(k) {
   return { modell: x.modell || b.std, preis: x.preis || { name: std.name, je: std.je } };
 }
 const medienZaehler = () => ({ bild: 0, videoSek: 0, zeichen: 0, ...(cfg.medienZaehler || {}) });
+// Startwerte im Saved-Fenster: auf die Text-Bereiche verteilt (Coding am meisten), Tokens nach dem eigenen neu/cache/Ausgabe-Verhaeltnis
+const START_ANTEIL = { coding: 0.72, denken: 0.1, chat: 0.11, apps: 0.07 };
+function startAnteil(k) {
+  const a = START_ANTEIL[k] || 0, sw = startWerte();
+  if (!a || !(sw.tokens || sw.dollar)) return { neu: 0, cache: 0, ausgabe: 0, dollar: 0 };
+  const g = Object.keys(START_ANTEIL).reduce((x, b) => { const t = kostenBereich(b).tokens; return { neu: x.neu + t.neu, cache: x.cache + t.cache, ausgabe: x.ausgabe + t.ausgabe }; }, { neu: 0, cache: 0, ausgabe: 0 });
+  const summe = g.neu + g.cache + g.ausgabe;
+  const v = summe > 1e5 ? { neu: g.neu / summe, cache: g.cache / summe, ausgabe: g.ausgabe / summe } : { neu: 0.15, cache: 0.82, ausgabe: 0.03 };
+  const t = sw.tokens * a;
+  return { neu: t * v.neu, cache: t * v.cache, ausgabe: t * v.ausgabe, dollar: sw.dollar * a };
+}
 function gespartIn(k) {
   const b = KOSTEN_BEREICHE[k], x = kostenBereich(k);
-  if (b.art === 'text') { const p = x.preis, t = x.tokens; return (t.neu * p.eingabe + t.cache * p.cache + t.ausgabe * p.ausgabe) / 1e6; }
+  if (b.art === 'text') { const p = x.preis, t = x.tokens; return (t.neu * p.eingabe + t.cache * p.cache + t.ausgabe * p.ausgabe) / 1e6 + startAnteil(k).dollar; }
   return (medienZaehler()[b.zaehler] / (b.teiler || 1)) * (x.preis.je || 0);
 }
 // Startwerte (Settings → System, versteckt hinter 10× Tab): zaehlen zu allen Gesamtzahlen dazu
+// Saved und Requests aus den Start-Tokens: Verhaeltnis aus dem eigenen Verbrauch, sonst uebliche Werte fuer Coding-Agents
+// (15 % neue, 82 % gecachte, 3 % Ausgabe-Tokens zum Coding-Vergleichspreis; ~38k Tokens pro Anfrage)
+async function startAuto(tokens) {
+  tokens = +tokens || 0;
+  if (!tokens) return { dollar: 0, anfragen: 0 };
+  const st = await window.api.statistik().catch(() => null);
+  const w = Object.values((st && st.tage) || {});
+  const eT = w.reduce((a, t) => a + (t.tokens || 0), 0), eA = w.reduce((a, t) => a + (t.anfragen || 0), 0), eD = w.reduce((a, t) => a + (t.dollar || 0), 0);
+  const p = kostenBereich('coding').preis;
+  const jeToken = eT > 1e5 && eD > 0 ? eD / eT : (0.15 * p.eingabe + 0.82 * p.cache + 0.03 * p.ausgabe) / 1e6;
+  return { dollar: Math.round(tokens * jeToken * 100) / 100, anfragen: Math.max(1, Math.round(tokens / (eA >= 20 ? eT / eA : 38000))) };
+}
 const startWerte = () => { const s = cfg.startWerte || {}; const z = (x) => (Number.isFinite(+x) && +x > 0 ? +x : 0); return { dollar: z(s.dollar), tokens: z(s.tokens), anfragen: z(s.anfragen) }; };
 function gespartJetzt() {
-  return startWerte().dollar + (cfg.gespartAlt || 0) + Object.keys(KOSTEN_BEREICHE).reduce((a, k) => a + gespartIn(k), 0);
+  // die Startwerte stecken anteilig in gespartIn() der Text-Bereiche
+  return (cfg.gespartAlt || 0) + Object.keys(KOSTEN_BEREICHE).reduce((a, k) => a + gespartIn(k), 0);
 }
 // welcher Bereich bekommt die Tokens: Terminal = Coding, Cowork je nach Rolle der Antwort
 function kostenBereichFuer(s) {
@@ -2580,7 +2622,7 @@ window.api.onStat((s) => {
         const t = tokenAnteile(m, s), k = kostenBereichFuer(s), summe = kostenBereich(k).tokens;
         setzeKosten(k, { tokens: { neu: summe.neu + t.neu, cache: summe.cache + t.cache, ausgabe: summe.ausgabe + t.ausgabe } });
         const p = kostenBereich(k).preis;
-        window.api.statistikZaehle({ tokens: t.neu + t.cache + t.ausgabe, ausgabe: t.ausgabe, model: m.model, dollar: (t.neu * p.eingabe + t.cache * p.cache + t.ausgabe * p.ausgabe) / 1e6 });
+        window.api.statistikZaehle({ tokens: t.neu + t.cache + t.ausgabe, ausgabe: t.ausgabe, model: m.model, bereich: k, denken: Math.round(t.ausgabe * Math.min(1, s.denkAnteil || 0)), dollar: (t.neu * p.eingabe + t.cache * p.cache + t.ausgabe * p.ausgabe) / 1e6 });
         m.vorherEingabe = s.eingabe;
       }
     }
@@ -2739,7 +2781,7 @@ function zeichnePreise() {
   for (const [id, f] of felder) if (document.activeElement !== $(id)) $(id).value = p[f] ?? '';
   const z = medienZaehler();
   $('#p-summe').textContent = (text
-    ? `${kurz(x.tokens.neu)} new · ${kurz(x.tokens.cache)} cached · ${kurz(x.tokens.ausgabe)} output tokens`
+    ? (() => { const sa = startAnteil(k); return `${kurz(x.tokens.neu + sa.neu)} new · ${kurz(x.tokens.cache + sa.cache)} cached · ${kurz(x.tokens.ausgabe + sa.ausgabe)} output tokens`; })()
     : b.zaehler === 'bild' ? `${z.bild} images made` : b.zaehler === 'videoSek' ? `${z.videoSek} s of video made` : `${kurz(z.zeichen)} characters spoken`) + ` · ${zahl(gespartIn(k), 2)} $`;
   $('#p-gesamt').textContent = `Total saved: ${zahl(gespartJetzt(), 2)} $`;
 }

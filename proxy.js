@@ -398,7 +398,7 @@ class StatsProxy extends EventEmitter {
 
   beginne(tab, backend, model, json) {
     const st = {
-      id: ++this.nr, tab, backend, model, t0: Date.now(), erstes: 0, deltas: 0,
+      id: ++this.nr, tab, backend, model, t0: Date.now(), erstes: 0, deltas: 0, denkDeltas: 0,
       eingabe: 0, ausgabe: 0, gesendet: 0, max: json.max_tokens || json.max_output_tokens || null,
     };
     this.emit('stat', { phase: 'start', id: st.id, tab, backend, model, t0: st.t0 });
@@ -429,17 +429,17 @@ class StatsProxy extends EventEmitter {
     let d;
     try { d = JSON.parse(daten); } catch { return; }
     const t = d.type;
-    let token = false;
-    if (t === 'content_block_delta') token = true;
+    let token = false, denkt = false;
+    if (t === 'content_block_delta') { token = true; denkt = !!(d.delta && d.delta.type === 'thinking_delta'); }
     else if (t === 'message_start') this.verbrauch(st, d.message && d.message.usage);
     else if (t === 'message_delta') this.verbrauch(st, d.usage);
     else if (t === 'message_stop') st.komplett = true;
     else if (typeof t === 'string' && t.startsWith('response.')) {
-      if (t.endsWith('.delta')) token = true;
+      if (t.endsWith('.delta')) { token = true; denkt = t.includes('reasoning'); }
       else if (t === 'response.completed' || t === 'response.incomplete') { this.verbrauch(st, d.response && d.response.usage); st.komplett = true; }
     } else if (Array.isArray(d.choices)) {
       const dl = d.choices[0] && (d.choices[0].delta || d.choices[0]);
-      if (dl && (dl.content || dl.reasoning || dl.reasoning_content || dl.tool_calls || dl.text)) token = true;
+      if (dl && (dl.content || dl.reasoning || dl.reasoning_content || dl.tool_calls || dl.text)) { token = true; denkt = !!((dl.reasoning || dl.reasoning_content) && !dl.content); }
       if (d.usage) this.verbrauch(st, d.usage);
     } else if (geminiTeil(d)) {
       // Gemini (Google-Login: { response: { candidates, usageMetadata } }, API: { candidates, usageMetadata }) – kommt in Stuecken
@@ -452,10 +452,10 @@ class StatsProxy extends EventEmitter {
     } else if ('done' in d && (d.message || 'response' in d)) {
       // Ollama-eigenes Format: { message: { content }, done } bzw. { response, done }, am Ende die Zaehler
       const m = d.message || {};
-      if (m.content || m.thinking || (m.tool_calls && m.tool_calls.length) || d.response || d.thinking) token = true;
+      if (m.content || m.thinking || (m.tool_calls && m.tool_calls.length) || d.response || d.thinking) { token = true; denkt = !!((m.thinking || d.thinking) && !m.content && !d.response); }
       if (d.done) { this.verbrauch(st, ollamaVerbrauch(st, d)); st.komplett = true; }
     }
-    if (token) this.tick(st);
+    if (token) { if (denkt) st.denkDeltas++; this.tick(st); }
     if (st.sicht && this.sicht) { try { this.sicht.lies(st, d); } catch {} }
   }
 
@@ -494,6 +494,8 @@ class StatsProxy extends EventEmitter {
       phase: 'ende', id: st.id, tab: st.tab, backend: st.backend, model: st.model, status, meldung: meldung || null,
       eingabe: st.eingabe, ausgabe: aus, ttft, dauer: (ende - st.t0) / 1000,
       neu: st.neu, tps: dekodier,
+      // Anteil der Ausgabe, der Nachdenken war (Reasoning-Modelle wie Qwen) – aus den gestreamten Stuecken
+      denkAnteil: st.deltas ? st.denkDeltas / st.deltas : 0,
       // Prefill nur aus wirklich neu verarbeiteten Tokens (Cache-Treffer kosten keine Rechenzeit)
       prefill: st.neu > 32 && ttft ? st.neu / ttft : null,
     });

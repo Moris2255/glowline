@@ -28,7 +28,7 @@ const CHIPS = ['[id="vl-filter"] button', '.am-tool'];
 // 5. Ausklapp-Felder (Drop-downs)
 const SELECTS = [
   '.einst-zeile select', '.anp-start select', '[id="auto-rollen"] .rolle select', '.kette-lokal select', '.s-nacht-zeit select',
-  '.hp-fuss select', '.s-feld select', '[id="apps-wahl"]',
+  '.hp-fuss select', '.s-feld select', '[id="apps-wahl"]', '.stats-modellwahl',
 ];
 const FELDER = [
   '.bib-leiste input', '.k-aktion input', '.s-feld input:not([type=range]):not([type=checkbox])', '.m-kopf input', '.p-felder input',

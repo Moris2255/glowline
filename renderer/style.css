@@ -687,6 +687,14 @@ body[data-ansicht="studio"] #f-vram { display: flex; }
 .stats-legende { display: flex; align-items: center; gap: 3px; justify-content: flex-end; font-size: 10.5px; color: var(--sehrleise); margin-top: 8px; }
 .stats-legende i { width: 11px; height: 11px; border-radius: 3px; display: inline-block; }
 .stats-modelle { display: flex; flex-direction: column; gap: 6px; }
+.stats-kopf { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: -6px; }
+.stats-kopf .stats-titel { margin-bottom: 0; }
+.stats-wofuer-kopf { display: flex; align-items: center; gap: 12px; margin-bottom: -6px; }
+.stats-wofuer-kopf small { color: var(--leise); font-size: 12px; }
+.stats-modell.klickbar { cursor: pointer; border-radius: 6px; }
+.stats-modell.klickbar:hover span { color: var(--weiss); }
+.stats-denken { margin-top: 6px; padding-top: 10px; border-top: 1px solid var(--linie); }
+.stats-denken div i { background: color-mix(in srgb, var(--akzent) 30%, var(--bg3)); }
 .stats-modell { display: grid; grid-template-columns: minmax(160px, 280px) 1fr 90px; gap: 12px; align-items: center; font-size: 12.5px; }
 .stats-modell span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .stats-modell div { height: 8px; border-radius: 4px; background: var(--bg3); overflow: hidden; }
@@ -1225,26 +1233,26 @@ body.durchsicht .raster.mehrere .ag-feld { background: transparent; }
 :is([id="vl-filter"] button, .am-tool).an i { color: color-mix(in srgb, var(--bg) 60%, transparent); }
 
 /* ----- 5 Ausklapp-Feld: Drop-down mit eigener Liste, Pfeil dreht sich, Liste gleitet auf ----- */
-:is(.einst-zeile select, .anp-start select, [id="auto-rollen"] .rolle select, .kette-lokal select, .s-nacht-zeit select, .hp-fuss select, .s-feld select, [id="apps-wahl"]), :is(.einst-zeile select, .anp-start select, [id="auto-rollen"] .rolle select, .kette-lokal select, .s-nacht-zeit select, .hp-fuss select, .s-feld select, [id="apps-wahl"])::picker(select) { appearance: base-select; }
-:is(.einst-zeile select, .anp-start select, [id="auto-rollen"] .rolle select, .kette-lokal select, .s-nacht-zeit select, .hp-fuss select, .s-feld select, [id="apps-wahl"]) {
+:is(.einst-zeile select, .anp-start select, [id="auto-rollen"] .rolle select, .kette-lokal select, .s-nacht-zeit select, .hp-fuss select, .s-feld select, [id="apps-wahl"], .stats-modellwahl), :is(.einst-zeile select, .anp-start select, [id="auto-rollen"] .rolle select, .kette-lokal select, .s-nacht-zeit select, .hp-fuss select, .s-feld select, [id="apps-wahl"], .stats-modellwahl)::picker(select) { appearance: base-select; }
+:is(.einst-zeile select, .anp-start select, [id="auto-rollen"] .rolle select, .kette-lokal select, .s-nacht-zeit select, .hp-fuss select, .s-feld select, [id="apps-wahl"], .stats-modellwahl) {
   display: inline-flex; align-items: center; gap: 8px; box-sizing: border-box; height: var(--k-hoehe); padding: 0 10px 0 12px; border: 1px solid var(--linie); border-radius: var(--k-rund);
   background: var(--bg); color: var(--text); font: 400 12.5px var(--sans); cursor: pointer; transition: border-color .15s, background-color .15s;
 }
-:is(.einst-zeile select, .anp-start select, [id="auto-rollen"] .rolle select, .kette-lokal select, .s-nacht-zeit select, .hp-fuss select, .s-feld select, [id="apps-wahl"]):hover { border-color: var(--k-rand-hover); background: var(--bg3); }
-:is(.einst-zeile select, .anp-start select, [id="auto-rollen"] .rolle select, .kette-lokal select, .s-nacht-zeit select, .hp-fuss select, .s-feld select, [id="apps-wahl"]):open { border-color: var(--k-rand-an); }
-:is(.einst-zeile select, .anp-start select, [id="auto-rollen"] .rolle select, .kette-lokal select, .s-nacht-zeit select, .hp-fuss select, .s-feld select, [id="apps-wahl"])::picker-icon { content: ''; flex: none; margin-left: auto; width: 10px; height: 10px; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M3 4.5l3 3 3-3' fill='none' stroke='%238f8b86' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 10px no-repeat; transition: rotate .25s var(--k-feder); }
-:is(.einst-zeile select, .anp-start select, [id="auto-rollen"] .rolle select, .kette-lokal select, .s-nacht-zeit select, .hp-fuss select, .s-feld select, [id="apps-wahl"]):open::picker-icon { rotate: 180deg; }
-:is(.einst-zeile select, .anp-start select, [id="auto-rollen"] .rolle select, .kette-lokal select, .s-nacht-zeit select, .hp-fuss select, .s-feld select, [id="apps-wahl"])::picker(select) {
+:is(.einst-zeile select, .anp-start select, [id="auto-rollen"] .rolle select, .kette-lokal select, .s-nacht-zeit select, .hp-fuss select, .s-feld select, [id="apps-wahl"], .stats-modellwahl):hover { border-color: var(--k-rand-hover); background: var(--bg3); }
+:is(.einst-zeile select, .anp-start select, [id="auto-rollen"] .rolle select, .kette-lokal select, .s-nacht-zeit select, .hp-fuss select, .s-feld select, [id="apps-wahl"], .stats-modellwahl):open { border-color: var(--k-rand-an); }
+:is(.einst-zeile select, .anp-start select, [id="auto-rollen"] .rolle select, .kette-lokal select, .s-nacht-zeit select, .hp-fuss select, .s-feld select, [id="apps-wahl"], .stats-modellwahl)::picker-icon { content: ''; flex: none; margin-left: auto; width: 10px; height: 10px; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M3 4.5l3 3 3-3' fill='none' stroke='%238f8b86' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 10px no-repeat; transition: rotate .25s var(--k-feder); }
+:is(.einst-zeile select, .anp-start select, [id="auto-rollen"] .rolle select, .kette-lokal select, .s-nacht-zeit select, .hp-fuss select, .s-feld select, [id="apps-wahl"], .stats-modellwahl):open::picker-icon { rotate: 180deg; }
+:is(.einst-zeile select, .anp-start select, [id="auto-rollen"] .rolle select, .kette-lokal select, .s-nacht-zeit select, .hp-fuss select, .s-feld select, [id="apps-wahl"], .stats-modellwahl)::picker(select) {
   margin-top: 4px; padding: 4px; border: 1px solid var(--linie); border-radius: 10px; background: var(--bg2); color: var(--text);
   box-shadow: 0 14px 40px #000c; opacity: 0; transform: translateY(-6px) scale(.98); transform-origin: top center;
   transition: opacity .16s, transform .2s var(--k-feder), overlay .2s allow-discrete, display .2s allow-discrete;
 }
-:is(.einst-zeile select, .anp-start select, [id="auto-rollen"] .rolle select, .kette-lokal select, .s-nacht-zeit select, .hp-fuss select, .s-feld select, [id="apps-wahl"]):open::picker(select) { opacity: 1; transform: none; }
-@starting-style { :is(.einst-zeile select, .anp-start select, [id="auto-rollen"] .rolle select, .kette-lokal select, .s-nacht-zeit select, .hp-fuss select, .s-feld select, [id="apps-wahl"]):open::picker(select) { opacity: 0; transform: translateY(-6px) scale(.98); } }
-:is(.einst-zeile select, .anp-start select, [id="auto-rollen"] .rolle select, .kette-lokal select, .s-nacht-zeit select, .hp-fuss select, .s-feld select, [id="apps-wahl"]) option { padding: 7px 10px; border-radius: 6px; font-size: 12.5px; color: var(--leise); background: transparent; transition: background-color .1s, color .1s; }
-:is(.einst-zeile select, .anp-start select, [id="auto-rollen"] .rolle select, .kette-lokal select, .s-nacht-zeit select, .hp-fuss select, .s-feld select, [id="apps-wahl"]) option:hover, :is(.einst-zeile select, .anp-start select, [id="auto-rollen"] .rolle select, .kette-lokal select, .s-nacht-zeit select, .hp-fuss select, .s-feld select, [id="apps-wahl"]) option:focus-visible { background: var(--bg3); color: var(--text); outline: none; }
-:is(.einst-zeile select, .anp-start select, [id="auto-rollen"] .rolle select, .kette-lokal select, .s-nacht-zeit select, .hp-fuss select, .s-feld select, [id="apps-wahl"]) option:checked { color: var(--weiss); font-weight: 600; }
-:is(.einst-zeile select, .anp-start select, [id="auto-rollen"] .rolle select, .kette-lokal select, .s-nacht-zeit select, .hp-fuss select, .s-feld select, [id="apps-wahl"]) option::checkmark { order: 1; margin-left: auto; color: var(--leise); }
+:is(.einst-zeile select, .anp-start select, [id="auto-rollen"] .rolle select, .kette-lokal select, .s-nacht-zeit select, .hp-fuss select, .s-feld select, [id="apps-wahl"], .stats-modellwahl):open::picker(select) { opacity: 1; transform: none; }
+@starting-style { :is(.einst-zeile select, .anp-start select, [id="auto-rollen"] .rolle select, .kette-lokal select, .s-nacht-zeit select, .hp-fuss select, .s-feld select, [id="apps-wahl"], .stats-modellwahl):open::picker(select) { opacity: 0; transform: translateY(-6px) scale(.98); } }
+:is(.einst-zeile select, .anp-start select, [id="auto-rollen"] .rolle select, .kette-lokal select, .s-nacht-zeit select, .hp-fuss select, .s-feld select, [id="apps-wahl"], .stats-modellwahl) option { padding: 7px 10px; border-radius: 6px; font-size: 12.5px; color: var(--leise); background: transparent; transition: background-color .1s, color .1s; }
+:is(.einst-zeile select, .anp-start select, [id="auto-rollen"] .rolle select, .kette-lokal select, .s-nacht-zeit select, .hp-fuss select, .s-feld select, [id="apps-wahl"], .stats-modellwahl) option:hover, :is(.einst-zeile select, .anp-start select, [id="auto-rollen"] .rolle select, .kette-lokal select, .s-nacht-zeit select, .hp-fuss select, .s-feld select, [id="apps-wahl"], .stats-modellwahl) option:focus-visible { background: var(--bg3); color: var(--text); outline: none; }
+:is(.einst-zeile select, .anp-start select, [id="auto-rollen"] .rolle select, .kette-lokal select, .s-nacht-zeit select, .hp-fuss select, .s-feld select, [id="apps-wahl"], .stats-modellwahl) option:checked { color: var(--weiss); font-weight: 600; }
+:is(.einst-zeile select, .anp-start select, [id="auto-rollen"] .rolle select, .kette-lokal select, .s-nacht-zeit select, .hp-fuss select, .s-feld select, [id="apps-wahl"], .stats-modellwahl) option::checkmark { order: 1; margin-left: auto; color: var(--leise); }
 /* Eingabefelder neben Knoepfen: gleiche Hoehe und Rundung */
 :is(.bib-leiste input, .k-aktion input, .s-feld input:not([type=range]):not([type=checkbox]), .m-kopf input, .p-felder input, .app-feld input, .kette-key input, .start-feld) { box-sizing: border-box; height: var(--k-hoehe); padding: 0 10px; border: 1px solid var(--linie); border-radius: var(--k-rund); background: var(--bg); color: var(--text); font: 12.5px var(--mono); outline: none; transition: border-color .15s; }
 :is(.bib-leiste input, .k-aktion input, .s-feld input:not([type=range]):not([type=checkbox]), .m-kopf input, .p-felder input, .app-feld input, .kette-key input, .start-feld):hover { border-color: var(--k-rand-hover); }
