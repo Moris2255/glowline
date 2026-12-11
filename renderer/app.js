@@ -607,13 +607,67 @@ document.addEventListener('keydown', (e) => {
 });
 
 // ---------------- Menues ----------------
-// Kontext-Regler: Klick auf "Context" in der Leiste. Stufe fuer LM-Studio-Modelle, laedt geladene Modelle sofort neu
+// Popover am Feld "Context" in der Leiste: Context (LM Studio) · Autocompact · Effort (je CLI) · ⚡ Ultra Code (Claude Code)
 const KP_STUFEN = [32768, 65536, 98304, 131072, 196608, 262144];
+const AC_STUFEN = ['50', '60', '70', '80', 'max'];
+const EFF_STUFEN = { claude: ['low', 'medium', 'high', 'xhigh', 'max'], codex: ['minimal', 'low', 'medium', 'high', 'xhigh'] };
+const EFF_NAMEN = { minimal: 'Min', low: 'Low', medium: 'Med', high: 'High', xhigh: 'XHigh', max: 'Max' };
+const EFF_STANDARD = { claude: 'high', codex: 'medium' };
+const BLITZ = '<svg class="blitz" viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2 4.5 13.5H11L10 22l8.5-11.5H12L13 2z" fill="currentColor"/></svg>';
 const kpWert = () => (KP_STUFEN.includes(+cfg.lmKontext) ? +cfg.lmKontext : 131072);
+const acWert = () => (AC_STUFEN.includes(String(cfg.autocompact)) ? String(cfg.autocompact) : 'max');
+// Effort gilt fuer das CLI im offenen Tab; ohne Tab fuer Claude Code (neue Sitzungen)
+const kpTool = () => (sitzung && !sitzung.beendet ? sitzung.tool : 'claude');
+const effWert = (tool) => { const w = (cfg.effort || {})[tool]; return EFF_STUFEN[tool].includes(w) ? w : EFF_STANDARD[tool]; };
+
+// Stufenregler: Punkte auf der Spur, Beschriftung genau darunter, Knopf "ploppt" beim Einrasten
+function stufenZeichne(regler, stufenBox, namen, i, klick) {
+  const box = regler.parentElement, n = namen.length;
+  if (box.querySelectorAll('i').length !== n) box.replaceChildren(regler, ...namen.map(() => document.createElement('i')));
+  [...box.querySelectorAll('i')].forEach((d, j) => { d.style.left = `calc(9px + (100% - 18px) * ${j / (n - 1)})`; d.className = j < i ? 'an' : j === i ? 'hier' : ''; });
+  if (+regler.value !== i) regler.value = String(i);
+  stufenBox.replaceChildren(...namen.map((t, j) => {
+    const s = elem('span', j === i ? 'an' : null, t);
+    s.style.left = `calc(9px + (100% - 18px) * ${j / (n - 1)})`;
+    s.addEventListener('click', () => klick(j));
+    return s;
+  }));
+  window.bedienAuffrischen && window.bedienAuffrischen();
+}
+function ploppen(regler) { regler.classList.remove('pop'); void regler.offsetWidth; regler.classList.add('pop'); }
+
 function kpZeichne(wert) {
-  $('#kp-regler').value = String(KP_STUFEN.indexOf(wert));
-  // jede Zahl genau unter der Stelle, an der der Punkt (16 px breit) bei dieser Stufe steht
-  $('#kp-stufen').replaceChildren(...KP_STUFEN.map((k, i) => { const s = elem('span', k === wert ? 'an' : null, kurz(k)); s.style.left = `calc(8px + (100% - 16px) * ${i / (KP_STUFEN.length - 1)})`; s.addEventListener('click', () => kpSetzen(k)); return s; }));
+  stufenZeichne($('#kp-regler'), $('#kp-stufen'), KP_STUFEN.map(kurz), KP_STUFEN.indexOf(wert), (j) => { ploppen($('#kp-regler')); kpSetzen(KP_STUFEN[j]); });
+  $('#kp-w-ctx').textContent = kurz(wert);
+  acZeichne();
+}
+function acZeichne(w = acWert()) {
+  stufenZeichne($('#kp-ac'), $('#kp-ac-stufen'), ['50%', '60%', '70%', '80%', 'Max'], AC_STUFEN.indexOf(w), (j) => { ploppen($('#kp-ac')); acSetzen(AC_STUFEN[j]); });
+  // Claude Code fasst spaetestens bei Kontext − 33k zusammen (Platz fuer Antwort + Puffer) – das zeigen, nicht mehr versprechen
+  const cl = kpTool() === 'claude', c = cl ? Math.floor(kpWert() / 1024) * 1000 : kpWert(), spaet = cl ? c - 33000 : c;
+  $('#kp-w-ac').textContent = w === 'max' ? `Max · at ${kurz(spaet)}` : `${w} % · at ${kurz(Math.min(spaet, Math.round(c * +w / 100)))}`;
+}
+function effZeichne() {
+  const tool = kpTool(), stufen = EFF_STUFEN[tool];
+  $('#kp-r-eff').classList.toggle('versteckt', !stufen);
+  $('#kp-ultra').classList.toggle('versteckt', tool !== 'claude');
+  $('#kp-r-ac').classList.toggle('versteckt', !['claude', 'codex'].includes(tool));
+  if (!stufen) return;
+  const w = effWert(tool), ultra = tool === 'claude' && !!cfg.ultracode;
+  $('#kp-eff-name').textContent = 'Effort' + (tool === 'codex' ? ' · Codex' : '');
+  stufenZeichne($('#kp-eff'), $('#kp-eff-stufen'), stufen.map((x) => EFF_NAMEN[x]), ultra ? stufen.length - 1 : stufen.indexOf(w), (j) => { ploppen($('#kp-eff')); effSetzen(stufen[j]); });
+  $('#kp-eff-regler').classList.toggle('amb', ultra);
+  if (ultra) $('#kp-w-eff').innerHTML = BLITZ + 'Ultra'; else $('#kp-w-eff').textContent = EFF_NAMEN[w];
+  $('#kp-w-eff').classList.toggle('amb', ultra);
+  $('#kp-ultra').classList.toggle('an', ultra);
+  $('#kontext-pop').classList.toggle('ultra', ultra);
+  $('#kp-mini').innerHTML = ultra ? BLITZ : '';
+}
+function kpInfo() {
+  const tool = kpTool(), offen = sitzung && !sitzung.beendet;
+  $('#kp-info').textContent = !offen ? 'Applies to new sessions'
+    : tool === 'claude' ? 'Effort switches in this tab when it’s idle · Context and Autocompact apply to new sessions'
+      : 'Applies to new sessions';
 }
 function kontextRegler() {
   const pop = $('#kontext-pop');
@@ -623,11 +677,13 @@ function kontextRegler() {
   const da = r.width > 0 && r.top > 0; // Feld ausgeblendet (enge Leiste): ueber der Leiste links
   pop.style.left = (da ? Math.max(12, Math.min(r.left - 12, window.innerWidth - 332)) : 16) + 'px';
   pop.style.bottom = (da ? Math.round(window.innerHeight - r.top + 10) : 104) + 'px';
-  kpZeichne(kpWert());
-  const lm = (status.loaded || []).length || (liste && liste.lmstudio && (liste.lmstudio.models || []).some((m) => m.loaded));
-  $('#kp-stand').textContent = cfg.backends && cfg.backends.lmstudio === null ? 'LM Studio is not set up' : 'Now: ' + kurz(kpWert()) + (lm ? '' : ' · applies when a model loads');
-  $('#kp-stand').className = 'kp-stand';
   pop.classList.remove('versteckt');
+  kpZeichne(kpWert());
+  effZeichne();
+  kpInfo();
+  const lm = (status.loaded || []).length || (liste && liste.lmstudio && (liste.lmstudio.models || []).some((m) => m.loaded));
+  $('#kp-stand').textContent = cfg.backends && cfg.backends.lmstudio === null ? 'LM Studio is not set up' : lm ? '' : 'Applies when a model loads';
+  $('#kp-stand').className = 'kp-stand';
 }
 let kpNr = 0;
 async function kpSetzen(wert) {
@@ -642,7 +698,7 @@ async function kpSetzen(wert) {
   if (!r || !r.ok) { st.textContent = 'Could not change it'; st.className = 'kp-stand fehler'; return; }
   const m = r.modelle || [];
   const kurzName = (x) => x.model.replace(/^.*\//, '');
-  if (!m.length) { st.textContent = 'Set to ' + kurz(wert) + ' · no model loaded – applies when one loads'; st.className = 'kp-stand'; }
+  if (!m.length) { st.textContent = 'No model loaded – applies when one loads'; st.className = 'kp-stand'; }
   else {
     const passt = m.filter((x) => x.ctx === Math.min(wert, x.max || wert));
     const klein = m.filter((x) => x.ctx && x.ctx < Math.min(wert, x.max || wert));
@@ -654,9 +710,61 @@ async function kpSetzen(wert) {
   }
   liste = await window.api.models().catch(() => liste);
 }
+function acSetzen(w) {
+  if (!AC_STUFEN.includes(w)) return;
+  cfg.autocompact = w;
+  window.api.setConfig({ autocompact: w });
+  acZeichne(w);
+}
+// Effort live: im offenen, ruhigen Claude-Code-Tab per /effort (main wartet, bis niemand tippt)
+function effLive(text) {
+  if (sitzung && !sitzung.beendet && sitzung.tool === 'claude' && sitzung.kennung) window.api.tabBefehl(sitzung.kennung, text);
+}
+function effSetzen(w) {
+  const tool = kpTool();
+  if (!EFF_STUFEN[tool] || !EFF_STUFEN[tool].includes(w)) return;
+  const warUltra = tool === 'claude' && cfg.ultracode;
+  cfg.effort = { ...(cfg.effort || {}), [tool]: w };
+  const patch = { effort: cfg.effort };
+  if (warUltra) { cfg.ultracode = false; patch.ultracode = false; }
+  window.api.setConfig(patch);
+  effZeichne();
+  if (warUltra) effLive('/effort ultracode off');
+  effLive('/effort ' + w);
+}
+function ultraSetzen(an) {
+  cfg.ultracode = !!an;
+  window.api.setConfig({ ultracode: cfg.ultracode });
+  if (an) ultraPixel();
+  effZeichne();
+  ploppen($('#kp-eff'));
+  effLive('/effort ultracode ' + (an ? 'on' : 'off'));
+}
+// kleine Pixel fliegen aus der Mitte des Knopfs nach links und rechts (wie der Pixel-Schweif in Claude Code)
+function ultraPixel() {
+  const box = $('#kp-ultra .kp-pixel');
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const b = box.parentElement.getBoundingClientRect().width || 288;
+  box.replaceChildren(...Array.from({ length: 38 }, () => {
+    const s = document.createElement('s');
+    const links = Math.random() < 0.5;
+    s.style.top = (4 + Math.random() * 22) + 'px';
+    s.style.left = (b / 2 - 2 + (Math.random() - 0.5) * 20) + 'px';
+    s.style.setProperty('--d', (links ? -1 : 1) * (b * 0.25 + Math.random() * b * 0.3) + 'px');
+    s.style.animationDelay = Math.round(Math.random() * 260) + 'ms';
+    return s;
+  }));
+  clearTimeout(ultraPixel.t);
+  ultraPixel.t = setTimeout(() => box.replaceChildren(), 1100);
+}
 $('#f-kontext').addEventListener('click', kontextRegler);
-$('#kp-regler').addEventListener('input', () => kpZeichne(KP_STUFEN[+$('#kp-regler').value]));
-$('#kp-regler').addEventListener('change', () => kpSetzen(KP_STUFEN[+$('#kp-regler').value]));
+$('#kp-regler').addEventListener('input', () => { const w = KP_STUFEN[+$('#kp-regler').value]; $('#kp-w-ctx').textContent = kurz(w); });
+$('#kp-regler').addEventListener('change', () => { ploppen($('#kp-regler')); kpSetzen(KP_STUFEN[+$('#kp-regler').value]); });
+$('#kp-ac').addEventListener('input', () => { const w = AC_STUFEN[+$('#kp-ac').value]; $('#kp-w-ac').textContent = w === 'max' ? 'Max' : w + ' %'; });
+$('#kp-ac').addEventListener('change', () => { ploppen($('#kp-ac')); acSetzen(AC_STUFEN[+$('#kp-ac').value]); });
+$('#kp-eff').addEventListener('input', () => { const st = EFF_STUFEN[kpTool()]; if (st) $('#kp-w-eff').textContent = EFF_NAMEN[st[+$('#kp-eff').value]]; });
+$('#kp-eff').addEventListener('change', () => { const st = EFF_STUFEN[kpTool()]; if (st) { ploppen($('#kp-eff')); effSetzen(st[+$('#kp-eff').value]); } });
+$('#kp-ultra').addEventListener('click', () => ultraSetzen(!cfg.ultracode));
 
 function schliesseMenues() {
   for (const m of document.querySelectorAll('.menue')) m.classList.add('versteckt');
@@ -917,6 +1025,10 @@ function zeichneEinstellungen() {
     zeile('Context for LM Studio models', 'How much an LM Studio model can keep in mind at once – more needs more memory. Glowline reloads the model with this size; if it doesn’t fit, it takes the next smaller one',
       auswahl('lmKontext', LM_STUFEN.map((k) => [String(k), kurz(k)]), LM_STUFEN.includes(+cfg.lmKontext) ? String(cfg.lmKontext) : '131072',
         (n) => `LM Studio models get ${n} context – reloading now, new Claude Code sessions use it`)).classList.add('einst-lmkontext');
+    // Zusammenfassen im Leerlauf: Glowline schickt /compact, wenn ein Claude-Code-Agent fertig ist und der Kontext fast voll
+    zeile('Compact while idle', 'When a Claude Code agent is done and its context is nearly full, Glowline summarizes it right away – so your next message doesn’t wait for it',
+      auswahl('leerlaufCompact', [['an', 'On'], ['aus', 'Off']], [false, 'aus'].includes(cfg.leerlaufCompact) ? 'aus' : 'an',
+        (n) => n === 'On' ? 'Idle agents get compacted before you need them' : 'Agents compact only when they have to')).classList.add('einst-leerlauf');
 
     // Glowline steuern (MCP): Claude darf das Fenster sehen und bedienen – aus, bis man es einschaltet
     {

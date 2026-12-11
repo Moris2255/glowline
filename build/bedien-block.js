@@ -208,6 +208,17 @@ input[type=range]:hover::-webkit-slider-thumb { transform: scale(1.15); box-shad
 input[type=range]:active::-webkit-slider-thumb { transform: scale(1.3); cursor: grabbing; box-shadow: 0 1px 4px #000a, 0 0 0 8px #ffffff1f; }
 input[type=range]:focus-visible::-webkit-slider-thumb { box-shadow: 0 1px 3px #0009, 0 0 0 3px #ffffff55; }
 input[type=range]:disabled { opacity: .4; cursor: default; }
+/* Stufenregler (.stufen-regler um den Regler): Punkte auf der Spur, Knopf "ploppt" beim Einrasten (.pop), Bernstein-Variante (.amb) */
+@keyframes k-plopp { 0% { transform: scale(1); } 40% { transform: scale(1.45); } 100% { transform: scale(1); } }
+.stufen-regler { position: relative; height: 18px; display: flex; align-items: center; }
+.stufen-regler input[type=range] { width: 100%; height: 4px; }
+.stufen-regler input[type=range]::-webkit-slider-thumb { width: 18px; height: 18px; }
+.stufen-regler input[type=range].pop::-webkit-slider-thumb { animation: k-plopp .38s var(--k-feder); }
+.stufen-regler i { position: absolute; top: 50%; width: 6px; height: 6px; margin: -3px 0 0 -3px; border-radius: 50%; background: #4a4845; pointer-events: none; transition: background-color .2s, opacity .15s; }
+.stufen-regler i.an { background: #0e0e0e66; }
+.stufen-regler i.hier { opacity: 0; }
+.stufen-regler.amb input[type=range] { background: linear-gradient(to right, #f5b83d var(--wert), var(--bg3) var(--wert)); }
+.stufen-regler.amb i.an { background: #f8d58c; }
 
 /* ----- 10 Auswahlkarte: hebt sich beim Drueberfahren leicht an, gewaehlt = heller Rand ----- */
 ${is(KARTEN)} { border-radius: 10px; transition: border-color .18s, background-color .18s, transform .2s var(--k-feder), box-shadow .2s; }

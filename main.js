@@ -66,6 +66,11 @@ const STANDARD = {
   gespartAlt: 0, // Betrag aus Versionen vor 1.7 (damals direkt in $ gezaehlt)
   startWerte: null, // { dollar, tokens, anfragen }: Startwerte fuer die Gesamtzahlen (Settings → System, 10× Tab)
   helligkeit: 100, // Helligkeit der Oberflaeche in % (Settings → System)
+  // Popover am Feld "Context" (Leiste): Effort je CLI, Ultracode (Claude Code), Compact-Punkt, Zusammenfassen im Leerlauf
+  effort: {}, // { claude: 'high', codex: 'medium' } – fehlt = Standard des CLIs
+  ultracode: false,
+  autocompact: 'max', // '50' | '60' | '70' | '80' | 'max' (% des Kontexts; max = so spaet wie das CLI kann)
+  leerlaufCompact: 'an',
   durchsicht: 15, // Window transparency in % (0 = aus); Standard 15 % mit dem weichgezeichneten Look
   durchsichtArt: 'blur',
   // ⚙ Settings → CLIs: Design je CLI ('' = das, was man im CLI selbst eingestellt hat) + Claude Code fuer lokale Modelle
@@ -805,6 +810,10 @@ const tabOrdner = () => path.join(app.getPath('userData'), 'tabs');
 function tabDatei(tab, name) { fs.mkdirSync(tabOrdner(), { recursive: true }); return path.join(tabOrdner(), String(tab).replace(/[^\w-]/g, '') + '-' + name); }
 function tabDateienWeg(tab) { try { for (const n of fs.readdirSync(tabOrdner())) if (n.startsWith(tab + '-')) fs.rmSync(path.join(tabOrdner(), n), { force: true }); } catch {} }
 
+// Effort-Stufen je CLI (Popover am Feld "Context"); Ultracode nur Claude Code
+const EFFORT = { claude: ['low', 'medium', 'high', 'xhigh', 'max'], codex: ['minimal', 'low', 'medium', 'high', 'xhigh'] };
+const compactProzent = () => (/^[5-8]0$/.test(String(cfg.autocompact)) ? +cfg.autocompact : 0);
+const compactPunkt = new Map(); // tab -> Tokens, ab denen Claude Code zusammenfasst (fuers Zusammenfassen im Leerlauf)
 async function baueBefehl(tool, modellId, tab, aufgabe, fortsetzen) {
   const { backend, model } = teileModell(modellId || cfg.defaultModel || '');
   // Seitenleiste "History": diese Sitzung des Werkzeugs weiterfuehren (ID landet in der Befehlszeile – nur harmlose Zeichen)
@@ -875,6 +884,17 @@ async function baueBefehl(tool, modellId, tab, aufgabe, fortsetzen) {
     // Abo: Claude Code meldet sich selbst an, der Proxy misst nur mit. API-Schluessel: setzt der Proxy ein.
     else if (backend === 'abo') env.ANTHROPIC_BASE_URL = basis;
     else Object.assign(env, { ANTHROPIC_BASE_URL: basis, ANTHROPIC_AUTH_TOKEN: 'glowline' });
+    // Compact-Punkt (Popover "Autocompact"): Claude Code fasst bei min(Fenster−Reserve−13k, PCT % von Fenster−Reserve) zusammen,
+    // Reserve = min(max. Ausgabe, 20k). "80 %" soll 80 % des ganzen Kontexts heissen – darum hier umrechnen.
+    {
+      const fensterT = Math.min(+env.CLAUDE_CODE_AUTO_COMPACT_WINDOW || 200000, +env.CLAUDE_CODE_MAX_CONTEXT_TOKENS || Infinity);
+      const wirksam = fensterT - Math.min(+env.CLAUDE_CODE_MAX_OUTPUT_TOKENS || 32000, 20000);
+      const pct = compactProzent();
+      if (pct) env.CLAUDE_AUTOCOMPACT_PCT_OVERRIDE = String(Math.min(100, Math.round((fensterT * pct / 100 / wirksam) * 1000) / 10));
+      else if (env.CLAUDE_AUTOCOMPACT_PCT_OVERRIDE === '70') delete env.CLAUDE_AUTOCOMPACT_PCT_OVERRIDE;
+      const o = parseFloat(env.CLAUDE_AUTOCOMPACT_PCT_OVERRIDE);
+      compactPunkt.set(tab, Math.min(wirksam - 13000, o > 0 && o <= 100 ? Math.floor(wirksam * o / 100) : Infinity));
+    }
     const a = [q(exe)];
     // Eigene Einstellungsdatei: optionale Nutzer-Einstellungen, ohne Statuszeile (die Werte zeigt ja Glowline unten an).
     // Keine leere Statuszeile drueber legen: auch eine leere kostet eine ganze Zeile unter der Eingabe. Und die
@@ -890,9 +910,11 @@ async function baueBefehl(tool, modellId, tab, aufgabe, fortsetzen) {
     if (einst.spinnerTipsEnabled === undefined) einst.spinnerTipsEnabled = false; // weniger Text unter der Eingabe
     const cc = cliEinst('claude');
     if (cc.theme) einst.theme = cc.theme; // nur in Glowlines Tabs, die eigene Claude-Code-Einstellung bleibt
+    if (cfg.ultracode) einst.ultracode = true; // Popover: ⚡ Ultra Code (dynamische Workflows bei jeder Aufgabe)
     const einstPfad = path.join(app.getPath('userData'), 'claude-settings.json');
     fs.writeFileSync(einstPfad, JSON.stringify(einst, null, 2));
     a.push('--settings', q(einstPfad));
+    if (EFFORT.claude.includes((cfg.effort || {}).claude)) a.push('--effort', cfg.effort.claude);
     if (mitStudio || mitGehirn || mitGedaechtnis || mitBruecke) {
       const server = {};
       if (mitStudio) server['glowline-studio'] = { type: 'http', url: agenten.url() };
@@ -1007,6 +1029,11 @@ async function baueBefehl(tool, modellId, tab, aufgabe, fortsetzen) {
   // Start-Modus (⚙ Settings → CLIs): Codex und Qwen Code bekommen ihn als Argument
   if ((tool === 'codex' || tool === 'qwen') && zeile) zeile = [zeile, ...designs.modusArgs(tool, cliEinst(tool).modus)].join(' ');
   // Codex: Syntax-Theme nur fuer diesen Start
+  if (tool === 'codex' && zeile && EFFORT.codex.includes((cfg.effort || {}).codex)) zeile += ` -c ${q(`model_reasoning_effort='${cfg.effort.codex}'`)}`;
+  if (tool === 'codex' && zeile && !wolke && compactProzent()) {
+    const ctx = (backend === 'lmstudio' && (lmKontext.get(model) || lmZiel())) || (kontextAusName(model) || 0) * 1000;
+    if (ctx) zeile += ` -c model_auto_compact_token_limit=${Math.round(ctx * compactProzent() / 100)}`;
+  }
   if (tool === 'codex' && zeile && cliEinst('codex').theme) zeile += ` -c ${q(`tui.theme='${cliEinst('codex').theme}'`)}`;
 
   if (tool === 'codex' && zeile && mitStudio) zeile += ` -c ${q(`mcp_servers.glowline_studio.url='${agenten.url()}'`)} -c mcp_servers.glowline_studio.tool_timeout_sec=1800`;
@@ -1215,7 +1242,7 @@ ipcMain.handle('pty:spawn', async (_e, o) => {
     geplant = true;
     setTimeout(() => { sende('pty:data', id, puffer); puffer = ''; geplant = false; }, 8);
   });
-  p.onExit(({ exitCode }) => { laufEnde(); ptys.delete(id); blase.weg(tab); aktivitaet.delete(tab); tabDateienWeg(tab); setTimeout(() => sende('pty:exit', id, exitCode), 20); });
+  p.onExit(({ exitCode }) => { laufEnde(); compactPunkt.delete(tab); tabKontext.delete(tab); ptys.delete(id); blase.weg(tab); aktivitaet.delete(tab); tabDateienWeg(tab); setTimeout(() => sende('pty:exit', id, exitCode), 20); });
   ptys.set(id, p);
   blase.werkzeug(tab, o.tool);
   if (o.model) cfg.defaultModel = o.model;
@@ -1261,6 +1288,45 @@ function agentZustand(tab) {
   }
   return { art: 'ruhe' };
 }
+// Zusammenfassen im Leerlauf (Popover "Autocompact" / Settings): ist ein Claude-Code-Agent fertig, der Kontext schon
+// zu drei Vierteln bis zum Compact-Punkt voll und tippt niemand, schickt Glowline /compact – dann wartet die
+// naechste Nachricht nicht minutenlang aufs Zusammenfassen.
+const LEERLAUF_MS = process.env.GLOWLINE_TEST ? 1500 : 45000;
+const tabKontext = new Map(); // tab -> { tokens, gesendet, ruhig, naechster }
+function kontextMerken(s) {
+  if (!s || s.phase !== 'ende' || !/^t\d+$/.test(String(s.tab)) || s.status !== 'ok' || !(s.eingabe > 0)) return;
+  const alt = tabKontext.get(s.tab) || {}, tokens = s.eingabe + (s.ausgabe || 0);
+  // nach dem Zusammenfassen ist der Kontext deutlich kleiner: dann darf es wieder
+  tabKontext.set(s.tab, { tokens, gesendet: alt.gesendet && tokens >= alt.tokens * 0.6 ? alt.gesendet : 0, ruhig: 0, naechster: alt.naechster || 0 });
+}
+// Befehle fuer einen offenen Tab (z. B. /effort high aus dem Popover): kommen an, sobald er ruhig ist und niemand tippt
+const tabBefehle = new Map(); // tab -> { text, seit }
+const tabRuhig = (tab, j) => agentZustand(tab).art === 'ruhe' && j - ((aktivitaet.get(tab) || {}).ein || 0) > 2500 && j - ((aktivitaet.get(tab) || {}).aus || 0) > 1500;
+function leerlaufTakt() {
+  const j = Date.now();
+  for (const [tab, b] of tabBefehle) {
+    if (!ptys.has(Number(tab.slice(1))) || j - b.seit > 600000) { tabBefehle.delete(tab); continue; }
+    if (!tabRuhig(tab, j)) continue;
+    tabBefehle.delete(tab);
+    fensterJs(`tabBefehl(${JSON.stringify(tab)}, ${JSON.stringify(b.text)})`).catch(() => {});
+  }
+  if ([false, 'aus'].includes(cfg.leerlaufCompact)) return;
+  for (const [tab, k] of tabKontext) {
+    const punkt = compactPunkt.get(tab);
+    if (!ptys.has(Number(tab.slice(1))) || !punkt || !isFinite(punkt) || k.gesendet || j < k.naechster || k.tokens < punkt * 0.75) continue;
+    if (agentZustand(tab).art !== 'ruhe') { k.ruhig = 0; continue; }
+    if (!k.ruhig) k.ruhig = j;
+    if (j - k.ruhig < LEERLAUF_MS || j - ((aktivitaet.get(tab) || {}).ein || 0) < LEERLAUF_MS) continue;
+    k.gesendet = j;
+    fensterJs(`tabBefehl(${JSON.stringify(tab)}, '/compact', 'Compacting while idle')`).then((ok) => { if (!ok) { k.gesendet = 0; k.naechster = Date.now() + 60000; } }).catch(() => { k.gesendet = 0; });
+  }
+}
+setInterval(leerlaufTakt, 1000).unref?.();
+ipcMain.handle('tab:befehl', (_e, tab, text) => {
+  if (!/^t\d+$/.test(String(tab)) || !/^\/effort [a-z]+( (on|off))?$/.test(String(text))) return false;
+  tabBefehle.set(tab, { text, seit: Date.now() });
+  return true;
+});
 let agentListe = []; // vom Fenster: [{ tab, name, tool, model, cwd }] in der Reihenfolge der Agents
 ipcMain.on('agenten:liste', (_e, l) => {
   if (!Array.isArray(l)) return;
@@ -3299,6 +3365,76 @@ async function testLauf(ordner) {
       const rest = fs.readdirSync(d).join(',');
       const ok = r.ok && r.integrationen.join() === 'claude,codex' && skill && nochmal.ok && !nochmal.neu.length && weg.ok && rest === 'eigen.txt';
       console.log('SPECKIT ECHT', ok ? 'ok' : 'FEHLT ' + JSON.stringify({ r, skill, nochmal, weg, rest, schritte }));
+    }
+    if (was.includes('c2')) {
+      // Popover am Feld "Context": Stufenregler (Context/Autocompact/Effort), ⚡ Ultra Code, Startoptionen, Befehle im Leerlauf
+      const alt = { effort: cfg.effort, ultracode: cfg.ultracode, autocompact: cfg.autocompact, lmKontext: cfg.lmKontext, leer: cfg.leerlaufCompact };
+      await js(`zeigeTerminal(); schliesseMenues(); cfg.lmKontext = '131072'; cfg.autocompact = 'max'; cfg.effort = {}; cfg.ultracode = false; kontextRegler(); 1`); await warte(500);
+      const auf = JSON.parse(await js(`JSON.stringify({ offen: !$('#kontext-pop').classList.contains('versteckt'), ctx: $('#kp-stufen').textContent, ctxW: $('#kp-w-ctx').textContent,
+        ac: $('#kp-ac-stufen').textContent, acW: $('#kp-w-ac').textContent, eff: $('#kp-eff-stufen').textContent, effW: $('#kp-w-eff').textContent,
+        punkte: document.querySelectorAll('#kontext-pop .stufen-regler i').length, hier: document.querySelectorAll('#kontext-pop .stufen-regler i.hier').length,
+        ultra: !$('#kp-ultra').classList.contains('versteckt') && $('#kp-ultra').textContent.trim(), effSicht: !$('#kp-r-eff').classList.contains('versteckt'),
+        breite: Math.round($('#kp-ultra').getBoundingClientRect().width), popB: Math.round($('#kontext-pop').getBoundingClientRect().width) })`));
+      const aufOk = auf.offen && auf.ctx === '32k64k96k128k192k256k' && auf.ctxW === '128k' && auf.ac === '50%60%70%80%Max' && auf.acW.startsWith('Max')
+        && auf.eff === 'LowMedHighXHighMax' && auf.effW === 'High' && auf.punkte === 16 && auf.hier === 3 && auf.ultra === 'Ultra Code' && auf.effSicht && auf.popB - auf.breite === 34;
+      await bild('c2-auf');
+      // Autocompact 80 %, Effort XHigh
+      await js(`$('#kp-ac-stufen span:nth-child(4)').click(); $('#kp-eff-stufen span:nth-child(4)').click(); 1`); await warte(500);
+      const gesetzt = JSON.parse(await js(`JSON.stringify({ acW: $('#kp-w-ac').textContent, effW: $('#kp-w-eff').textContent, pop: $('#kp-eff').classList.contains('pop') })`));
+      const setzOk = cfg.autocompact === '80' && cfg.effort.claude === 'xhigh' && gesetzt.acW === '80 % · at 95k' && gesetzt.effW === 'XHigh' && gesetzt.pop;
+      // ⚡ Ultra Code: Pixel fliegen, Knopf wird bernstein, Effort-Spur auch
+      await js(`$('#kp-ultra').click(); 1`); await warte(120);
+      const pixel = +await js(`document.querySelectorAll('#kp-ultra .kp-pixel s').length`);
+      await bild('c2-pixel');
+      await warte(900);
+      const u = JSON.parse(await js(`JSON.stringify({ an: $('#kp-ultra').classList.contains('an'), amb: $('#kp-eff-regler').classList.contains('amb'), effW: $('#kp-w-eff').textContent,
+        farbe: getComputedStyle($('#kp-ultra')).backgroundColor, spur: getComputedStyle($('#kp-eff')).backgroundImage.includes('245, 184, 61'), rand: $('#kontext-pop').classList.contains('ultra'), mini: !!$('#kp-mini .blitz') })`));
+      const ultraOk = pixel === 38 && cfg.ultracode === true && u.an && u.amb && u.effW === 'Ultra' && u.farbe === 'rgb(245, 184, 61)' && u.spur && u.rand && u.mini;
+      await bild('c2-ultra');
+      // Startoptionen fuer Claude Code (Fenster 256k, Ausgabe 32k -> wirksam 236k; 80 % von 256k = 204,8k -> 86,8 % von 236k)
+      const ccEnv = cfg.claude.env;
+      cfg.claude.env = { CLAUDE_CODE_AUTO_COMPACT_WINDOW: '256000', CLAUDE_CODE_MAX_CONTEXT_TOKENS: '256000', CLAUDE_CODE_MAX_OUTPUT_TOKENS: '32000' };
+      const b = await baueBefehl('claude', 'ollama/test:1b', 't91');
+      const einstC = JSON.parse(fs.readFileSync(path.join(app.getPath('userData'), 'claude-settings.json'), 'utf8'));
+      const zC = b.args[b.args.length - 1];
+      cfg.effort = { ...cfg.effort, codex: 'xhigh' };
+      const cx = await baueBefehl('codex', 'ollama/test:128k', 't92');
+      const zX = cx.args[cx.args.length - 1];
+      cfg.ultracode = false; cfg.autocompact = 'max'; cfg.effort = {};
+      const b2 = await baueBefehl('claude', 'ollama/test:1b', 't93');
+      cfg.claude.env = ccEnv;
+      const startOk = /--effort xhigh/.test(zC) && einstC.ultracode === true && b.env.CLAUDE_AUTOCOMPACT_PCT_OVERRIDE === '86.8' && compactPunkt.get('t91') === 204848
+        && /model_reasoning_effort=''xhigh''/.test(zX) && /model_auto_compact_token_limit=102400/.test(zX)
+        && !/--effort/.test(b2.args[b2.args.length - 1]) && !b2.env.CLAUDE_AUTOCOMPACT_PCT_OVERRIDE && compactPunkt.get('t93') === 223000;
+      // Leerlauf: /compact fuer einen ruhigen, fast vollen Claude-Tab; /effort aus dem Popover wartet ebenso
+      await js(`window.__tbAlt = tabBefehl; window.__tb = []; tabBefehl = (t, x) => (window.__tb.push(t + ' ' + x), true); 1`);
+      ptys.set(91, { fake: true }); ptys.set(94, { fake: true });
+      kontextMerken({ phase: 'ende', tab: 't91', status: 'ok', eingabe: 160000, ausgabe: 2000 }); // 162k >= 75 % von 205k
+      compactPunkt.set('t94', 204848); kontextMerken({ phase: 'ende', tab: 't94', status: 'ok', eingabe: 30000, ausgabe: 100 }); // zu leer
+      aktivitaet.set('t91', { ...(aktivitaet.get('t91') || {}), ein: Date.now() }); // tippt gerade
+      await warte(1200);
+      const zuFrueh = JSON.parse(await js(`JSON.stringify(window.__tb)`)).length === 0;
+      const ipcOk = await js(`window.api.tabBefehl('t94', '/effort low')`) === true && await js(`window.api.tabBefehl('t94', '/effort low; rm x')`) === false;
+      await warte(4500);
+      const tb = JSON.parse(await js(`JSON.stringify(window.__tb)`));
+      const leerOk = zuFrueh && ipcOk && tb.includes('t91 /compact') && tb.includes('t94 /effort low') && !tb.includes('t94 /compact') && tb.filter((x) => x === 't91 /compact').length === 1;
+      await js(`tabBefehl = window.__tbAlt; 1`);
+      ptys.delete(91); ptys.delete(94); tabKontext.delete('t91'); tabKontext.delete('t94'); compactPunkt.clear();
+      // Codex-Tab: Effort mit Codex-Stufen, kein Ultra
+      await js(`schliesseMenues(); window.__s = sitzung; sitzung = { tool: 'codex', beendet: false }; kontextRegler(); 1`); await warte(300);
+      const codex = JSON.parse(await js(`JSON.stringify({ eff: $('#kp-eff-stufen').textContent, name: $('#kp-eff-name').textContent, ultra: $('#kp-ultra').classList.contains('versteckt') })`));
+      await js(`schliesseMenues(); sitzung = { tool: 'opencode', beendet: false }; kontextRegler(); 1`); await warte(300);
+      const oc = await js(`$('#kp-r-eff').classList.contains('versteckt') && $('#kp-r-ac').classList.contains('versteckt') && $('#kp-ultra').classList.contains('versteckt')`);
+      await js(`schliesseMenues(); sitzung = window.__s; 1`);
+      const toolOk = codex.eff === 'MinLowMedHighXHigh' && codex.name === 'Effort · Codex' && codex.ultra && oc;
+      // Settings: Schalter "Compact while idle"
+      await js(`oeffneEinstellungen('agenten')`); await warte(600);
+      const einst = await js(`!!document.querySelector('.einst-leerlauf select') && document.querySelector('.einst-leerlauf select').value`);
+      await js(`schliesseBib()`);
+      Object.assign(cfg, { effort: alt.effort, ultracode: alt.ultracode, autocompact: alt.autocompact, lmKontext: alt.lmKontext, leerlaufCompact: alt.leer });
+      await js(`Object.assign(cfg, ${JSON.stringify({ effort: alt.effort, ultracode: alt.ultracode, autocompact: alt.autocompact, lmKontext: alt.lmKontext })}); 1`);
+      console.log('C2', aufOk && setzOk && ultraOk && startOk && leerOk && toolOk && einst === 'an' ? 'ok' : 'FEHLT', JSON.stringify({ aufOk, auf, setzOk, gesetzt, ultraOk, pixel, u, startOk,
+        teile: [/--effort xhigh/.test(zC), einstC.ultracode, /model_reasoning_effort=''xhigh''/.test(zX), (/model_auto_compact_token_limit=\d+/.exec(zX) || [''])[0], /--effort/.test(b2.args[b2.args.length - 1]), b2.env.CLAUDE_AUTOCOMPACT_PCT_OVERRIDE, compactPunkt.get('t93')], pct: b.env.CLAUDE_AUTOCOMPACT_PCT_OVERRIDE, punkt91: compactPunkt.get('t91'), zX: zX.slice(-160), b2pct: b2.env.CLAUDE_AUTOCOMPACT_PCT_OVERRIDE, leerOk, zuFrueh, ipcOk, tb, toolOk, codex, oc, einst }));
     }
     if (was.includes('wofuer')) {
       // Proxy erkennt Denk-Stuecke (Chat-Format, Anthropic, Ollama), Statistik speichert Bereich + Nachdenken, Stats-Seite zeigt es
@@ -5730,7 +5866,7 @@ if (!process.env.GLOWLINE_TEST && !app.requestSingleInstanceLock()) {
     else if (cfg.link && cfg.link.teilen) link.teilen(true);
     proxy = new StatsProxy(cfg);
     proxy.wolke = konten.ziel;
-    proxy.on('stat', (s) => sende('stat', s));
+    proxy.on('stat', (s) => { sende('stat', s); kontextMerken(s); });
     proxy.sicht = new Agentsicht((z) => sende('agenten', z)); // Subagents in jedem CLI im Tab sichtbar machen
     proxy.sicht.ereignis = (tab, x) => blase.agent(tab, x);
     proxy.blase = blase;

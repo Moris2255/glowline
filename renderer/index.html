@@ -121,7 +121,7 @@
         <label>Prefill</label><b id="prefill">–</b>
       </div>
       <div class="feld breit" id="f-kontext" title="How full the context is: tokens of the last request vs. the model's context window – click to change the context size of LM Studio models">
-        <label>Context</label>
+        <label>Context<span id="kp-mini"></span></label>
         <div class="balkenzeile"><b id="kontext">–</b><div class="balken"><i id="kontext-b"></i></div></div>
       </div>
       <div class="feld" title="Tokens generated in the last reply">
@@ -157,11 +157,24 @@
 
   <!-- Werkzeug-Menue -->
   <div id="kontext-pop" class="menue versteckt">
-    <div class="kp-kopf"><b>Context size</b><small>LM Studio models</small></div>
-    <input type="range" id="kp-regler" min="0" max="5" step="1">
-    <div class="kp-stufen" id="kp-stufen"></div>
-    <div class="kp-stand" id="kp-stand"></div>
-    <small class="kp-info">More context = the model keeps more in mind, but needs more video memory and gets slower. Open Claude Code sessions keep their old size – start a new session to use the new one.</small>
+    <div class="kp-reihe" title="How much an LM Studio model keeps in mind at once. More needs more video memory and gets slower.">
+      <div class="kp-kopf"><span>Context</span><b id="kp-w-ctx"></b></div>
+      <div class="stufen-regler"><input type="range" id="kp-regler" min="0" max="5" step="1"></div>
+      <div class="kp-stufen" id="kp-stufen"></div>
+      <div class="kp-stand" id="kp-stand"></div>
+    </div>
+    <div class="kp-reihe" id="kp-r-ac" title="When the agent summarizes the chat to make room. Max = as late as the CLI allows.">
+      <div class="kp-kopf"><span>Autocompact</span><b id="kp-w-ac"></b></div>
+      <div class="stufen-regler"><input type="range" id="kp-ac" min="0" max="4" step="1"></div>
+      <div class="kp-stufen" id="kp-ac-stufen"></div>
+    </div>
+    <div class="kp-reihe" id="kp-r-eff" title="How long the model thinks before it answers">
+      <div class="kp-kopf"><span id="kp-eff-name">Effort</span><b id="kp-w-eff"></b></div>
+      <div class="stufen-regler" id="kp-eff-regler"><input type="range" id="kp-eff" min="0" max="4" step="1"></div>
+      <div class="kp-stufen" id="kp-eff-stufen"></div>
+    </div>
+    <button id="kp-ultra" class="kp-ultra" title="Ultracode: Claude Code plans and runs a dynamic workflow for every task – most thorough, slowest"><span class="kp-pixel"></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2 4.5 13.5H11L10 22l8.5-11.5H12L13 2z" fill="currentColor"/></svg><span>Ultra Code</span></button>
+    <small class="kp-info" id="kp-info"></small>
   </div>
   <div id="tools" class="menue versteckt">
     <div class="m-gruppe" id="tools-kopf">Open</div>

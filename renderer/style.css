@@ -1151,12 +1151,16 @@ body.durchsicht .raster.mehrere .ag-feld { background: transparent; }
 /* Kontext-Regler (Klick auf "Prompt" in der Leiste) */
 #f-kontext { cursor: pointer; border-radius: 8px; }
 #f-kontext:hover label { color: var(--text); }
-#kontext-pop { width: 320px; padding: 14px 16px; gap: 10px; overflow: visible; }
-.kp-kopf { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
-.kp-kopf b { color: var(--weiss); font-size: 13px; }
-.kp-kopf small { color: var(--sehrleise); font-size: 11px; }
-#kp-regler { width: 100%; accent-color: var(--akzent); margin: 2px 0 0; }
-.kp-stufen { position: relative; height: 19px; font: 11px var(--mono); color: var(--sehrleise); margin-top: -4px; }
+#kontext-pop { width: 320px; padding: 14px 16px; gap: 14px; overflow: visible; transition: border-color .3s; }
+#kontext-pop.ultra { border-color: #5c4618; }
+.kp-reihe { display: flex; flex-direction: column; gap: 6px; }
+.kp-kopf { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; font-size: 13px; }
+.kp-kopf span { color: var(--text); }
+.kp-kopf b { color: var(--weiss); font-size: 12px; font-weight: 500; font-variant-numeric: tabular-nums; transition: color .2s; }
+.kp-kopf b.amb { color: #f5b83d; }
+.kp-kopf b .blitz { width: 11px; height: 11px; margin-right: 3px; vertical-align: -1px; }
+#kp-mini .blitz { width: 10px; height: 10px; margin-left: 4px; vertical-align: -1px; color: #f5b83d; }
+.kp-stufen { position: relative; height: 17px; font: 11px var(--mono); color: var(--sehrleise); margin-top: -2px; }
 .kp-stufen span { position: absolute; top: 0; transform: translateX(-50%); white-space: nowrap; cursor: pointer; padding: 2px 3px; border-radius: 4px; }
 .kp-stufen span:hover { color: var(--text); }
 .kp-stufen span.an { color: var(--weiss); font-weight: 600; }
@@ -1165,7 +1169,24 @@ body.durchsicht .raster.mehrere .ag-feld { background: transparent; }
 .kp-stand.ok { color: var(--akzent); }
 .kp-stand.warn { color: var(--gelb); }
 .kp-stand.fehler { color: var(--rot); }
+.kp-stand:empty { display: none; }
 .kp-info { color: var(--sehrleise); font-size: 11px; line-height: 1.45; white-space: normal; }
+.kp-info:empty { display: none; }
+/* ⚡ Ultra Code: schmaler Knopf ueber die ganze Breite; beim Einschalten fliegen Pixel aus der Mitte, dann Bernstein */
+.kp-ultra { position: relative; overflow: hidden; display: flex; align-items: center; justify-content: center; gap: 6px; width: 100%; height: 32px;
+  border: 1px solid #333; border-radius: 10px; background: transparent; color: var(--leise); font-size: 12.5px; font-weight: 500; cursor: pointer;
+  transition: background-color .35s .25s, color .35s .25s, border-color .35s .25s, transform .12s var(--k-feder); }
+.kp-ultra:hover { color: var(--text); border-color: #4a4845; }
+.kp-ultra:active { transform: scale(.98); }
+.kp-ultra svg { width: 13px; height: 13px; position: relative; z-index: 1; }
+.kp-ultra > span:last-child { position: relative; z-index: 1; }
+.kp-ultra.an { background: #f5b83d; border-color: #f5b83d; color: #1a1305; }
+.kp-ultra.an:hover { background: #f8c55a; color: #1a1305; }
+.kp-ultra.an svg { animation: kp-blitz .45s .3s var(--k-feder); }
+@keyframes kp-blitz { 40% { transform: scale(1.35); } }
+.kp-pixel { position: absolute; inset: 0; pointer-events: none; }
+.kp-pixel s { position: absolute; width: 4px; height: 4px; background: #f5b83d; opacity: 0; animation: kp-flug .7s steps(6) forwards; }
+@keyframes kp-flug { 0% { opacity: 0; transform: translateX(0); } 15% { opacity: 1; } 80% { opacity: 1; } 100% { opacity: 0; transform: translateX(var(--d)); } }
 
 /* ========== Bedienelemente ==========
    Jede ART hat EIN Design (Erzeugt von build/bedien-block.js – Listen dort aendern, dann: node build/bedien-block.js renderer/style.css):
@@ -1322,6 +1343,17 @@ input[type=range]:hover::-webkit-slider-thumb { transform: scale(1.15); box-shad
 input[type=range]:active::-webkit-slider-thumb { transform: scale(1.3); cursor: grabbing; box-shadow: 0 1px 4px #000a, 0 0 0 8px #ffffff1f; }
 input[type=range]:focus-visible::-webkit-slider-thumb { box-shadow: 0 1px 3px #0009, 0 0 0 3px #ffffff55; }
 input[type=range]:disabled { opacity: .4; cursor: default; }
+/* Stufenregler (.stufen-regler um den Regler): Punkte auf der Spur, Knopf "ploppt" beim Einrasten (.pop), Bernstein-Variante (.amb) */
+@keyframes k-plopp { 0% { transform: scale(1); } 40% { transform: scale(1.45); } 100% { transform: scale(1); } }
+.stufen-regler { position: relative; height: 18px; display: flex; align-items: center; }
+.stufen-regler input[type=range] { width: 100%; height: 4px; }
+.stufen-regler input[type=range]::-webkit-slider-thumb { width: 18px; height: 18px; }
+.stufen-regler input[type=range].pop::-webkit-slider-thumb { animation: k-plopp .38s var(--k-feder); }
+.stufen-regler i { position: absolute; top: 50%; width: 6px; height: 6px; margin: -3px 0 0 -3px; border-radius: 50%; background: #4a4845; pointer-events: none; transition: background-color .2s, opacity .15s; }
+.stufen-regler i.an { background: #0e0e0e66; }
+.stufen-regler i.hier { opacity: 0; }
+.stufen-regler.amb input[type=range] { background: linear-gradient(to right, #f5b83d var(--wert), var(--bg3) var(--wert)); }
+.stufen-regler.amb i.an { background: #f8d58c; }
 
 /* ----- 10 Auswahlkarte: hebt sich beim Drueberfahren leicht an, gewaehlt = heller Rand ----- */
 :is(.ein-karte, .ein-stufe, .hp-karte, .sa-wahl, .ziel, .f-film, .s-kachel) { border-radius: 10px; transition: border-color .18s, background-color .18s, transform .2s var(--k-feder), box-shadow .2s; }

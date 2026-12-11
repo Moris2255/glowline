@@ -149,6 +149,15 @@ function brueckeLesen(tab, n) {
   return z.slice(-n).join('\n');
 }
 // Nachricht eines anderen Agents eingeben: wie eingefuegt (mehrzeilig nur, wenn das Programm Einfuegen versteht), dann Enter
+// Glowline selbst tippt einen Befehl in einen ruhigen Tab (main prueft vorher: fertig, niemand tippt)
+function tabBefehl(tab, text, info) {
+  const a = agentMitKennung(tab);
+  if (!a || !a.sitzung || a.sitzung.beendet || a.sitzung.tool !== 'claude') return false;
+  window.api.write(a.sitzung.id, text);
+  setTimeout(() => { if (a.sitzung && a.sitzung.kennung === tab && !a.sitzung.beendet) window.api.write(a.sitzung.id, '\r'); }, 250);
+  if (info) hinweis(`${a.name}: ${info}`);
+  return true;
+}
 function brueckeZustellen(tab, text, von) {
   const a = agentMitKennung(tab);
   if (!a || !a.sitzung || a.sitzung.beendet) return false;
