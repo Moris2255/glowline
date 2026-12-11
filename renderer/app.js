@@ -60,6 +60,8 @@ const AGENT_WEBGL = 12; // darueber zeichnen neue Terminals ohne Grafikkarte (so
 const AGENT_NAMEN = ['Nova', 'Ember', 'Pulse', 'Flare', 'Halo', 'Prism', 'Orbit', 'Comet', 'Spark', 'Quartz', 'Jade', 'Onyx', 'Echo', 'Aurora', 'Zephyr', 'Cinder'];
 const AGENT_FARBEN = ['#6aa5f8', '#e8b04a', '#5fd39a', '#c792ea', '#ef8a5f', '#5fc9d6', '#f5a3c7', '#b5d36a'];
 const agenten = [];
+// Programme, die bei aktivem Mausmodus den Rechtsklick selbst als Einfuegen nehmen
+const selbstEinfuegen = (a) => !!(a.sitzung && !a.sitzung.beendet && a.sitzung.tool === 'claude' && a.term.modes.mouseTrackingMode !== 'none');
 let aktiv = null;
 let term = null, fit = null;
 let agentZoom = null; // Agent, der gerade allein gross gezeigt wird (null = alle im Raster)
@@ -131,6 +133,8 @@ function neuesTerminal() {
   a.xbox.addEventListener('contextmenu', async (e) => {
     e.preventDefault();
     if (a.term.hasSelection()) { window.api.clipWrite(a.term.getSelection()); a.term.clearSelection(); }
+    // Claude Code faengt Mausklicks selbst ab und fuegt auf Windows beim Rechtsklick selbst ein – sonst kaeme der Text doppelt
+    else if (selbstEinfuegen(a)) return;
     else { const t = await window.api.clipRead(); if (t) a.term.paste(t); }
   });
   // wer angeklickt oder fokussiert wird, ist der aktive Agent (Leiste, Modell-Menue, Werkzeug gelten fuer ihn)

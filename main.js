@@ -2233,6 +2233,42 @@ async function testLauf(ordner) {
       console.log('EINFUEGEN', feld === ziel && chat === ziel && app === ziel && rechts === menue && rechtsApp === menue && rechtsTerm === 'kein Menue' ? 'ok' : 'FEHLT');
       console.log('EINFUEGEN feld=' + JSON.stringify(feld) + ' chat=' + JSON.stringify(chat) + ' app=' + JSON.stringify(app) + ' rechtsklick chat=' + rechts + ' app=' + rechtsApp + ' terminal=' + rechtsTerm);
     }
+    if (was.includes('rechtsklickterm')) {
+      // Rechtsklick ins Terminal fuegt die Zwischenablage genau EINMAL ein (echter Mausklick, gezaehlt am Programm-Eingang):
+      // normales Programm -> Glowline fuegt ein; Claude Code mit Mausmodus -> nur der Klick geht durch, Claude Code fuegt selbst ein
+      const alt = await clipboard.readText();
+      clipboard.writeText('RK_TEST_123');
+      const runde = async (tool, maus) => {
+        await js(`zeigeTerminal(); window.__rk = []; { const a = agenten.find((x) => x.box.offsetParent) || agenten[0]; window.__rkAlt = a.sitzung; a.sitzung = ${tool ? `{ id: 'rk', tool: '${tool}', kennung: 'rk' }` : 'null'}; window.__rkD = a.term.onData((d) => window.__rk.push(d)); a.term.write(${maus ? `'\\x1b[?1000h\\x1b[?1006h'` : `'\\x1b[?1000l\\x1b[?1006l'`}); } 1`); await warte(300);
+        const r = await js(`(() => { const a = agenten.find((x) => x.box.offsetParent) || agenten[0]; const b = a.xbox.querySelector('.xterm-screen').getBoundingClientRect(); return [Math.round(b.x + b.width / 2), Math.round(b.y + b.height / 2)]; })()`);
+        const z = win.webContents.getZoomFactor();
+        for (const type of ['mouseDown', 'mouseUp']) win.webContents.sendInputEvent({ type, x: Math.round(r[0] * z), y: Math.round(r[1] * z), button: 'right', clickCount: 1 });
+        await warte(700);
+        const d = JSON.parse(await js(`(() => { window.__rkD.dispose(); const a = agenten.find((x) => x.box.offsetParent) || agenten[0]; a.sitzung = window.__rkAlt; a.term.write('\\x1b[?1000l\\x1b[?1006l'); return JSON.stringify(window.__rk); })()`));
+        return { text: d.join('').split('RK_TEST_123').length - 1, klick: d.some((x) => /^\x1b\[<2;/.test(x)) };
+      };
+      const normal = await runde(null, false), claude = await runde('claude', true), andere = await runde('codex', true);
+      if (typeof alt === 'string' && alt) clipboard.writeText(alt);
+      console.log('RECHTSKLICK TERMINAL', normal.text === 1 && claude.text === 0 && claude.klick && andere.text === 1 ? 'ok' : 'FEHLT', JSON.stringify({ normal, claude, andere }));
+    }
+    if (was.includes('rkecht')) {
+      // echtes Claude Code (Abo): Rechtsklick, dann zaehlen, wie oft der Text in der Eingabezeile steht – nichts abschicken
+      const alt = await clipboard.readText();
+      clipboard.writeText('RKECHT42');
+      await js(`zeigeTerminal(); starteSitzung({ tool: 'claude', model: 'abo,claude-sonnet-4-5' }); 1`);
+      await warte(15000);
+      const modus = await js(`aktiv.term.modes.mouseTrackingMode`);
+      const r = await js(`(() => { const b = aktiv.xbox.querySelector('.xterm-screen').getBoundingClientRect(); return [Math.round(b.x + b.width / 2), Math.round(b.y + b.height / 2)]; })()`);
+      const z = win.webContents.getZoomFactor();
+      for (const type of ['mouseDown', 'mouseUp']) win.webContents.sendInputEvent({ type, x: Math.round(r[0] * z), y: Math.round(r[1] * z), button: 'right', clickCount: 1 });
+      await warte(3000);
+      const text = await js(`(() => { const b = aktiv.term.buffer.active; let t = ''; for (let i = 0; i < b.length; i++) t += b.getLine(i).translateToString(true) + '\\n'; return t; })()`);
+      await bild('rkecht');
+      const mal = text.split('RKECHT42').length - 1;
+      await js(`window.api.write(aktiv.sitzung.id, '\\x15'); 1`);
+      if (typeof alt === 'string' && alt) clipboard.writeText(alt);
+      console.log('RECHTSKLICK ECHT', mal === 1 ? 'ok' : 'FEHLT', JSON.stringify({ modus, mal }));
+    }
     if (was.includes('dlknopf')) {
       // Download laeuft: Punkt am Zahnrad, Downloads-Knopf in der Settings-Seitenleiste fuehrt zur Downloads-Seite
       await js(`downloads.set('test', { repo: 'test/modell', quant: 'Q4_K_M', ziel: 'ollama', geladen: 50, gesamt: 100 }); dlAktualisieren(); 1`); await warte(300);
