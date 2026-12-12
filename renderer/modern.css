@@ -622,25 +622,21 @@ html.modern input[type=checkbox]:not(.schalter > input):checked { background-col
 /* 7 Schalter: creme wenn an */
 html.modern .schalter span { background: var(--f-4); border-color: transparent; }
 html.modern .schalter input:checked + span { background: var(--creme); border-color: var(--creme); }
-/* 9 Regler: dicke Pillen-Spur 28, creme gefüllt bis zur Knopfmitte, Knopf sitzt IN der Spur */
-@property --wf { syntax: '<number>'; inherits: false; initial-value: 0; }
-html.modern input[type=range] { height: var(--h-s); border-radius: var(--r-pille); transition: --wert .15s ease-out, --wf .15s ease-out;
-  --mitte: calc(var(--wert) + var(--kh) * (1 - 2 * var(--wf))); /* Mitte des Knopfs */
-  /* Fuellung = Pille mit runder Kappe hinter dem Knopf (wie im Mockup), nicht in der Knopfmitte abgeschnitten */
-  background: radial-gradient(circle var(--kh) at var(--mitte) 50%, var(--fuell, var(--creme)) calc(var(--kh) - .5px), transparent var(--kh)),
-    linear-gradient(to right, var(--fuell, var(--creme)) var(--mitte), var(--f-4) 0); }
-html.modern input[type=range]::-webkit-slider-thumb { width: var(--h-s); height: var(--h-s); border: 3px solid transparent; background: #fff padding-box; box-shadow: inset 0 0 0 1px #0000002e; transition: transform .2s var(--k-feder); }
-html.modern input[type=range]:hover::-webkit-slider-thumb { transform: scale(1.08); box-shadow: inset 0 0 0 1px #0000002e; }
-html.modern input[type=range]:active::-webkit-slider-thumb { transform: scale(1.16); box-shadow: inset 0 0 0 1px #0000002e; }
-html.modern input[type=range]:focus-visible::-webkit-slider-thumb { box-shadow: inset 0 0 0 1px #0000002e, 0 0 0 3px #ffffff40; }
+/* 9 Regler: dicke Pillen-Spur 28, Knopf sitzt IN der Spur, Fuellung = Pille mit runder Kappe um den Knopf (wie im Mockup).
+   Die Fuellung haengt am Knopf selbst: creme Rand = Kappe, riesiger Schatten nach links = Fuellung bis zur Knopfmitte.
+   So ist jede Kante sauber geglaettet und es gibt keinen Verlauf, der beim Neuzeichnen von 0 her gleitet. */
+html.modern input[type=range] { height: var(--h-s); border-radius: var(--r-pille); overflow: hidden; background: var(--f-4); transition: none;
+  --spur-fuell: -1000px 0 0 986px var(--fuell, var(--creme)); --knopf-rand: inset 0 0 0 1px #0000002e; }
+html.modern input[type=range]::-webkit-slider-thumb { width: var(--h-s); height: var(--h-s); border: 3px solid var(--fuell, var(--creme)); background: #fff padding-box; box-shadow: var(--knopf-rand), var(--spur-fuell); transition: transform .2s var(--k-feder); }
+html.modern input[type=range]:hover::-webkit-slider-thumb { transform: scale(1.06); box-shadow: var(--knopf-rand), var(--spur-fuell); }
+html.modern input[type=range]:active::-webkit-slider-thumb { transform: scale(1.1); box-shadow: var(--knopf-rand), var(--spur-fuell); }
+html.modern input[type=range]:focus-visible::-webkit-slider-thumb { box-shadow: var(--knopf-rand), inset 0 0 0 3px #ffffff40, var(--spur-fuell); }
 html.modern .stufen-regler { height: var(--h-s); }
 html.modern .stufen-regler input[type=range] { height: var(--h-s); }
 html.modern .stufen-regler input[type=range]::-webkit-slider-thumb { width: var(--h-s); height: var(--h-s); }
 html.modern .stufen-regler i { background: #3a3a3a; }
 html.modern .stufen-regler i.an { background: #0e0e0e40; }
-html.modern .stufen-regler.amb input[type=range] { --fuell: #fff; /* die Classic-Regel (Bernstein) ist spezifischer -> Hintergrund hier neu setzen */
-  background: radial-gradient(circle var(--kh) at var(--mitte) 50%, var(--fuell, var(--creme)) calc(var(--kh) - .5px), transparent var(--kh)),
-    linear-gradient(to right, var(--fuell, var(--creme)) var(--mitte), var(--f-4) 0); }
+html.modern .stufen-regler.amb input[type=range] { --fuell: #fff; background: var(--f-4); /* Classic-Regel (Bernstein) ist spezifischer */ }
 html.modern .stufen-regler.amb i.an { background: #0e0e0e40; }
 
 /* ---------- 1-leiste.css ---------- */
