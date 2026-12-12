@@ -669,6 +669,16 @@ function kpInfo() {
     : tool === 'claude' ? 'Effort switches in this tab when it’s idle · Context and Autocompact apply to new sessions'
       : 'Applies to new sessions';
 }
+// Menue genau ueber seinem Knopf in der Leiste (mittig, am Fensterrand gehalten)
+function menueUeber(menue, chip) {
+  const r = chip.getBoundingClientRect();
+  if (!r.width || r.top <= 0) { menue.style.left = ''; menue.style.right = ''; menue.style.bottom = ''; return; }
+  const b = menue.offsetWidth;
+  menue.style.right = 'auto';
+  menue.style.left = Math.round(Math.max(12, Math.min(r.left + r.width / 2 - b / 2, window.innerWidth - b - 12))) + 'px';
+  menue.style.bottom = Math.round(window.innerHeight - r.top + 8) + 'px';
+  menue.style.transformOrigin = 'bottom center';
+}
 function kontextRegler() {
   const pop = $('#kontext-pop');
   if (!pop.classList.contains('versteckt')) { schliesseMenues(); return; }
@@ -1318,6 +1328,7 @@ $('#tool-chip').addEventListener('click', () => {
   zeigeKlapp();
   $('#tools').classList.remove('versteckt');
   $('#tool-chip').classList.add('offen');
+  menueUeber($('#tools'), $('#tool-chip'));
   zeigeMenueApps();
   window.api.tools().then((da) => {
     for (const b of document.querySelectorAll('#tools [data-tool]')) {
@@ -2106,6 +2117,7 @@ $('#modell-chip').addEventListener('click', async () => {
   if (offen) return;
   $('#modelle').classList.remove('versteckt');
   $('#modell-chip').classList.add('offen');
+  menueUeber($('#modelle'), $('#modell-chip'));
   mSeite = null; // Seite (lokal/Cloud) des Modells, das gerade laeuft
   // Hinweis nur noch als Tooltip – das Menue soll ruhig aussehen
   $('#m-liste').title = $('#m-fuss').textContent = sitzung && sitzung.tool === 'claude'

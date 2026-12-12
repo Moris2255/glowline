@@ -151,8 +151,11 @@ html.modern .schalter input:checked + span { background: var(--creme); border-co
 /* 9 Regler: dicke Pillen-Spur 28, creme gefüllt bis zur Knopfmitte, Knopf sitzt IN der Spur */
 @property --wf { syntax: '<number>'; inherits: false; initial-value: 0; }
 html.modern input[type=range] { height: var(--h-s); border-radius: var(--r-pille); transition: --wert .15s ease-out, --wf .15s ease-out;
-  background: linear-gradient(to right, var(--creme) calc(var(--wert) + var(--kh) * (1 - 2 * var(--wf))), var(--f-4) 0); }
-html.modern input[type=range]::-webkit-slider-thumb { width: var(--h-s); height: var(--h-s); border: 4px solid transparent; background: #fff padding-box; box-shadow: inset 0 0 0 1px #0000002e; transition: transform .2s var(--k-feder); }
+  --mitte: calc(var(--wert) + var(--kh) * (1 - 2 * var(--wf))); /* Mitte des Knopfs */
+  /* Fuellung = Pille mit runder Kappe hinter dem Knopf (wie im Mockup), nicht in der Knopfmitte abgeschnitten */
+  background: radial-gradient(circle var(--kh) at var(--mitte) 50%, var(--fuell, var(--creme)) calc(var(--kh) - .5px), transparent var(--kh)),
+    linear-gradient(to right, var(--fuell, var(--creme)) var(--mitte), var(--f-4) 0); }
+html.modern input[type=range]::-webkit-slider-thumb { width: var(--h-s); height: var(--h-s); border: 3px solid transparent; background: #fff padding-box; box-shadow: inset 0 0 0 1px #0000002e; transition: transform .2s var(--k-feder); }
 html.modern input[type=range]:hover::-webkit-slider-thumb { transform: scale(1.08); box-shadow: inset 0 0 0 1px #0000002e; }
 html.modern input[type=range]:active::-webkit-slider-thumb { transform: scale(1.16); box-shadow: inset 0 0 0 1px #0000002e; }
 html.modern input[type=range]:focus-visible::-webkit-slider-thumb { box-shadow: inset 0 0 0 1px #0000002e, 0 0 0 3px #ffffff40; }
@@ -161,7 +164,9 @@ html.modern .stufen-regler input[type=range] { height: var(--h-s); }
 html.modern .stufen-regler input[type=range]::-webkit-slider-thumb { width: var(--h-s); height: var(--h-s); }
 html.modern .stufen-regler i { background: #3a3a3a; }
 html.modern .stufen-regler i.an { background: #0e0e0e40; }
-html.modern .stufen-regler.amb input[type=range] { background: linear-gradient(to right, #fff calc(var(--wert) + var(--kh) * (1 - 2 * var(--wf))), var(--f-4) 0); }
+html.modern .stufen-regler.amb input[type=range] { --fuell: #fff; /* die Classic-Regel (Bernstein) ist spezifischer -> Hintergrund hier neu setzen */
+  background: radial-gradient(circle var(--kh) at var(--mitte) 50%, var(--fuell, var(--creme)) calc(var(--kh) - .5px), transparent var(--kh)),
+    linear-gradient(to right, var(--fuell, var(--creme)) var(--mitte), var(--f-4) 0); }
 html.modern .stufen-regler.amb i.an { background: #0e0e0e40; }
 `;
 

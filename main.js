@@ -3702,7 +3702,7 @@ async function testLauf(ordner) {
           const halb = Math.min(r.width, r.height) / 2;
           for (const k of ['borderTopLeftRadius', 'borderBottomRightRadius']) {
             const v = st[k]; if (v.includes('%')) continue; const z = parseFloat(v);
-            if (!ECKE.includes(z) && z < 900 && Math.abs(z - halb) > 1 && !(e.type === 'checkbox' && z === 4)) f.push('ecke ' + v); // Haekchen: 4 (8 waere ein Kreis)
+            if (!ECKE.includes(z) && z < 900 && Math.abs(z - halb) > 1 && !(z === 4 && Math.min(r.width, r.height) <= 32)) f.push('ecke ' + v); // kleine Teile (Haekchen, Heatmap, Mini-Vorschau): 4 – 8 waere ein Kreis
           }
           for (const k of ['paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft', 'rowGap', 'columnGap']) {
             const z = parseFloat(st[k]); if (Number.isFinite(z) && !AB.includes(z)) f.push(k + ' ' + z);
@@ -3738,6 +3738,8 @@ async function testLauf(ordner) {
       await seite('update', `updatePopup({ version: '9.9.9', notizen: '### Test\\n- eins' }, true)`); await js(`updatePopupZu()`).catch(() => {});
       await js(`cfg.design = 'classic'; designAnwenden('classic')`); await warte(600); await bild('m-classic-leiste');
       await js(`$('#f-kontext').click()`); await warte(600); await bild('m-classic-kontext'); await js(`$('#kontext-pop').classList.add('versteckt'); cfg.design = 'modern'; designAnwenden('modern')`);
+      const lage = JSON.parse(await js(`(async () => { const o = []; for (const [k, m] of [['#tool-chip', '#tools'], ['#modell-chip', '#modelle']]) { schliesseMenues(); $(k).click(); await new Promise((f) => setTimeout(f, 400)); const c = $(k).getBoundingClientRect(), b = $(m).getBoundingClientRect(); o.push({ k, mitte: Math.round((b.left + b.width / 2) - (c.left + c.width / 2)), rand: b.left >= 11 && b.right <= innerWidth - 11, l: Math.round(b.left), r: Math.round(b.right), w: innerWidth, ueber: Math.round(c.top - b.bottom) }); } schliesseMenues(); return JSON.stringify(o); })()`));
+      console.log('MENUE UEBER KNOPF', lage.every((l) => l.rand && l.ueber >= 4 && l.ueber <= 12 && (Math.abs(l.mitte) <= 2 || l.k === '#modell-chip')) ? 'ok' : 'FEHLT', JSON.stringify(lage));
       fs.writeFileSync(path.join(process.env.GLOWLINE_TEST, 'modern.json'), JSON.stringify(ergebnis, null, 1));
       const alleF = ergebnis.reduce((n, s) => n + s.raus.length, 0);
       console.log('MODERN', alleF ? 'FEHLT' : 'ok', alleF + ' Abweichungen auf ' + ergebnis.length + ' Seiten', ergebnis.map((s) => s.wo + ':' + s.raus.length).join(' '));

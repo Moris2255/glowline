@@ -1,0 +1,40 @@
+/* Feinschliff nach Nutzer-Screenshots (12.12.): Heatmap, Downloads, Bubble-/Agent-Auswahl */
+
+/* Heatmap: abgerundete Quadrate statt Kreise, Kachel statt Rahmen */
+html.modern .stats-heat-box { border: 0; border-radius: var(--r-l); background: #1f1f21; padding: var(--a-4); }
+html.modern .stats-heat { gap: var(--a-1); }
+html.modern :is(.stats-heat i, .stats-legende i) { border-radius: 4px; background: #2c2c2e; }
+html.modern .stats-heat i.leer { background: transparent; }
+html.modern .stats-heat-box i.s1 { background: color-mix(in srgb, var(--creme) 22%, #2c2c2e); }
+html.modern .stats-heat-box i.s2 { background: color-mix(in srgb, var(--creme) 42%, #2c2c2e); }
+html.modern .stats-heat-box i.s3 { background: color-mix(in srgb, var(--creme) 66%, #2c2c2e); }
+html.modern .stats-heat-box i.s4 { background: var(--creme); }
+html.modern .stats-heat i.heute { outline: 2px solid var(--creme); outline-offset: 1px; }
+
+/* Downloads (Settings → Download): Kacheln, Suchfeld als Pille, Trefferflächen ohne Rahmen */
+html.modern .bib-schritt { font: 600 var(--s-2) var(--sans); padding: var(--a-4) var(--a-5) 0; gap: var(--a-2); }
+html.modern .bib-schritt .nr { background: var(--bg3); color: var(--leise); border: 0; }
+html.modern .ziele { gap: var(--a-2); padding: var(--a-3) var(--a-5) 0; }
+html.modern .ziel { border-color: transparent; background: #1f1f21; padding: var(--a-3) var(--a-4); }
+html.modern .ziel:hover { background: #262628; }
+html.modern .ziel.an { border-color: transparent; background: #2c2c2e; box-shadow: inset 0 0 0 1.5px var(--creme); }
+html.modern .ziel small { font: var(--s-1) var(--sans); }
+html.modern .ziel.bald { border-color: transparent; background: transparent; box-shadow: inset 0 0 0 1px var(--linie); }
+html.modern .bib-leiste { padding: var(--a-3) var(--a-5); }
+html.modern .bib-leiste input { height: var(--h-m); padding: 0 var(--a-4); border: 0; border-radius: var(--r-pille); background: #1f1f21; font: var(--s-2) var(--sans); }
+html.modern .bib-leiste input:focus { box-shadow: inset 0 0 0 1px #3a3a3c; }
+html.modern .bib-zwei { margin: var(--a-3) var(--a-5) var(--a-4); gap: var(--a-2); border: 0; border-radius: 0; background: transparent; overflow: visible; }
+html.modern :is(#hf-treffer, #hf-details) { background: #1f1f21; border-radius: var(--r-l); padding: var(--a-2); border: 0; }
+
+/* Auswahl-Kacheln mit Mini-Vorschau (Bubble-Aussehen, Agents-Ansicht) */
+html.modern .sa-wahlen { gap: var(--a-2); }
+html.modern .sa-wahl { border-color: transparent; background: transparent; padding: var(--a-2) var(--a-2) var(--a-1); gap: var(--a-1); color: var(--leise); }
+html.modern .sa-wahl:hover { background: var(--bg3); border-color: transparent; }
+html.modern .sa-wahl.an { border-color: transparent; background: var(--bg3); color: var(--weiss); font-weight: 600; }
+html.modern .sa-mini { border: 0; border-radius: 8px; background: #0e0e0e; box-shadow: inset 0 0 0 1px #ffffff14; transition: box-shadow .2s; }
+html.modern .sa-wahl.an .sa-mini { box-shadow: inset 0 0 0 1.5px var(--creme); }
+html.modern .sa-mini i { border-radius: 4px; }
+html.modern .sa-mini .m { background: #2a2a2c; }
+html.modern .sa-mini .s { background: #8a8a8e; }
+html.modern .sa-mini :is(.f1, .f2) { border-color: #0e0e0e; }
+html.modern .sa-mini .p { border-radius: 999px; }
