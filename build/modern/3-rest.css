@@ -1,0 +1,40 @@
+/* Etappe 3: alles andere – Chat, Studio, Stats, History, Agents-Ansicht, Fenster
+   Grundsatz: Flächen statt Rahmen, Karten 16 rund, Zeilen 12 rund, Pillen für alles Klickbare */
+
+/* Flächen-Karten statt umrandeter Kästen */
+html.modern :is(.stats-karte, .s-modell, .sa-karte, .hp-karte, .ein-karte, .ein-stufe, .ziel, .s-kachel, .konto, .app-karte, .cli-karte, .dl-zeile) { border-color: transparent; background: #1f1f21; border-radius: var(--r-l); }
+html.modern :is(.s-modell, .ziel, .ein-karte, .ein-stufe, .sa-wahl).an { border-color: #4a4a4c; background: #262628; }
+html.modern :is(.stats-karte, .s-modell, .sa-karte, .hp-karte, .ein-karte, .konto, .app-karte, .cli-karte) { --bg3: #2c2c2e; --f-4: #38383a; }
+html.modern .stats-karten { gap: var(--a-3); }
+html.modern .stats-karte { padding: var(--a-3) var(--a-4); gap: var(--a-1); }
+html.modern .stats-karte small { font-size: var(--s-1); color: var(--leise); }
+html.modern .stats-karte b { font-size: var(--s-4); }
+html.modern .stats-karte.text b { font-size: var(--s-3); }
+
+/* Chat: runde Eingabe wie bei ChatGPT */
+html.modern .chat-eingabe { gap: var(--a-2); padding: var(--a-2) var(--a-2) var(--a-2) var(--a-4); border-color: var(--linie); border-radius: var(--r-l); background: var(--bg2); }
+html.modern .chat-eingabe:focus-within { border-color: #3a3a3a; }
+html.modern #chat-text { font: var(--s-2)/1.5 var(--sans); }
+
+/* Studio */
+html.modern .s-modell { gap: var(--a-3); padding: var(--a-2) var(--a-3); }
+html.modern :is(.s-feld textarea, .s-prompt textarea) { border-radius: var(--r-m); background: var(--bg2); border-color: var(--linie); font: var(--s-2)/1.5 var(--sans); padding: var(--a-2) var(--a-3); }
+html.modern #studio-rechts { gap: var(--a-3); }
+
+/* History-Seitenleiste */
+html.modern #vl-suche { height: var(--h-m); padding: 0 var(--a-3); border-radius: var(--r-pille); background: var(--bg3); border: 0; font: var(--s-2) var(--sans); }
+html.modern .vl-zeile { padding: var(--a-2) var(--a-3); border-radius: var(--r-m); }
+html.modern .vl-zeile b { font: 500 var(--s-2) var(--sans); }
+html.modern .vl-zeile span { font: var(--s-1) var(--sans); }
+
+/* Agents nebeneinander: runde Felder, Kopf ohne Strich */
+html.modern .raster.mehrere .ag-feld { border-radius: var(--r-l); border-color: var(--linie); }
+html.modern .raster.mehrere .agent-kopf { height: var(--h-m); padding: 0 var(--a-2) 0 var(--a-3); gap: var(--a-2); border-bottom-color: #ffffff0d; font: 500 var(--s-2) var(--sans); }
+html.modern .sa-kopf { gap: var(--a-2); padding: var(--a-2) var(--a-3); background: transparent; border-bottom-color: #ffffff0d; font: 500 var(--s-2) var(--sans); }
+
+/* Fenster: Einrichtung, Link, Update */
+html.modern .ein-fenster { border-radius: var(--r-l); }
+html.modern #update-pop { border-radius: var(--r-l); }
+
+/* Knöpfe, deren alte Regel eine eigene Ecke setzt: auch Pille */
+html.modern :is(#chat-neu, #studio-ordner, #chat-modelle) { border-radius: var(--r-pille); padding: 0 var(--a-4); }

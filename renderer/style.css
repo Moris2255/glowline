@@ -1,6 +1,7 @@
 :root {
   /* ruhige, leicht warme Neutraltoene – Hervorhebungen hell statt farbig */
   --bg: #0e0e0e;
+  --kh: 9px; /* halbe Knopfbreite der Stufenregler */
   --bg2: #161615;
   --bg3: #1f1f1e;
   --linie: #2a2928;

@@ -1,0 +1,58 @@
+/* Etappe 1: Leiste unten, Context-Popover, Werkzeug- und Modell-Menü */
+
+/* Leiste: ruhige Werte links, Pillen rechts */
+html.modern #leiste { padding: var(--a-3) var(--a-4) var(--a-3); border-top-color: var(--linie); }
+html.modern .kopfzeile { font: 600 var(--s-2) var(--sans); margin-bottom: var(--a-2); }
+html.modern .werte { gap: var(--a-5); align-items: center; }
+html.modern .feld { gap: var(--a-1); }
+html.modern .feld label { font: 500 var(--s-1) var(--sans); color: var(--leise); }
+html.modern .feld b { font-size: var(--s-3); font-weight: 600; }
+html.modern #tps { font-size: var(--s-5); font-weight: 600; letter-spacing: -.02em; }
+html.modern .zahl small { font-size: var(--s-2); }
+html.modern .spur, html.modern .balken { height: 6px; border-radius: var(--r-pille); background: var(--f-4); }
+html.modern .spur i { border-radius: var(--r-pille); background: #cfccc7; }
+html.modern .skala, html.modern .spitze { font-size: var(--s-1); }
+
+/* Knöpfe unten: Pillen 36, gefüllt statt umrandet */
+html.modern .werte > .chip { height: var(--h-m); padding: 0 var(--a-4); gap: var(--a-2); border: 0; border-radius: var(--r-pille); background: var(--bg3); font: 500 var(--s-2) var(--sans); color: var(--text); }
+html.modern .werte > .chip:hover, html.modern .werte > .chip.offen { background: var(--f-4); }
+html.modern .werte > #einst-chip { width: var(--h-m); padding: 0; justify-content: center; color: var(--leise); }
+html.modern .werte > #einst-chip:hover, html.modern .werte > #einst-chip.offen { color: var(--weiss); }
+html.modern .werte > #einst-chip svg { width: 16px; height: 16px; }
+html.modern .werte > #tool-chip + #modell-chip, html.modern .werte > #modell-chip + #einst-chip { margin-left: calc(var(--a-2) - var(--a-5)); }
+html.modern .werte > #update-chip, html.modern .werte > #dl-chip { margin-right: calc(var(--a-2) - var(--a-5)); }
+html.modern .chip .pfeil { font-size: var(--s-1); }
+html.modern .punkt { width: 8px; height: 8px; }
+
+/* Context-Popover: runde Karte, Pillen-Regler, Ultra als Pille */
+html.modern #kontext-pop { width: 340px; padding: var(--a-4); gap: var(--a-4); border-radius: var(--r-l); }
+html.modern #kontext-pop.ultra { border-color: #3a3a3a; }
+html.modern .kp-reihe { gap: var(--a-2); }
+html.modern .kp-kopf { font: 500 var(--s-2) var(--sans); }
+html.modern .kp-kopf b { font-size: var(--s-2); font-weight: 600; }
+html.modern .kp-kopf b.amb { color: #fff; }
+html.modern .kp-kopf b .blitz { width: 12px; height: 12px; }
+html.modern .kp-stufen { height: 16px; margin-top: 0; font: 500 var(--s-1) var(--sans); }
+html.modern .kp-stufen span { padding: 0 var(--a-1); border-radius: var(--r-s); }
+html.modern .kp-stand { font-size: var(--s-1); }
+html.modern .kp-info { font-size: var(--s-1); }
+html.modern .kp-ultra { height: var(--h-m); gap: var(--a-2); border: 0; border-radius: var(--r-pille); background: var(--bg3); color: var(--text); font: 500 var(--s-2) var(--sans); }
+html.modern .kp-ultra:hover { background: var(--f-4); color: var(--weiss); }
+html.modern .kp-ultra svg { width: 16px; height: 16px; }
+/* Ultra an: creme-weiß statt Bernstein (erst die Welle, dann die Farbe) */
+html.modern .kp-ultra.an { background: var(--creme); color: var(--auf-creme); }
+html.modern .kp-ultra.an:hover { background: #fff; color: var(--auf-creme); }
+
+/* Menüs unten: Zeilen ohne Rahmen, Fläche beim Drüberfahren */
+html.modern .menue { box-shadow: 0 24px 60px #000a; }
+html.modern #tools { padding: var(--a-1) 0; }
+html.modern #tools > button { margin: 0 var(--a-2); padding: var(--a-2) var(--a-3); gap: 2px; border: 0; border-radius: var(--r-m); }
+html.modern #tools > button:hover { background: var(--bg3); }
+html.modern #tools > button.an { background: var(--bg3); }
+html.modern #tools > button b { font-weight: 600; font-size: var(--s-2); }
+html.modern #tools > button small { font-size: var(--s-1); color: var(--leise); }
+html.modern #tools > button.unter { margin-left: var(--a-5); }
+html.modern .m-gruppe { font: 500 var(--s-1) var(--sans); padding: var(--a-3) var(--a-4) var(--a-1); }
+html.modern .m-fuss { padding: var(--a-2) var(--a-4); }
+html.modern #m-alle { margin: var(--a-2) var(--a-2) var(--a-1); padding: 0 var(--a-3) 0 var(--a-4); height: var(--h-m); border: 0; border-radius: var(--r-pille); background: var(--bg3); font: 500 var(--s-2) var(--sans); }
+html.modern #m-alle:hover { background: var(--f-4); }

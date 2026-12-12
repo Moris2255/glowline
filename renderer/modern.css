@@ -1,0 +1,788 @@
+/* ========== Design "Modern" ==========
+   Erzeugt von build/modern-block.js – NICHT von Hand ändern.
+   Hand-Teile: build/modern/*.css · Raster: 541 Regeln aus style.css auf das Größen-System gerundet.
+   Schrift 11/13/15/20/28 · Ecken 8/12/16/Pille · Abstände 2/4/8/12/16/24/32 */
+
+/* ---------- 0-system.css ---------- */
+/* Größen-System "Modern" – NUR diese Werte benutzen (Test-Gruppe `modern` prüft das):
+   Schrift  --s-1 11 · --s-2 13 · --s-3 15 · --s-4 20 · --s-5 28   (Inter 400/500/600)
+   Höhen    --h-s 28 · --h-m 36 · --h-l 44
+   Ecken    --r-s 8 · --r-m 12 · --r-l 16 · --r-pille 999
+   Abstände --a-1 4 · --a-2 8 · --a-3 12 · --a-4 16 · --a-5 24 · --a-6 32
+   Icons    16 in Knöpfen · 20 in der Navigation */
+@font-face { font-family: 'Inter'; font-style: normal; font-display: swap; font-weight: 100 900; src: url('fonts/inter-latin.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: 'Inter'; font-style: normal; font-display: swap; font-weight: 100 900; src: url('fonts/inter-latin-ext.woff2') format('woff2');
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF; }
+
+html.modern {
+  --s-1: 11px; --s-2: 13px; --s-3: 15px; --s-4: 20px; --s-5: 28px;
+  --h-s: 28px; --h-m: 36px; --h-l: 44px;
+  --r-s: 8px; --r-m: 12px; --r-l: 16px; --r-pille: 999px;
+  --a-1: 4px; --a-2: 8px; --a-3: 12px; --a-4: 16px; --a-5: 24px; --a-6: 32px;
+  /* Flächen: Seite → Karte → Element → Rand */
+  --bg: #0e0e0e; --bg2: #171717; --bg3: #212121; --f-4: #2a2a2a; --linie: #262626;
+  --text: #ebe8e3; --weiss: #f5f3f0; --leise: #8f8b86; --sehrleise: #5e5b57; --akzent: #ebe8e3; --creme: #ebe8e3; --auf-creme: #0e0e0e;
+  --sans: 'Inter', 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
+  /* Knopf-System (bedien-block) auf Modern-Maße */
+  --k-hoehe: var(--h-m); --k-rund: var(--r-pille); --k-abstand: var(--a-2); --k-rand-hover: #333; --k-rand-an: #4a4a4a;
+  /* Stufenregler: halbe Knopfbreite (app.js setzt Punkte und Beschriftung damit) */
+  --kh: 14px;
+}
+html.modern body { font-family: var(--sans); font-size: var(--s-2); font-feature-settings: 'cv11', 'ss03'; -webkit-font-smoothing: antialiased; letter-spacing: -.003em; }
+html.modern :is(button, input, select, textarea) { font-family: inherit; }
+html.modern :is(b, strong) { font-weight: 600; }
+/* Browser-Vorgaben ins Raster (Knöpfe ohne eigene Regel, <small>) */
+:where(html.modern) button { padding: 0; }
+:where(html.modern) small { font-size: var(--s-1); }
+
+/* ---------- Raster aus style.css ---------- */
+html.modern, html.modern body { font: 13px var(--sans); }
+html.modern button { font: inherit; }
+html.modern kbd { font: 11px var(--sans); border-radius: 8px; padding: 0 4px; }
+html.modern #titel { gap: 8px; padding: 0 4px; }
+html.modern #ampel { gap: 8px; padding: 0 4px; }
+html.modern .ampel { padding: 0; border-radius: 50%; }
+html.modern .ampel.max::after { border-radius: 50%; }
+html.modern #titel-text { font-size: 13px; }
+html.modern .durchsicht-regler { gap: 12px; }
+html.modern .durchsicht-zahl { font: 13px var(--sans); }
+html.modern #verlauf-knopf { border-radius: 8px; }
+html.modern #verlauf { gap: 8px; padding: 2px 8px 8px 12px; }
+html.modern .vl-kopf { gap: 8px; font: 600 13px var(--sans); }
+html.modern #vl-suche { font: 13px var(--sans); border-radius: 8px; padding: 4px 8px; }
+html.modern #vl-liste { padding-right: 4px; }
+html.modern .vl-gruppe { font: 11px var(--sans); padding: 8px 8px 4px; }
+html.modern .vl-zeile { padding: 4px 8px; border-radius: 8px; }
+html.modern .vl-zeile b { font: 400 13px var(--sans); }
+html.modern .vl-zeile span { gap: 4px; font: 11px var(--sans); }
+html.modern .vl-leer { font-size: 13px; padding: 12px 8px; }
+html.modern #hinweis { padding: 8px 12px; border-radius: 999px; font-size: 13px; }
+html.modern #leiste { padding: 8px 16px 12px; font-family: var(--sans); }
+html.modern .kopfzeile { gap: 16px; font: 600 13px var(--sans); }
+html.modern #letzte { font-size: 11px; }
+html.modern .backends { gap: 12px; font-size: 11px; }
+html.modern .werte { gap: 24px; }
+html.modern .feld { gap: 2px; }
+html.modern .feld label { font: 11px var(--sans); }
+html.modern .feld b { font-size: 15px; }
+html.modern .feld.gross { gap: 16px; }
+html.modern .zahl { gap: 8px; }
+html.modern #tps { font-size: 28px; }
+html.modern .zahl small { font-size: 13px; }
+html.modern #leiste.fehler #tps { font-size: 28px; }
+html.modern .tacho { gap: 2px; padding-bottom: 0px; }
+html.modern .spitze { font-size: 11px; }
+html.modern .spur { border-radius: 8px; }
+html.modern .spur i { border-radius: 8px; }
+html.modern .spur em { border-radius: 999px; }
+html.modern .skala { font-size: 11px; }
+html.modern .balkenzeile { gap: 8px; }
+html.modern .balken { border-radius: 999px; }
+html.modern .chip { gap: 8px; padding: 8px 12px; border-radius: 8px; font: 13px var(--sans); }
+html.modern .werte > .chip { padding-top: 0; padding-bottom: 0; }
+html.modern .punkt { border-radius: 50%; }
+html.modern .menue { border-radius: 12px; padding: 4px 0; }
+html.modern #tools > button { padding: 8px 12px; gap: 0px; border-radius: 8px; }
+html.modern #tools > button small { font-size: 11px; }
+html.modern #tools > button.klapp { gap: 8px; }
+html.modern #tools > button.klapp > span { gap: 0px; }
+html.modern #tools > button.klapp .pfeil { font: 15px/1 var(--sans); }
+html.modern #tools > button.unter::before { border-bottom-left-radius: 8px; }
+html.modern .tools-fuss { gap: 8px; }
+html.modern .anp-start select { border-radius: 8px; padding: 4px 4px; font: 13px var(--sans); }
+html.modern .anp-zeile { gap: 8px; padding: 4px 12px; font-size: 13px; }
+html.modern #modelle { padding: 0; }
+html.modern .m-kopf { gap: 4px; padding: 8px; }
+html.modern .m-kopf input { font: 13px var(--sans); border-radius: 8px; padding: 8px 8px; }
+html.modern #m-liste { padding: 4px 0; }
+html.modern .m-gruppe { font: 11px var(--sans); padding: 8px 12px 4px; }
+html.modern .m-zeile { gap: 8px; padding: 4px 8px 4px 12px; }
+html.modern .m-name { font: 13px var(--sans); }
+html.modern .m-info { font: 11px var(--sans); }
+html.modern .m-quelle { font: 11px var(--sans); }
+html.modern .m-leer { padding: 8px 12px; font-size: 13px; }
+html.modern .m-stern { font-size: 15px; padding: 0; }
+html.modern .m-fortschritt { border-radius: 999px; }
+html.modern #m-alle { padding: 8px 12px; border-radius: 8px; font-size: 13px; }
+html.modern #bib { padding: 24px; }
+html.modern .bib-fenster { border-radius: 16px; }
+html.modern .bib-kopf { gap: 16px; padding: 12px 12px 12px 16px; }
+html.modern .bib-kopf > b { font-size: 15px; }
+html.modern #bib-bereich { font-size: 15px; }
+html.modern .bib-tabs { gap: 2px; padding: 8px 8px 12px; }
+html.modern .bib-nav-titel { font-size: 11px; text-transform: none; letter-spacing: 0; padding: 12px 8px 4px; }
+html.modern .bib-nav-titel:first-child { padding-top: 4px; }
+html.modern .bib-tabs button { padding: 8px 8px; border-radius: 8px; font-size: 13px; }
+html.modern #bib-version { font: 11px var(--sans); padding: 0 8px; }
+html.modern .einst-seite { padding: 16px 24px 24px; }
+html.modern .einst-seite .m-gruppe { font-size: 11px; text-transform: none; letter-spacing: 0; padding: 0; }
+html.modern .einst-seite .anp-zeile { border-radius: 8px; padding: 8px 12px 8px 16px; font-size: 13px; }
+html.modern .einst-seite .anp-start select { font-size: 13px; padding: 4px 8px; border-radius: 8px; }
+html.modern .einst-seite .einst-liste { padding-top: 4px; padding-bottom: 4px; }
+html.modern .einst-seite .tools-fuss { padding: 8px 2px 4px; }
+html.modern .einst-seite .einst-wert code { font-size: 13px; }
+html.modern .bib-leiste { padding: 8px 16px; }
+html.modern .bib-leiste input { font: 13px var(--sans); border-radius: 8px; padding: 8px 12px; }
+html.modern #b-liste { padding: 0 4px 8px; }
+html.modern .bib-schritt { gap: 8px; padding: 12px 16px 0; font: 600 13px var(--sans); }
+html.modern .nr { border-radius: 50%; font-size: 11px; }
+html.modern .ziele { gap: 8px; padding: 8px 16px 0; }
+html.modern .ziel { column-gap: 8px; row-gap: 2px; padding: 8px 12px; border-radius: 8px; }
+html.modern .ziel b { font-size: 13px; }
+html.modern .ziel small { font: 11px var(--sans); }
+html.modern .bib-zwei { border-radius: 12px; }
+html.modern #hf-treffer { padding: 4px 0; }
+html.modern #hf-details { padding: 4px 0; }
+html.modern .d-kopf { padding: 8px 16px 2px; font: 600 13px var(--sans); }
+html.modern .d-hinweis { padding: 2px 16px 8px; font-size: 11px; }
+html.modern .quant { gap: 8px; padding: 4px 12px 4px 16px; font: 13px var(--sans); }
+html.modern .tag { font: 11px var(--sans); }
+html.modern #bib-downloads { padding: 8px 16px 12px; }
+html.modern .dl { gap: 4px 12px; padding: 4px 0; }
+html.modern .m-fuss { padding: 8px 12px; font-size: 11px; }
+html.modern #f-gespart { border-radius: 8px; padding: 2px 8px; }
+html.modern #preise { padding: 4px 0 0; }
+html.modern .p-modell { gap: 8px; padding: 8px 12px; }
+html.modern .p-modell b { font-size: 13px; }
+html.modern .p-modell small { font: 11px var(--sans); }
+html.modern .p-felder { gap: 8px; padding: 4px 12px 8px; }
+html.modern .p-felder label { gap: 4px; font-size: 11px; }
+html.modern .p-felder input { font: 13px var(--sans); border-radius: 8px; padding: 4px 8px; }
+html.modern .p-fuss { gap: 8px; padding: 4px 12px 8px; font: 11px var(--sans); }
+html.modern #p-reset { font-size: 11px; padding: 2px 8px; border-radius: 8px; }
+html.modern .chat-kopf { gap: 8px; padding: 4px 0 8px; }
+html.modern #chat-rollen { gap: 4px; padding: 0 0 8px; font-size: 13px; }
+html.modern .rolle { gap: 4px; font-size: 11px; border-radius: 8px; padding: 2px 4px 2px 8px; }
+html.modern .rolle select { font: 13px var(--sans); padding: 2px 2px; border-radius: 8px; }
+html.modern .n-rolle { font-size: 11px; }
+html.modern #chat-neu { font-size: 13px; padding: 4px 12px; border-radius: 8px; }
+html.modern #chat-verlauf { gap: 12px; padding: 4px 4px 16px; }
+html.modern .chat-leer { gap: 4px; }
+html.modern .chat-leer b { font-size: 15px; }
+html.modern .nachricht { font-size: 13px; }
+html.modern .nachricht.user { border-radius: 12px 12px 8px 12px; padding: 8px 12px; }
+html.modern .nachricht code { font: 13px var(--mono); border-radius: 8px; padding: 0px 4px; }
+html.modern .nachricht pre { font: 13px/1.5 var(--mono); border-radius: 8px; padding: 12px 12px; }
+html.modern .code-kopie { font-size: 11px; padding: 2px 8px; border-radius: 8px; }
+html.modern .denken { font-size: 13px; }
+html.modern details.denken div { padding: 4px 0 0 12px; }
+html.modern .n-fuss { gap: 8px; }
+html.modern .n-fuss span { font: 11px var(--sans); }
+html.modern .n-notizen span { font: 11px var(--mono); }
+html.modern .chat-eingabe { gap: 8px; border-radius: 12px; padding: 8px 8px 8px 12px; }
+html.modern #chat-bild { border-radius: var(--k-rund); font-size: 15px; padding: 0; }
+html.modern #chat-anhang img { border-radius: 8px; }
+html.modern #chat-anhang button { border-radius: 50%; font-size: 11px; }
+html.modern .nachricht .n-anhang { border-radius: 8px; }
+html.modern .n-medien { gap: 8px; }
+html.modern .n-medien img, html.modern .n-medien video { border-radius: 8px; }
+html.modern .n-medien .n-status { gap: 8px; font-size: 13px; }
+html.modern .n-medien details { font-size: 13px; }
+html.modern #chat-text { font: 13px/1.5 var(--sans); padding: 4px 0; }
+html.modern #chat-los { padding: 0 16px; border-radius: var(--k-rund); font-size: 13px; }
+html.modern #konten-liste { padding: 4px 4px 16px; }
+html.modern .konto { gap: 12px; padding: 12px 12px; }
+html.modern .k-text { gap: 2px; }
+html.modern .k-text small { font-size: 11px; }
+html.modern .k-status { font: 11px var(--sans); }
+html.modern .k-aktion input { font: 13px var(--sans); border-radius: 8px; padding: 4px 8px; }
+html.modern .k-link { font-size: 11px; }
+html.modern #studio-ordner { font-size: 13px; padding: 4px 12px; border-radius: 8px; }
+html.modern #studio-haupt { gap: 16px; }
+html.modern #tools button.gesperrt b::after { font-size: 11px; }
+html.modern .ax-titel { gap: 8px; }
+html.modern .ax-titel b { font-size: 15px; }
+html.modern .ax-titel small { font-size: 11px; }
+html.modern .ax-status { font: 11px var(--sans); }
+html.modern #artex-haupt { border-radius: 8px; }
+html.modern .ax-leer { gap: 16px; padding: 24px; }
+html.modern .ax-leer-text p:first-child { font-size: 15px; }
+html.modern #apps-wahl { font: 13px var(--sans); padding: 4px 8px; border-radius: 8px; }
+html.modern #apps-haupt { border-radius: 8px; }
+html.modern .app-form { gap: 8px; }
+html.modern .app-form-titel { font-size: 15px; }
+html.modern .app-form-info { font-size: 13px; }
+html.modern .app-form .app-ein, html.modern .app-feld input { padding: 8px 8px; font: 13px var(--sans); border-radius: 8px; }
+html.modern .app-feld { gap: 4px; font-size: 13px; }
+html.modern .app-warn { font-size: 13px; }
+html.modern .app-risiko { border-radius: 8px; padding: 8px 12px; gap: 4px; }
+html.modern .app-risiko b { font-size: 13px; }
+html.modern .app-risiko p { font-size: 13px; }
+html.modern .app-haken { gap: 8px; font-size: 13px; }
+html.modern .app-reihe { gap: 8px; }
+html.modern #studio-links { gap: 8px; padding: 2px 4px 16px 2px; }
+html.modern #studio-rechts { gap: 8px; }
+html.modern .s-gruppe { font: 600 11px var(--sans); text-transform: none; letter-spacing: 0; }
+html.modern .s-leer { padding: 16px; }
+html.modern .s-modell { gap: 8px; padding: 8px 12px; border-radius: 8px; }
+html.modern .s-m-text { gap: 2px; }
+html.modern .s-m-text b { font-size: 13px; }
+html.modern .s-m-text small { font-size: 11px; }
+html.modern .s-m-status { font: 11px var(--sans); }
+html.modern .s-m-laden { gap: 4px; }
+html.modern .s-m-laden small { font: 11px var(--sans); }
+html.modern .s-feld { gap: 4px; }
+html.modern .s-feld > span { font-size: 11px; }
+html.modern .s-feld input:not([type=range]):not([type=checkbox]), html.modern .s-feld select, html.modern .s-feld textarea, html.modern .s-prompt textarea { font: 13px/1.5 var(--sans); border-radius: 8px; padding: 8px 8px; }
+html.modern .s-prompt { gap: 4px; }
+html.modern .s-regler { gap: 8px; }
+html.modern .s-regler b { font: 13px var(--sans); }
+html.modern .s-datei { gap: 4px; padding: 8px; border-radius: 8px; font-size: 13px; }
+html.modern .s-datei small { font-size: 11px; }
+html.modern .s-datei img { border-radius: 8px; }
+html.modern .s-erlaubt { gap: 8px; font-size: 13px; }
+html.modern .s-fuss { font-size: 11px; }
+html.modern .s-fehler { font-size: 11px; }
+html.modern .s-balken { border-radius: 999px; }
+html.modern .s-balken i { border-radius: 999px; }
+html.modern .s-buehne { gap: 8px; border-radius: 12px; padding: 12px; }
+html.modern .s-buehne > img, html.modern .s-buehne > video { border-radius: 8px; }
+html.modern .s-audio { gap: 16px; }
+html.modern .s-welle { font-size: 28px; }
+html.modern .s-aktionen small { font-size: 11px; }
+html.modern .s-lauf { gap: 8px; }
+html.modern .s-lauf small { font: 11px var(--sans); }
+html.modern .s-lauf p { font-size: 13px; }
+html.modern .s-einrichten { gap: 12px; padding: 32px; }
+html.modern .s-einrichten > b { font-size: 20px; }
+html.modern .s-einrichten p { font-size: 13px; }
+html.modern .s-einrichten small { font-size: 11px; }
+html.modern .s-galerie { gap: 8px; padding-bottom: 4px; }
+html.modern .s-kachel { border-radius: 8px; padding: 0; }
+html.modern .s-kachel.lauf span { font: 13px var(--sans); }
+html.modern .s-audio-mini { font-size: 28px; }
+html.modern .f-filme { gap: 4px; }
+html.modern .f-film { gap: 0px; padding: 8px 8px; border-radius: 8px; }
+html.modern .f-film b { font-size: 13px; }
+html.modern .f-film small { font-size: 11px; }
+html.modern .f-bedarf { gap: 4px; font-size: 13px; }
+html.modern .f-lauf { gap: 8px; padding: 12px 12px; border-radius: 12px; }
+html.modern .f-lauf-kopf { gap: 8px; }
+html.modern .f-lauf-kopf b { font-size: 13px; }
+html.modern .f-lauf-kopf small, html.modern .f-lauf > small { font: 11px var(--sans); }
+html.modern .f-ergebnis { gap: 8px; padding: 12px; border-radius: 12px; }
+html.modern .f-ergebnis video { border-radius: 8px; }
+html.modern .f-szenen { gap: 8px; padding-right: 4px; }
+html.modern .f-szene { gap: 12px; padding: 8px; border-radius: 12px; }
+html.modern .f-bild { border-radius: 8px; }
+html.modern .f-bild span { font: 600 20px var(--sans); }
+html.modern .f-text { gap: 4px; }
+html.modern .f-szene-kopf { gap: 8px; }
+html.modern .f-szene-kopf b { font-size: 13px; }
+html.modern .f-szene-kopf small { font-size: 11px; }
+html.modern .f-zeile { gap: 8px; }
+html.modern .f-zeile span { font-size: 11px; padding-top: 4px; }
+html.modern .f-zeile textarea { font: 13px/1.45 var(--sans); border-radius: 8px; padding: 4px 8px; }
+html.modern #einrichtung, html.modern #link { padding: 24px; }
+html.modern .ein-fenster { border-radius: 16px; }
+html.modern .ein-fenster .bib-kopf { gap: 8px; }
+html.modern #ein-inhalt { padding: 16px 24px 16px; gap: 12px; }
+html.modern .ein-system { gap: 4px; }
+html.modern .ein-chip { font-size: 11px; padding: 2px 8px; border-radius: 16px; }
+html.modern .ein-wahl { gap: 8px; }
+html.modern .ein-karte, html.modern .ein-stufe { gap: 4px; padding: 12px 16px; border-radius: 12px; }
+html.modern .ein-karte b, html.modern .ein-stufe b { font-size: 15px; }
+html.modern .ein-karte span, html.modern .ein-stufe span { font-size: 13px; }
+html.modern .ein-karte em, html.modern .ein-stufe em { font-size: 11px; }
+html.modern .ein-schritt { font-size: 11px; text-transform: none; letter-spacing: 0; }
+html.modern .ein-stufen { gap: 8px; }
+html.modern .ein-stufe { padding: 12px 12px; }
+html.modern .ein-stufe b { font-size: 13px; }
+html.modern .ein-liste { border-radius: 12px; }
+html.modern .ein-zeile { gap: 12px; padding: 8px 12px; }
+html.modern .ein-z-text { gap: 2px; }
+html.modern .ein-z-text small { font-size: 11px; }
+html.modern .ein-gb { font: 11px var(--sans); }
+html.modern .ein-dreh { border-radius: 50%; }
+html.modern .ein-balken { border-radius: 999px; }
+html.modern .ein-fuss { gap: 8px; }
+html.modern .ein-summe { gap: 2px; }
+html.modern .ein-summe span { font-size: 11px; }
+html.modern .s-profi-info { font-size: 11px; }
+html.modern .s-profi-felder { gap: 4px 8px; }
+html.modern .cowork-seite { padding: 16px 24px 24px; }
+html.modern .cowork-info { font-size: 13px; }
+html.modern #auto-rollen { gap: 4px; }
+html.modern #auto-rollen .rolle { gap: 16px; padding: 8px 12px 8px 16px; font-size: 13px; }
+html.modern #auto-rollen .rolle-kopf { gap: 2px; }
+html.modern #auto-rollen .rolle-kopf b { font-size: 15px; }
+html.modern #auto-rollen .rolle-kopf small { font-size: 13px; }
+html.modern #chat-befehle { border-radius: 8px; padding: 4px; }
+html.modern #chat-befehle button { gap: 8px; padding: 4px 8px; border-radius: 8px; font-size: 13px; }
+html.modern #chat-befehle button i { font-size: 11px; }
+html.modern .rollen-pc { font-size: 13px; }
+html.modern .rollen-titel { font-size: 11px; text-transform: none; letter-spacing: 0; }
+html.modern .rollen-titel small { font-size: 13px; }
+html.modern #auto-rollen .rolle-rechts { gap: 4px; }
+html.modern .rolle-empf-name { font-size: 11px; font-family: var(--sans); padding-left: 2px; }
+html.modern .n-datei { gap: 4px; }
+html.modern .n-datei .n-status { gap: 8px; font-size: 13px; }
+html.modern .datei-zeile { padding: 8px 12px; border-radius: 8px; }
+html.modern .datei-icon { font-size: 20px; }
+html.modern .datei-info { gap: 2px; }
+html.modern .datei-info b { font: 600 13px var(--sans); }
+html.modern .datei-info small { font-size: 11px; }
+html.modern .ein-karte.ein-gross { padding: 16px 24px; gap: 8px; }
+html.modern .ein-karte.ein-gross b { font-size: 20px; }
+html.modern .ein-karte.ein-gross span { font-size: 13px; }
+html.modern #dl-liste { padding: 12px 16px; gap: 8px; }
+html.modern .dl-gruppe { font-size: 11px; text-transform: none; letter-spacing: 0; }
+html.modern .dl-zeile { gap: 8px 16px; padding: 12px 12px; border-radius: 8px; }
+html.modern .dl-text { gap: 2px; }
+html.modern .dl-text b { font-size: 15px; }
+html.modern .dl-text small { font-size: 13px; }
+html.modern .dl-rechts { gap: 12px; }
+html.modern .dl-stand { font: 13px var(--sans); }
+html.modern .dl-balken { border-radius: 999px; }
+html.modern #update-pop { border-radius: 12px; padding: 12px 16px; gap: 8px; }
+html.modern .up-kopf { gap: 8px; }
+html.modern .up-kopf b { font-size: 15px; }
+html.modern #up-text { font-size: 13px; }
+html.modern .up-fuss { gap: 8px; }
+html.modern .stats-seite { padding: 16px 24px 24px; gap: 16px; }
+html.modern .stats-karten { gap: 8px; }
+html.modern .stats-karte { border-radius: 12px; padding: 12px 12px; gap: 4px; }
+html.modern .stats-karte small { font-size: 11px; }
+html.modern .stats-karte b { font-size: 20px; }
+html.modern .stats-karte.text b { font-size: 15px; }
+html.modern .stats-titel { font-size: 11px; text-transform: none; letter-spacing: 0; }
+html.modern .stats-heat-box { border-radius: 12px; padding: 12px 16px; }
+html.modern .stats-monate { gap: 2px; font-size: 11px; }
+html.modern .stats-heat-zeile { gap: 4px; }
+html.modern .stats-wtage { gap: 2px; font-size: 11px; }
+html.modern .stats-heat { gap: 2px; }
+html.modern .stats-heat i, html.modern .stats-legende i { border-radius: 999px; }
+html.modern .stats-legende { gap: 2px; font-size: 11px; }
+html.modern .stats-legende i { border-radius: 999px; }
+html.modern .stats-modelle { gap: 4px; }
+html.modern .stats-kopf { gap: 12px; }
+html.modern .stats-wofuer-kopf { gap: 12px; }
+html.modern .stats-wofuer-kopf small { font-size: 13px; }
+html.modern .stats-modell.klickbar { border-radius: 8px; }
+html.modern .stats-denken { padding-top: 8px; }
+html.modern .stats-modell { gap: 12px; font-size: 13px; }
+html.modern .stats-modell div { border-radius: 8px; }
+html.modern .stats-modell div i { border-radius: 8px; }
+html.modern .stats-hinweis { font-size: 13px; }
+html.modern .s-nacht { border-radius: 12px; padding: 8px 12px; gap: 4px; }
+html.modern .s-nacht-kopf { font-size: 13px; }
+html.modern .s-nacht-kopf small, html.modern .s-nacht-info { font-size: 11px; }
+html.modern .s-nacht-zeit { gap: 4px; font-size: 13px; }
+html.modern .s-nacht-zeit select { border-radius: 8px; padding: 2px 4px; font: 13px var(--sans); }
+html.modern .s-nacht-z { gap: 8px; padding: 4px 0; }
+html.modern .s-nacht-text b { font-size: 13px; }
+html.modern .s-nacht-text small { font-size: 11px; }
+html.modern #link-inhalt { padding: 16px 24px 16px; gap: 12px; }
+html.modern .link-code { gap: 4px; padding: 16px; border-radius: 12px; }
+html.modern .link-code small { font-size: 13px; }
+html.modern .link-code b { font: 600 28px var(--mono); }
+html.modern .ein-text.klein { font-size: 13px; }
+html.modern .link-zeile { gap: 8px; }
+html.modern .link-feld { padding: 8px 12px; border-radius: 8px; font: 13px var(--sans); }
+html.modern .link-codefeld { font: 600 20px var(--mono); }
+html.modern .link-auto { gap: 8px; padding: 8px 12px; border-radius: 8px; }
+html.modern .link-auto span { gap: 2px; font-size: 13px; }
+html.modern .link-auto small { font-size: 11px; }
+html.modern .mic i { border-radius: 50%; }
+html.modern #chat-mic { border-radius: var(--k-rund); }
+html.modern #hoeren-pop { border-radius: 12px; padding: 12px 16px; gap: 8px; }
+html.modern #hoeren-pop p { font-size: 13px; }
+html.modern .hp-kopf b { font-size: 15px; }
+html.modern .hp-karten { gap: 8px; }
+html.modern .hp-karte { gap: 2px; padding: 8px 12px; border-radius: 8px; }
+html.modern .hp-karte b { font-size: 13px; }
+html.modern .hp-karte span { font-size: 11px; }
+html.modern .hp-karte em { font-size: 11px; }
+html.modern .hp-lauf { gap: 4px 8px; font-size: 11px; }
+html.modern .hp-fuss { gap: 8px; font-size: 13px; }
+html.modern .hp-fuss label { gap: 8px; }
+html.modern .hp-fuss select { border-radius: 8px; padding: 2px 4px; font: inherit; }
+html.modern .h-hinter { padding: 16px; }
+html.modern .h-box { border-radius: 16px; padding: 16px; gap: 12px; }
+html.modern .h-box > b { font-size: 15px; }
+html.modern .h-qr { border-radius: 12px; padding: 8px; }
+html.modern .h-box code { font-size: 11px; }
+html.modern .h-box small { font-size: 13px; }
+html.modern .f-figurbild img { border-radius: 8px; }
+html.modern #einst-chip { padding: 0 8px; }
+html.modern .einst-wert { gap: 8px; }
+html.modern .einst-wert code { font: 11px var(--mono); }
+html.modern .einst-gehirn { padding-top: 0; }
+html.modern .einst-info { font-size: 11px; }
+html.modern .n-agenten { gap: 4px; }
+html.modern .agenten-kopf { font: 11px var(--sans); }
+html.modern .agent { border-radius: 8px; padding: 8px 12px; }
+html.modern .agent summary { gap: 8px; font-size: 13px; }
+html.modern .agent .agent-modell { font: 11px var(--sans); }
+html.modern .agent .agent-stand { font-size: 11px; }
+html.modern .agent-aufgabe { font-size: 13px; }
+html.modern .agent-text { font-size: 13px; }
+html.modern .agent-live { font: 11px/1.45 var(--sans); }
+html.modern .agenten-anzahl { gap: 4px; }
+html.modern .agenten-anzahl small { font-size: 11px; }
+html.modern .ax-leer.apps-start { gap: 8px; padding: 24px 24px; }
+html.modern .apps-teil { gap: 8px; }
+html.modern .apps-teil b { font-size: 13px; text-transform: none; letter-spacing: 0; }
+html.modern .apps-teil small { font-size: 13px; }
+html.modern .apps-raster { gap: 8px; }
+html.modern .app-karte { border-radius: 8px; padding: 12px 12px; gap: 4px; }
+html.modern .app-karte-kopf { gap: 8px; }
+html.modern .app-karte-kopf b { font-size: 15px; }
+html.modern .app-karte p { font-size: 13px; }
+html.modern .app-karte small { font: 11px var(--sans); }
+html.modern .app-karte-reihe { gap: 8px; }
+html.modern .app-marke { font-size: 11px; border-radius: 16px; padding: 0px 8px; }
+html.modern .app-karte-neu b { font-size: 15px; }
+html.modern #ax-zurueck, html.modern #apps-home { font-size: 13px; padding: 4px 8px; border-radius: 8px; }
+html.modern .einst-karte { border-radius: 8px; }
+html.modern .einst-zeile { gap: 12px; padding: 12px 16px; }
+html.modern .einst-text { gap: 2px; }
+html.modern .einst-text b { font-size: 13px; }
+html.modern .einst-text small { font-size: 13px; }
+html.modern .einst-text small.einst-pfad { font: 11px var(--mono); }
+html.modern .einst-zeile select { font-size: 13px; padding: 4px 8px; border-radius: 8px; }
+html.modern .einst-notizen { padding: 12px 16px 12px; gap: 4px; font-size: 13px; }
+html.modern .einst-notizen > small { font-size: 13px; }
+html.modern .einst-notizen b { font-size: 13px; }
+html.modern .einst-notizen ul { padding-left: 16px; font-size: 13px; }
+html.modern .einst-karte .einst-liste { padding: 8px 16px; gap: 8px; }
+html.modern .einst-karte .einst-liste span { font-size: 13px; }
+html.modern .cli-karte { border-radius: 8px; }
+html.modern .cli-kopf { gap: 12px; padding: 12px 16px; }
+html.modern .cli-kopf .einst-text b { font-size: 15px; }
+html.modern .cli-pfeil { font-size: 20px; }
+html.modern .cli-v-rahmen { padding: 4px 16px 16px; }
+html.modern .cli-vorschau { border-radius: 8px; padding: 12px 0; font: 13px/1.6 var(--sans); }
+html.modern .cli-v-zeile { padding: 0 12px; }
+html.modern .schalter span { border-radius: 12px; }
+html.modern .schalter span::after { border-radius: 50%; }
+html.modern .apps-seite-text { padding: 32px 0; }
+html.modern #bib-apps-inhalt .apps-teil b { font-size: 11px; }
+html.modern .lt-anzeige { border-radius: 16px; padding: 4px 12px; font-size: 13px; }
+html.modern .sa-chip { gap: 8px; padding: 4px 12px; border-radius: 16px; font-size: 13px; }
+html.modern .sa-pfeil { font-size: 11px; }
+html.modern .sa-punkt { border-radius: 50%; }
+html.modern .sa-pop { gap: 8px; padding: 8px; border-radius: 12px; }
+html.modern .sa-seite { gap: 4px; }
+html.modern .sa-karte { border-radius: 8px; }
+html.modern .sa-kopf { gap: 8px; padding: 8px 8px; font-size: 13px; }
+html.modern .sa-status { font-size: 11px; }
+html.modern .sa-mass { font: 11px var(--sans); }
+html.modern .sa-inhalt { padding: 8px 8px; font: 13px/1.45 var(--sans); }
+html.modern .sa-wahl { gap: 4px; padding: 8px 8px 4px; border-radius: 8px; font-size: 11px; }
+html.modern .sa-mini { border-radius: 8px; }
+html.modern .sa-mini i { border-radius: 999px; }
+html.modern .sa-mini .p { border-radius: 999px; }
+html.modern .sa-mini.bl-insel .k { border-radius: 0 0 8px 8px; }
+html.modern .sa-mini.bl-tropfen .k { border-radius: 8px; }
+html.modern .kette-kopf { gap: 16px; padding: 12px 12px; }
+html.modern .kette-liste { padding: 4px 0 4px; }
+html.modern .kette-zeile { gap: 12px; padding: 4px 12px; }
+html.modern .k-name { gap: 8px; }
+html.modern .k-name b { font-size: 13px; }
+html.modern .k-name small { font-size: 11px; }
+html.modern .k-modelle { font: 11px var(--sans); }
+html.modern .k-pille { font: 11px var(--sans); padding: 2px 8px; border-radius: 8px; }
+html.modern .kette-key { gap: 4px; padding: 2px 12px 8px 32px; }
+html.modern .kette-key input { font: 13px var(--sans); border-radius: 8px; padding: 4px 8px; }
+html.modern .kette-mehr { font-size: 11px; }
+html.modern .kette-lokal { padding-top: 8px; }
+html.modern .kette-lokal select { border-radius: 8px; padding: 4px 8px; font: 13px var(--sans); }
+html.modern #m-kette { padding: 4px 0; }
+html.modern .mk-zeile { gap: 8px; padding: 8px 8px 8px 12px; }
+html.modern .mk-ikon { font-size: 11px; }
+html.modern .mk-text { gap: 2px; }
+html.modern .mk-text b { font: 13px var(--sans); }
+html.modern .mk-reihe { gap: 8px; }
+html.modern .mk-anbieter { font: 11px var(--sans); }
+html.modern .mk-anbieter::before { font-size: 11px; }
+html.modern .mk-leise { font-size: 11px; }
+html.modern .mk-modus { font: 11px var(--sans); border-radius: 8px; padding: 2px 4px; }
+html.modern #agent-neu { border-radius: 8px; }
+html.modern .term.raster { gap: 8px; }
+html.modern .raster.mehrere .ag-feld { border-radius: 8px; }
+html.modern .raster.mehrere .agent-kopf { gap: 8px; padding: 0 4px 0 12px; font-size: 13px; }
+html.modern .agent-punkt { border-radius: 50%; }
+html.modern .agent-name-ein { font: 600 13px var(--sans); border-radius: 8px; padding: 0px 4px; }
+html.modern .agent-ort { font-family: var(--sans); font-size: 11px; }
+html.modern .agent-knoepfe { gap: 2px; }
+html.modern .agent-knoepfe button { border-radius: 8px; font-size: 13px; }
+html.modern .raster.gezoomt .agent-reiter { gap: 4px; }
+html.modern .agent-tab { gap: 8px; }
+html.modern #agent-menue { padding: 0 0 2px; }
+html.modern .am-kopf { gap: 8px; padding: 12px 12px 2px; }
+html.modern .am-kopf b { font-size: 13px; }
+html.modern .am-leise { font-size: 11px; }
+html.modern .am-tools { padding: 2px 12px 4px; }
+html.modern .am-modellkopf { gap: 8px; padding: 2px 12px 4px; }
+html.modern .am-suche { font: 13px var(--sans); border-radius: 8px; padding: 4px 8px; }
+html.modern .am-modelle { padding: 0 4px; }
+html.modern .am-modell { gap: 8px; padding: 4px 8px; border-radius: 8px; }
+html.modern .am-modell .m-info { font-size: 11px; }
+html.modern .am-ordner { gap: 8px; padding: 2px 12px 4px; }
+html.modern .am-pfad { font: 13px var(--mono); }
+html.modern .am-fuss { padding: 8px 12px; }
+html.modern .am-anzahl b { font: 600 13px var(--sans); }
+html.modern .am-hinweis { padding: 4px 12px 8px; font-size: 13px; }
+html.modern .am-hinweis.klein { font-size: 11px; padding-top: 0; }
+html.modern #m-seite { padding: 8px 12px 2px; }
+html.modern #ag-leiste { gap: 4px; padding-bottom: 8px; }
+html.modern #ag-zahl { font: 400 11px var(--sans); }
+html.modern #ag-liste { gap: 2px; padding-right: 4px; }
+html.modern .ag-gruppe { font: 11px var(--sans); padding: 4px 8px 2px; }
+html.modern .ag-karte { padding: 8px 8px; border-radius: 8px; }
+html.modern .ag-k1 { gap: 8px; }
+html.modern .ag-k1 b { font: 600 13px var(--sans); }
+html.modern .ag-k1 span { font: 11px var(--sans); }
+html.modern .ag-k2 { font: 11px var(--sans); }
+html.modern .ag-k3 { font: 13px var(--sans); }
+html.modern .agent-status { font: 11px var(--sans); }
+html.modern [data-zustand="frage"] > .agent-kopf .agent-status { padding: 0px 8px; border-radius: 999px; }
+html.modern .agent-knoepfe .agent-zu.sicher { padding: 0 8px; font-size: 11px; }
+html.modern #verlauf-knopf.ruft::after { border-radius: 50%; }
+html.modern .ag-karte.knapp { padding: 4px 8px; }
+html.modern .ag-was { font: normal 11px var(--sans); }
+html.modern .ampel-editor { gap: 8px; }
+html.modern .ae-leiste { gap: 4px; }
+html.modern .ae-punkt { gap: 4px; padding: 0 4px; border-radius: 8px; }
+html.modern .ae-punkt i { border-radius: 50%; }
+html.modern .ae-punkt span { font-size: 13px; }
+html.modern .ae-punkt button { padding: 0; border-radius: 8px; font-size: 0; }
+html.modern .ae-vorlagen { gap: 4px; }
+html.modern #f-kontext { border-radius: 8px; }
+html.modern #kontext-pop { padding: 12px 16px; gap: 12px; }
+html.modern .kp-reihe { gap: 4px; }
+html.modern .kp-kopf { gap: 8px; font-size: 13px; }
+html.modern .kp-kopf b { font-size: 13px; }
+html.modern .kp-stufen { font: 11px var(--sans); }
+html.modern .kp-stufen span { padding: 2px 2px; border-radius: 8px; }
+html.modern .kp-stand { font-size: 13px; }
+html.modern .kp-info { font-size: 11px; }
+html.modern .kp-ultra { gap: 4px; border-radius: 8px; font-size: 13px; }
+html.modern :is(.m-knopf, .anp-knopf, .ax-knopf, .app-ab, .s-los, .am-los, .s-verbessern, .f-plus, .s-nacht-dazu, .rolle-empf, .app-pin, .app-update, .agent-tab, .tools-fuss button, [id="chat-rollen"] button, [id="chat-modelle"], .n-fuss button, .n-notizen button, .chat-kopf button:not(:is(.chat-modi, .kette-modi, .s-formate) > button), .datei-zeile button, .ag-wahl button, .anp-zeile button:not(.anp-knopf, .ae-punkt button), .einst-liste button, .bib-leiste > button, [id="bib-zu"], [id="ein-zu"], [id="link-zu"], .f-mini, .mk-mehr, .app-weg, .am-anzahl button, .k-pfeil, .hp-zu, .s-nacht-weg, .ag-wahl button.ja) { padding: 0 12px; border-radius: var(--k-rund); font: 400 13px/1 var(--sans); }
+html.modern :is(.m-knopf, .anp-knopf, .ax-knopf, .app-ab, .s-los, .am-los, .s-verbessern, .f-plus, .s-nacht-dazu, .rolle-empf, .app-pin, .app-update, .agent-tab, .tools-fuss button, [id="chat-rollen"] button, [id="chat-modelle"], .n-fuss button, .n-notizen button, .chat-kopf button:not(:is(.chat-modi, .kette-modi, .s-formate) > button), .datei-zeile button, .ag-wahl button, .anp-zeile button:not(.anp-knopf, .ae-punkt button), .einst-liste button, .bib-leiste > button, [id="bib-zu"], [id="ein-zu"], [id="link-zu"], .f-mini, .mk-mehr, .app-weg, .am-anzahl button, .k-pfeil, .hp-zu, .s-nacht-weg, .ag-wahl button.ja):is(.anp-zeile button:not(.anp-knopf, .ae-punkt button), .einst-liste button, .bib-leiste > button, [id="bib-zu"], [id="ein-zu"], [id="link-zu"], .f-mini, .mk-mehr, .app-weg, .am-anzahl button, .k-pfeil, .hp-zu, .s-nacht-weg) { padding: 0; font-size: 15px; }
+html.modern :is(.chat-modi, .kette-modi, .s-formate, .anzahl-knoepfe, [id="p-tabs"]) { gap: 2px; padding: 2px; border-radius: var(--k-rund); }
+html.modern :is(.chat-modi, .kette-modi, .s-formate, .anzahl-knoepfe, [id="p-tabs"])::before { border-radius: 8px; }
+html.modern :is(.chat-modi, .kette-modi, .s-formate, .anzahl-knoepfe, [id="p-tabs"]) > button { padding: 0 12px; border-radius: 8px; font: 400 13px/1 var(--sans); }
+html.modern :is([id="vl-filter"] button, .am-tool) { padding: 0 12px; border-radius: 999px; font: 400 13px/1 var(--sans); }
+html.modern :is(.einst-zeile select, .anp-start select, [id="auto-rollen"] .rolle select, .kette-lokal select, .s-nacht-zeit select, .hp-fuss select, .s-feld select, [id="apps-wahl"], .stats-modellwahl) { gap: 8px; padding: 0 8px 0 12px; border-radius: var(--k-rund); font: 400 13px var(--sans); }
+html.modern :is(.einst-zeile select, .anp-start select, [id="auto-rollen"] .rolle select, .kette-lokal select, .s-nacht-zeit select, .hp-fuss select, .s-feld select, [id="apps-wahl"], .stats-modellwahl)::picker(select) { padding: 4px; border-radius: 8px; }
+html.modern :is(.einst-zeile select, .anp-start select, [id="auto-rollen"] .rolle select, .kette-lokal select, .s-nacht-zeit select, .hp-fuss select, .s-feld select, [id="apps-wahl"], .stats-modellwahl) option { padding: 8px 8px; border-radius: 8px; font-size: 13px; }
+html.modern :is(.bib-leiste input, .k-aktion input, .s-feld input:not([type=range]):not([type=checkbox]), .m-kopf input, .p-felder input, .app-feld input, .kette-key input, .start-feld) { padding: 0 8px; border-radius: var(--k-rund); font: 13px var(--sans); }
+html.modern .chip { border-radius: var(--k-rund); }
+html.modern .schalter span { border-radius: 999px; }
+html.modern input[type=checkbox]:not(.schalter > input) { border-radius: 8px; }
+html.modern input[type=range] { border-radius: 999px; }
+html.modern input[type=range]::-webkit-slider-thumb { border-radius: 50%; }
+html.modern .stufen-regler i { border-radius: 50%; }
+html.modern :is(.ein-karte, .ein-stufe, .hp-karte, .sa-wahl, .ziel, .f-film, .s-kachel) { border-radius: 8px; }
+html.modern :is(.m-seite, .am-anzahl, [id="vl-filter"], .am-tools, .ag-wahl, .s-aktionen, .f-leiste, .k-aktion, .s-nacht-fuss, .bib-leiste, .sa-wahlen, .status-zeile, .lm-start, .datei-zeile, .n-notizen, .n-fuss, .tools-fuss, .chat-kopf, .app-karte-reihe, .ein-fuss, .am-fuss, .f-szene-kopf) { gap: var(--k-abstand); }
+
+/* ---------- Bedienelemente (aus den Listen in bedien-block.js) ---------- */
+/* 1 Klick-Knopf: Pille 36, weich gefüllt · Hauptaktion creme · Gefahr rot getönt */
+html.modern :is(.m-knopf, .anp-knopf, .ax-knopf, .app-ab, .s-los, .am-los, .s-verbessern, .f-plus, .s-nacht-dazu, .rolle-empf, .app-pin, .app-update, .agent-tab, .tools-fuss button, [id="chat-rollen"] button, [id="chat-modelle"], .n-fuss button, .n-notizen button, .chat-kopf button:not(:is(.chat-modi, .kette-modi, .s-formate) > button), .datei-zeile button, .ag-wahl button, .anp-zeile button:not(.anp-knopf, .ae-punkt button), .einst-liste button, .bib-leiste > button, [id="bib-zu"], [id="ein-zu"], [id="link-zu"], .f-mini, .mk-mehr, .app-weg, .am-anzahl button, .k-pfeil, .hp-zu, .s-nacht-weg, .ag-wahl button.ja) { height: var(--h-m); min-height: var(--h-m); padding: 0 var(--a-4); border: 1px solid transparent; border-radius: var(--r-pille); background: var(--bg3); color: var(--text); font: 500 var(--s-2)/1 var(--sans); }
+html.modern :is(.m-knopf, .anp-knopf, .ax-knopf, .app-ab, .s-los, .am-los, .s-verbessern, .f-plus, .s-nacht-dazu, .rolle-empf, .app-pin, .app-update, .agent-tab, .tools-fuss button, [id="chat-rollen"] button, [id="chat-modelle"], .n-fuss button, .n-notizen button, .chat-kopf button:not(:is(.chat-modi, .kette-modi, .s-formate) > button), .datei-zeile button, .ag-wahl button, .anp-zeile button:not(.anp-knopf, .ae-punkt button), .einst-liste button, .bib-leiste > button, [id="bib-zu"], [id="ein-zu"], [id="link-zu"], .f-mini, .mk-mehr, .app-weg, .am-anzahl button, .k-pfeil, .hp-zu, .s-nacht-weg, .ag-wahl button.ja):hover:not(:disabled) { background: var(--f-4); border-color: transparent; color: var(--weiss); }
+html.modern :is(.m-knopf, .anp-knopf, .ax-knopf, .app-ab, .s-los, .am-los, .s-verbessern, .f-plus, .s-nacht-dazu, .rolle-empf, .app-pin, .app-update, .agent-tab, .tools-fuss button, [id="chat-rollen"] button, [id="chat-modelle"], .n-fuss button, .n-notizen button, .chat-kopf button:not(:is(.chat-modi, .kette-modi, .s-formate) > button), .datei-zeile button, .ag-wahl button, .anp-zeile button:not(.anp-knopf, .ae-punkt button), .einst-liste button, .bib-leiste > button, [id="bib-zu"], [id="ein-zu"], [id="link-zu"], .f-mini, .mk-mehr, .app-weg, .am-anzahl button, .k-pfeil, .hp-zu, .s-nacht-weg, .ag-wahl button.ja).an { background: #333; border-color: transparent; color: var(--weiss); }
+html.modern :is(.m-knopf, .anp-knopf, .ax-knopf, .app-ab, .s-los, .am-los, .s-verbessern, .f-plus, .s-nacht-dazu, .rolle-empf, .app-pin, .app-update, .agent-tab, .tools-fuss button, [id="chat-rollen"] button, [id="chat-modelle"], .n-fuss button, .n-notizen button, .chat-kopf button:not(:is(.chat-modi, .kette-modi, .s-formate) > button), .datei-zeile button, .ag-wahl button, .anp-zeile button:not(.anp-knopf, .ae-punkt button), .einst-liste button, .bib-leiste > button, [id="bib-zu"], [id="ein-zu"], [id="link-zu"], .f-mini, .mk-mehr, .app-weg, .am-anzahl button, .k-pfeil, .hp-zu, .s-nacht-weg, .ag-wahl button.ja):is(.s-los, .am-los, .ag-wahl button.ja) { background: var(--creme); border-color: var(--creme); color: var(--auf-creme); font-weight: 600; }
+html.modern :is(.m-knopf, .anp-knopf, .ax-knopf, .app-ab, .s-los, .am-los, .s-verbessern, .f-plus, .s-nacht-dazu, .rolle-empf, .app-pin, .app-update, .agent-tab, .tools-fuss button, [id="chat-rollen"] button, [id="chat-modelle"], .n-fuss button, .n-notizen button, .chat-kopf button:not(:is(.chat-modi, .kette-modi, .s-formate) > button), .datei-zeile button, .ag-wahl button, .anp-zeile button:not(.anp-knopf, .ae-punkt button), .einst-liste button, .bib-leiste > button, [id="bib-zu"], [id="ein-zu"], [id="link-zu"], .f-mini, .mk-mehr, .app-weg, .am-anzahl button, .k-pfeil, .hp-zu, .s-nacht-weg, .ag-wahl button.ja):is(.s-los, .am-los, .ag-wahl button.ja):hover:not(:disabled) { background: #fff; border-color: #fff; color: var(--auf-creme); }
+html.modern :is(.m-knopf, .anp-knopf, .ax-knopf, .app-ab, .s-los, .am-los, .s-verbessern, .f-plus, .s-nacht-dazu, .rolle-empf, .app-pin, .app-update, .agent-tab, .tools-fuss button, [id="chat-rollen"] button, [id="chat-modelle"], .n-fuss button, .n-notizen button, .chat-kopf button:not(:is(.chat-modi, .kette-modi, .s-formate) > button), .datei-zeile button, .ag-wahl button, .anp-zeile button:not(.anp-knopf, .ae-punkt button), .einst-liste button, .bib-leiste > button, [id="bib-zu"], [id="ein-zu"], [id="link-zu"], .f-mini, .mk-mehr, .app-weg, .am-anzahl button, .k-pfeil, .hp-zu, .s-nacht-weg, .ag-wahl button.ja).sicher, html.modern :is(.m-knopf, .anp-knopf, .ax-knopf, .app-ab, .s-los, .am-los, .s-verbessern, .f-plus, .s-nacht-dazu, .rolle-empf, .app-pin, .app-update, .agent-tab, .tools-fuss button, [id="chat-rollen"] button, [id="chat-modelle"], .n-fuss button, .n-notizen button, .chat-kopf button:not(:is(.chat-modi, .kette-modi, .s-formate) > button), .datei-zeile button, .ag-wahl button, .anp-zeile button:not(.anp-knopf, .ae-punkt button), .einst-liste button, .bib-leiste > button, [id="bib-zu"], [id="ein-zu"], [id="link-zu"], .f-mini, .mk-mehr, .app-weg, .am-anzahl button, .k-pfeil, .hp-zu, .s-nacht-weg, .ag-wahl button.ja).app-weg:hover:not(:disabled) { color: var(--rot); background: color-mix(in srgb, var(--rot) 10%, transparent); border-color: transparent; }
+html.modern :is(.m-knopf, .anp-knopf, .ax-knopf, .app-ab, .s-los, .am-los, .s-verbessern, .f-plus, .s-nacht-dazu, .rolle-empf, .app-pin, .app-update, .agent-tab, .tools-fuss button, [id="chat-rollen"] button, [id="chat-modelle"], .n-fuss button, .n-notizen button, .chat-kopf button:not(:is(.chat-modi, .kette-modi, .s-formate) > button), .datei-zeile button, .ag-wahl button, .anp-zeile button:not(.anp-knopf, .ae-punkt button), .einst-liste button, .bib-leiste > button, [id="bib-zu"], [id="ein-zu"], [id="link-zu"], .f-mini, .mk-mehr, .app-weg, .am-anzahl button, .k-pfeil, .hp-zu, .s-nacht-weg, .ag-wahl button.ja).sicher:hover:not(:disabled) { background: color-mix(in srgb, var(--rot) 18%, transparent); }
+html.modern :is(.m-knopf, .anp-knopf, .ax-knopf, .app-ab, .s-los, .am-los, .s-verbessern, .f-plus, .s-nacht-dazu, .rolle-empf, .app-pin, .app-update, .agent-tab, .tools-fuss button, [id="chat-rollen"] button, [id="chat-modelle"], .n-fuss button, .n-notizen button, .chat-kopf button:not(:is(.chat-modi, .kette-modi, .s-formate) > button), .datei-zeile button, .ag-wahl button, .anp-zeile button:not(.anp-knopf, .ae-punkt button), .einst-liste button, .bib-leiste > button, [id="bib-zu"], [id="ein-zu"], [id="link-zu"], .f-mini, .mk-mehr, .app-weg, .am-anzahl button, .k-pfeil, .hp-zu, .s-nacht-weg, .ag-wahl button.ja)[data-zustand="frage"] { color: var(--gelb); background: color-mix(in srgb, var(--gelb) 12%, transparent); border-color: transparent; }
+/* 2 Symbol-Knopf: Kreis 36, ohne Fläche bis zum Drüberfahren */
+html.modern :is(.m-knopf, .anp-knopf, .ax-knopf, .app-ab, .s-los, .am-los, .s-verbessern, .f-plus, .s-nacht-dazu, .rolle-empf, .app-pin, .app-update, .agent-tab, .tools-fuss button, [id="chat-rollen"] button, [id="chat-modelle"], .n-fuss button, .n-notizen button, .chat-kopf button:not(:is(.chat-modi, .kette-modi, .s-formate) > button), .datei-zeile button, .ag-wahl button, .anp-zeile button:not(.anp-knopf, .ae-punkt button), .einst-liste button, .bib-leiste > button, [id="bib-zu"], [id="ein-zu"], [id="link-zu"], .f-mini, .mk-mehr, .app-weg, .am-anzahl button, .k-pfeil, .hp-zu, .s-nacht-weg, .ag-wahl button.ja):is(.anp-zeile button:not(.anp-knopf, .ae-punkt button), .einst-liste button, .bib-leiste > button, [id="bib-zu"], [id="ein-zu"], [id="link-zu"], .f-mini, .mk-mehr, .app-weg, .am-anzahl button, .k-pfeil, .hp-zu, .s-nacht-weg) { width: var(--h-m); min-width: var(--h-m); padding: 0; background: transparent; color: var(--leise); font-size: var(--s-3); }
+html.modern :is(.m-knopf, .anp-knopf, .ax-knopf, .app-ab, .s-los, .am-los, .s-verbessern, .f-plus, .s-nacht-dazu, .rolle-empf, .app-pin, .app-update, .agent-tab, .tools-fuss button, [id="chat-rollen"] button, [id="chat-modelle"], .n-fuss button, .n-notizen button, .chat-kopf button:not(:is(.chat-modi, .kette-modi, .s-formate) > button), .datei-zeile button, .ag-wahl button, .anp-zeile button:not(.anp-knopf, .ae-punkt button), .einst-liste button, .bib-leiste > button, [id="bib-zu"], [id="ein-zu"], [id="link-zu"], .f-mini, .mk-mehr, .app-weg, .am-anzahl button, .k-pfeil, .hp-zu, .s-nacht-weg, .ag-wahl button.ja):is(.anp-zeile button:not(.anp-knopf, .ae-punkt button), .einst-liste button, .bib-leiste > button, [id="bib-zu"], [id="ein-zu"], [id="link-zu"], .f-mini, .mk-mehr, .app-weg, .am-anzahl button, .k-pfeil, .hp-zu, .s-nacht-weg):hover:not(:disabled) { background: var(--bg3); color: var(--weiss); }
+/* 3 Umschalter: Pille, der Zeiger ist eine creme Pille */
+html.modern :is(.chat-modi, .kette-modi, .s-formate, .anzahl-knoepfe, [id="p-tabs"]) { gap: var(--a-1); padding: var(--a-1); min-height: var(--h-m); background: var(--bg3); border: 0; border-radius: var(--r-pille); }
+html.modern :is(.chat-modi, .kette-modi, .s-formate, .anzahl-knoepfe, [id="p-tabs"])::before { background: var(--creme); border: 0; border-radius: var(--r-pille); }
+html.modern :is(.chat-modi, .kette-modi, .s-formate, .anzahl-knoepfe, [id="p-tabs"]) > button { height: var(--h-s); padding: 0 var(--a-3); border-radius: var(--r-pille); color: var(--leise); font: 500 var(--s-2)/1 var(--sans); transition: color .25s, transform .12s var(--k-feder); }
+html.modern :is(.chat-modi, .kette-modi, .s-formate, .anzahl-knoepfe, [id="p-tabs"]) > button.an { color: var(--auf-creme); }
+html.modern :is(.chat-modi, .kette-modi, .s-formate, .anzahl-knoepfe, [id="p-tabs"]):not(.seg-bereit) > button.an { background: var(--creme); }
+/* 4 Auswahl-Chip: Pille 28 */
+html.modern :is([id="vl-filter"] button, .am-tool) { height: var(--h-s); padding: 0 var(--a-3); border: 1px solid transparent; background: var(--bg3); color: var(--leise); font: 500 var(--s-2)/1 var(--sans); }
+html.modern :is([id="vl-filter"] button, .am-tool):hover { border-color: transparent; background: var(--f-4); color: var(--text); }
+html.modern :is([id="vl-filter"] button, .am-tool).an { background: var(--creme); border-color: var(--creme); color: var(--auf-creme); }
+/* 5 Drop-down: Pille 36, Liste als runde Karte */
+html.modern :is(.einst-zeile select, .anp-start select, [id="auto-rollen"] .rolle select, .kette-lokal select, .s-nacht-zeit select, .hp-fuss select, .s-feld select, [id="apps-wahl"], .stats-modellwahl) { height: var(--h-m); padding: 0 var(--a-3) 0 var(--a-4); border: 1px solid transparent; border-radius: var(--r-pille); background: var(--bg3); font: 500 var(--s-2) var(--sans); }
+html.modern :is(.einst-zeile select, .anp-start select, [id="auto-rollen"] .rolle select, .kette-lokal select, .s-nacht-zeit select, .hp-fuss select, .s-feld select, [id="apps-wahl"], .stats-modellwahl):hover { border-color: transparent; background: var(--f-4); }
+html.modern :is(.einst-zeile select, .anp-start select, [id="auto-rollen"] .rolle select, .kette-lokal select, .s-nacht-zeit select, .hp-fuss select, .s-feld select, [id="apps-wahl"], .stats-modellwahl):open { border-color: #3a3a3a; }
+html.modern :is(.einst-zeile select, .anp-start select, [id="auto-rollen"] .rolle select, .kette-lokal select, .s-nacht-zeit select, .hp-fuss select, .s-feld select, [id="apps-wahl"], .stats-modellwahl)::picker(select) { padding: var(--a-1); border-radius: var(--r-l); background: #1b1b1b; border-color: var(--linie); }
+html.modern :is(.einst-zeile select, .anp-start select, [id="auto-rollen"] .rolle select, .kette-lokal select, .s-nacht-zeit select, .hp-fuss select, .s-feld select, [id="apps-wahl"], .stats-modellwahl) option { padding: var(--a-2) var(--a-3); border-radius: var(--r-m); font-size: var(--s-2); }
+html.modern :is(.bib-leiste input, .k-aktion input, .s-feld input:not([type=range]):not([type=checkbox]), .m-kopf input, .p-felder input, .app-feld input, .kette-key input, .start-feld) { height: var(--h-m); padding: 0 var(--a-3); border-radius: var(--r-m); background: var(--bg2); border-color: var(--linie); font: var(--s-2) var(--sans); }
+/* Menüs, Fenster, Karten, Listenzeilen */
+html.modern :is(.menue, [id="update-pop"], [id="hoeren-pop"], .sa-pop, [id="chat-befehle"]) { border-radius: var(--r-l); background: #1b1b1b; border-color: var(--linie); }
+html.modern :is(.bib-fenster, .ein-fenster) { border-radius: var(--r-l); }
+html.modern :is(.ein-karte, .ein-stufe, .hp-karte, .sa-wahl, .ziel, .f-film, .s-kachel) { border-radius: var(--r-l); }
+html.modern :is([id="tools"] > button, .am-modell, .vl-zeile, [id="chat-befehle"] button, .p-modell, .link-pc, .bib-tabs button, .cli-kopf) { border-radius: var(--r-m); border-color: transparent; }
+html.modern :is([id="tools"] > button, .am-modell, .vl-zeile, [id="chat-befehle"] button, .p-modell, .link-pc, .bib-tabs button, .cli-kopf):hover { background: var(--bg3); border-color: transparent; }
+html.modern :is([id="tools"] > button, .am-modell, .vl-zeile, [id="chat-befehle"] button, .p-modell, .link-pc, .bib-tabs button, .cli-kopf).an { background: var(--bg3); border-color: transparent; }
+/* 8 Häkchen: rundes Kästchen 16, creme wenn an */
+html.modern input[type=checkbox]:not(.schalter > input) { border-radius: var(--r-s); border-color: #4a4a4a; }
+html.modern input[type=checkbox]:not(.schalter > input):checked { background-color: var(--creme); border-color: var(--creme); }
+/* 7 Schalter: creme wenn an */
+html.modern .schalter span { background: var(--f-4); border-color: transparent; }
+html.modern .schalter input:checked + span { background: var(--creme); border-color: var(--creme); }
+/* 9 Regler: dicke Pillen-Spur 28, creme gefüllt bis zur Knopfmitte, Knopf sitzt IN der Spur */
+@property --wf { syntax: '<number>'; inherits: false; initial-value: 0; }
+html.modern input[type=range] { height: var(--h-s); border-radius: var(--r-pille); transition: --wert .15s ease-out, --wf .15s ease-out;
+  background: linear-gradient(to right, var(--creme) calc(var(--wert) + var(--kh) * (1 - 2 * var(--wf))), var(--f-4) 0); }
+html.modern input[type=range]::-webkit-slider-thumb { width: var(--h-s); height: var(--h-s); border: 4px solid transparent; background: #fff padding-box; box-shadow: inset 0 0 0 1px #0000002e; transition: transform .2s var(--k-feder); }
+html.modern input[type=range]:hover::-webkit-slider-thumb { transform: scale(1.08); box-shadow: inset 0 0 0 1px #0000002e; }
+html.modern input[type=range]:active::-webkit-slider-thumb { transform: scale(1.16); box-shadow: inset 0 0 0 1px #0000002e; }
+html.modern input[type=range]:focus-visible::-webkit-slider-thumb { box-shadow: inset 0 0 0 1px #0000002e, 0 0 0 3px #ffffff40; }
+html.modern .stufen-regler { height: var(--h-s); }
+html.modern .stufen-regler input[type=range] { height: var(--h-s); }
+html.modern .stufen-regler input[type=range]::-webkit-slider-thumb { width: var(--h-s); height: var(--h-s); }
+html.modern .stufen-regler i { background: #3a3a3a; }
+html.modern .stufen-regler i.an { background: #0e0e0e40; }
+html.modern .stufen-regler.amb input[type=range] { background: linear-gradient(to right, #fff calc(var(--wert) + var(--kh) * (1 - 2 * var(--wf))), var(--f-4) 0); }
+html.modern .stufen-regler.amb i.an { background: #0e0e0e40; }
+
+/* ---------- 1-leiste.css ---------- */
+/* Etappe 1: Leiste unten, Context-Popover, Werkzeug- und Modell-Menü */
+
+/* Leiste: ruhige Werte links, Pillen rechts */
+html.modern #leiste { padding: var(--a-3) var(--a-4) var(--a-3); border-top-color: var(--linie); }
+html.modern .kopfzeile { font: 600 var(--s-2) var(--sans); margin-bottom: var(--a-2); }
+html.modern .werte { gap: var(--a-5); align-items: center; }
+html.modern .feld { gap: var(--a-1); }
+html.modern .feld label { font: 500 var(--s-1) var(--sans); color: var(--leise); }
+html.modern .feld b { font-size: var(--s-3); font-weight: 600; }
+html.modern #tps { font-size: var(--s-5); font-weight: 600; letter-spacing: -.02em; }
+html.modern .zahl small { font-size: var(--s-2); }
+html.modern .spur, html.modern .balken { height: 6px; border-radius: var(--r-pille); background: var(--f-4); }
+html.modern .spur i { border-radius: var(--r-pille); background: #cfccc7; }
+html.modern .skala, html.modern .spitze { font-size: var(--s-1); }
+
+/* Knöpfe unten: Pillen 36, gefüllt statt umrandet */
+html.modern .werte > .chip { height: var(--h-m); padding: 0 var(--a-4); gap: var(--a-2); border: 0; border-radius: var(--r-pille); background: var(--bg3); font: 500 var(--s-2) var(--sans); color: var(--text); }
+html.modern .werte > .chip:hover, html.modern .werte > .chip.offen { background: var(--f-4); }
+html.modern .werte > #einst-chip { width: var(--h-m); padding: 0; justify-content: center; color: var(--leise); }
+html.modern .werte > #einst-chip:hover, html.modern .werte > #einst-chip.offen { color: var(--weiss); }
+html.modern .werte > #einst-chip svg { width: 16px; height: 16px; }
+html.modern .werte > #tool-chip + #modell-chip, html.modern .werte > #modell-chip + #einst-chip { margin-left: calc(var(--a-2) - var(--a-5)); }
+html.modern .werte > #update-chip, html.modern .werte > #dl-chip { margin-right: calc(var(--a-2) - var(--a-5)); }
+html.modern .chip .pfeil { font-size: var(--s-1); }
+html.modern .punkt { width: 8px; height: 8px; }
+
+/* Context-Popover: runde Karte, Pillen-Regler, Ultra als Pille */
+html.modern #kontext-pop { width: 340px; padding: var(--a-4); gap: var(--a-4); border-radius: var(--r-l); }
+html.modern #kontext-pop.ultra { border-color: #3a3a3a; }
+html.modern .kp-reihe { gap: var(--a-2); }
+html.modern .kp-kopf { font: 500 var(--s-2) var(--sans); }
+html.modern .kp-kopf b { font-size: var(--s-2); font-weight: 600; }
+html.modern .kp-kopf b.amb { color: #fff; }
+html.modern .kp-kopf b .blitz { width: 12px; height: 12px; }
+html.modern .kp-stufen { height: 16px; margin-top: 0; font: 500 var(--s-1) var(--sans); }
+html.modern .kp-stufen span { padding: 0 var(--a-1); border-radius: var(--r-s); }
+html.modern .kp-stand { font-size: var(--s-1); }
+html.modern .kp-info { font-size: var(--s-1); }
+html.modern .kp-ultra { height: var(--h-m); gap: var(--a-2); border: 0; border-radius: var(--r-pille); background: var(--bg3); color: var(--text); font: 500 var(--s-2) var(--sans); }
+html.modern .kp-ultra:hover { background: var(--f-4); color: var(--weiss); }
+html.modern .kp-ultra svg { width: 16px; height: 16px; }
+/* Ultra an: creme-weiß statt Bernstein (erst die Welle, dann die Farbe) */
+html.modern .kp-ultra.an { background: var(--creme); color: var(--auf-creme); }
+html.modern .kp-ultra.an:hover { background: #fff; color: var(--auf-creme); }
+
+/* Menüs unten: Zeilen ohne Rahmen, Fläche beim Drüberfahren */
+html.modern .menue { box-shadow: 0 24px 60px #000a; }
+html.modern #tools { padding: var(--a-1) 0; }
+html.modern #tools > button { margin: 0 var(--a-2); padding: var(--a-2) var(--a-3); gap: 2px; border: 0; border-radius: var(--r-m); }
+html.modern #tools > button:hover { background: var(--bg3); }
+html.modern #tools > button.an { background: var(--bg3); }
+html.modern #tools > button b { font-weight: 600; font-size: var(--s-2); }
+html.modern #tools > button small { font-size: var(--s-1); color: var(--leise); }
+html.modern #tools > button.unter { margin-left: var(--a-5); }
+html.modern .m-gruppe { font: 500 var(--s-1) var(--sans); padding: var(--a-3) var(--a-4) var(--a-1); }
+html.modern .m-fuss { padding: var(--a-2) var(--a-4); }
+html.modern #m-alle { margin: var(--a-2) var(--a-2) var(--a-1); padding: 0 var(--a-3) 0 var(--a-4); height: var(--h-m); border: 0; border-radius: var(--r-pille); background: var(--bg3); font: 500 var(--s-2) var(--sans); }
+html.modern #m-alle:hover { background: var(--f-4); }
+
+/* ---------- 2-einstellungen.css ---------- */
+/* Etappe 2: Settings – Seitenleiste mit Icons, gewählte Seite = weiche Pille, Zeilen in runden Kacheln */
+html.modern .bib-fenster { background: var(--bg2); border-color: var(--linie); border-radius: var(--r-l); }
+html.modern .bib-kopf { gap: var(--a-3); padding: var(--a-3) var(--a-3) var(--a-3) var(--a-5); border-bottom-color: var(--linie); }
+html.modern .bib-kopf > b { font-size: var(--s-3); font-weight: 600; }
+html.modern .bib-tabs { width: 224px; gap: 2px; padding: var(--a-3); background: transparent; border-right-color: var(--linie); }
+html.modern .bib-nav-titel { text-transform: none; letter-spacing: 0; font: 500 var(--s-1) var(--sans); color: var(--sehrleise); padding: var(--a-4) var(--a-3) var(--a-1); }
+html.modern .bib-nav-titel:first-child { padding-top: var(--a-1); }
+html.modern .bib-tabs button { display: flex; align-items: center; gap: var(--a-3); height: var(--h-m); flex: none; padding: 0 var(--a-3); border-radius: var(--r-pille); font: 500 var(--s-2) var(--sans); color: var(--leise); }
+html.modern .bib-tabs button:hover { background: var(--bg3); color: var(--text); }
+html.modern .bib-tabs button.an { background: var(--f-4); color: var(--weiss); }
+html.modern .bib-tabs button::before { content: ''; flex: none; width: 16px; height: 16px; background: currentColor; -webkit-mask: var(--ico) center / 16px no-repeat; }
+html.modern #bib-version { font: var(--s-1) var(--sans); padding: 0 var(--a-3); }
+
+html.modern .einst-seite { padding: var(--a-5) var(--a-6) var(--a-6); }
+html.modern .einst-seite > * { max-width: 820px; }
+html.modern .cowork-info { font-size: var(--s-2); color: var(--leise); margin: 0 0 var(--a-2); }
+html.modern .einst-seite .m-gruppe { text-transform: none; letter-spacing: 0; font: 600 var(--s-2) var(--sans); color: var(--text); margin: var(--a-5) 0 var(--a-2); padding: 0 var(--a-1); }
+html.modern .einst-karte { border: 0; border-radius: var(--r-l); background: #1f1f21; margin-bottom: var(--a-1); }
+html.modern .einst-zeile { gap: var(--a-4); padding: var(--a-3) var(--a-4); min-height: 64px; }
+html.modern .einst-zeile + .einst-zeile { border-top-color: #ffffff0d; }
+html.modern .einst-text { gap: 2px; }
+html.modern .einst-text b { font-size: var(--s-2); font-weight: 500; }
+html.modern .einst-text small { font-size: var(--s-1); color: var(--leise); line-height: 1.45; }
+html.modern .einst-text small.einst-pfad { font: var(--s-1) var(--mono); }
+html.modern .einst-zeile select { width: 220px; }
+html.modern .einst-karte .einst-liste { min-height: var(--h-l); padding: var(--a-2) var(--a-4); gap: var(--a-3); }
+html.modern .einst-karte .einst-liste span { font-size: var(--s-2); }
+html.modern .einst-seite .anp-zeile { border: 0; border-radius: var(--r-l); background: #1f1f21; padding: var(--a-2) var(--a-3) var(--a-2) var(--a-4); margin-bottom: var(--a-2); font-size: var(--s-2); min-height: var(--h-l); }
+html.modern .einst-seite .anp-zeile:hover { background: #262628; }
+html.modern .einst-wert code { font-size: var(--s-1); }
+/* in Kacheln eine Stufe heller, damit Pillen sichtbar bleiben */
+html.modern :is(.einst-karte, .einst-seite .anp-zeile) { --bg3: #2c2c2e; --f-4: #38383a; }
+
+/* ---------- 3-rest.css ---------- */
+/* Etappe 3: alles andere – Chat, Studio, Stats, History, Agents-Ansicht, Fenster
+   Grundsatz: Flächen statt Rahmen, Karten 16 rund, Zeilen 12 rund, Pillen für alles Klickbare */
+
+/* Flächen-Karten statt umrandeter Kästen */
+html.modern :is(.stats-karte, .s-modell, .sa-karte, .hp-karte, .ein-karte, .ein-stufe, .ziel, .s-kachel, .konto, .app-karte, .cli-karte, .dl-zeile) { border-color: transparent; background: #1f1f21; border-radius: var(--r-l); }
+html.modern :is(.s-modell, .ziel, .ein-karte, .ein-stufe, .sa-wahl).an { border-color: #4a4a4c; background: #262628; }
+html.modern :is(.stats-karte, .s-modell, .sa-karte, .hp-karte, .ein-karte, .konto, .app-karte, .cli-karte) { --bg3: #2c2c2e; --f-4: #38383a; }
+html.modern .stats-karten { gap: var(--a-3); }
+html.modern .stats-karte { padding: var(--a-3) var(--a-4); gap: var(--a-1); }
+html.modern .stats-karte small { font-size: var(--s-1); color: var(--leise); }
+html.modern .stats-karte b { font-size: var(--s-4); }
+html.modern .stats-karte.text b { font-size: var(--s-3); }
+
+/* Chat: runde Eingabe wie bei ChatGPT */
+html.modern .chat-eingabe { gap: var(--a-2); padding: var(--a-2) var(--a-2) var(--a-2) var(--a-4); border-color: var(--linie); border-radius: var(--r-l); background: var(--bg2); }
+html.modern .chat-eingabe:focus-within { border-color: #3a3a3a; }
+html.modern #chat-text { font: var(--s-2)/1.5 var(--sans); }
+
+/* Studio */
+html.modern .s-modell { gap: var(--a-3); padding: var(--a-2) var(--a-3); }
+html.modern :is(.s-feld textarea, .s-prompt textarea) { border-radius: var(--r-m); background: var(--bg2); border-color: var(--linie); font: var(--s-2)/1.5 var(--sans); padding: var(--a-2) var(--a-3); }
+html.modern #studio-rechts { gap: var(--a-3); }
+
+/* History-Seitenleiste */
+html.modern #vl-suche { height: var(--h-m); padding: 0 var(--a-3); border-radius: var(--r-pille); background: var(--bg3); border: 0; font: var(--s-2) var(--sans); }
+html.modern .vl-zeile { padding: var(--a-2) var(--a-3); border-radius: var(--r-m); }
+html.modern .vl-zeile b { font: 500 var(--s-2) var(--sans); }
+html.modern .vl-zeile span { font: var(--s-1) var(--sans); }
+
+/* Agents nebeneinander: runde Felder, Kopf ohne Strich */
+html.modern .raster.mehrere .ag-feld { border-radius: var(--r-l); border-color: var(--linie); }
+html.modern .raster.mehrere .agent-kopf { height: var(--h-m); padding: 0 var(--a-2) 0 var(--a-3); gap: var(--a-2); border-bottom-color: #ffffff0d; font: 500 var(--s-2) var(--sans); }
+html.modern .sa-kopf { gap: var(--a-2); padding: var(--a-2) var(--a-3); background: transparent; border-bottom-color: #ffffff0d; font: 500 var(--s-2) var(--sans); }
+
+/* Fenster: Einrichtung, Link, Update */
+html.modern .ein-fenster { border-radius: var(--r-l); }
+html.modern #update-pop { border-radius: var(--r-l); }
+
+/* Knöpfe, deren alte Regel eine eigene Ecke setzt: auch Pille */
+html.modern :is(#chat-neu, #studio-ordner, #chat-modelle) { border-radius: var(--r-pille); padding: 0 var(--a-4); }
+
+/* ---------- Icons Settings ---------- */
+html.modern .bib-tabs button[data-tab="allgemein"] { --ico: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 7h10M18 7h2M14 5v4M4 17h2M10 17h10M6 15v4'/%3E%3C/svg%3E"); }
+html.modern .bib-tabs button[data-tab="agenten"] { --ico: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7 9h10a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-6a2 2 0 0 1 2-2zM12 5v4M9.5 14h.01M14.5 14h.01'/%3E%3C/svg%3E"); }
+html.modern .bib-tabs button[data-tab="clis"] { --ico: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 7l4 4-4 4M12 17h7'/%3E%3C/svg%3E"); }
+html.modern .bib-tabs button[data-tab="apps"] { --ico: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 5h5v5H5zM14 5h5v5h-5zM5 14h5v5H5zM14 14h5v5h-5z'/%3E%3C/svg%3E"); }
+html.modern .bib-tabs button[data-tab="system"] { --ico: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 5h14a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1zM9 20h6M12 16v4'/%3E%3C/svg%3E"); }
+html.modern .bib-tabs button[data-tab="meine"] { --ico: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 3l8 4.5v9L12 21l-8-4.5v-9zM12 12l8-4.5M12 12v9M12 12L4 7.5'/%3E%3C/svg%3E"); }
+html.modern .bib-tabs button[data-tab="laden"] { --ico: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 4v11M7 10l5 5 5-5M5 20h14'/%3E%3C/svg%3E"); }
+html.modern .bib-tabs button[data-tab="downloads"] { --ico: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01'/%3E%3C/svg%3E"); }
+html.modern .bib-tabs button[data-tab="cowork"] { --ico: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 5h12a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2h-8l-4 4V7a2 2 0 0 1 2-2z'/%3E%3C/svg%3E"); }
+html.modern .bib-tabs button[data-tab="konten"] { --ico: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 20c1.5-3.5 4.5-5 8-5s6.5 1.5 8 5'/%3E%3C/svg%3E"); }
+html.modern .bib-tabs button[data-tab="stats"] { --ico: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 20V11M12 20V4M19 20v-7'/%3E%3C/svg%3E"); }

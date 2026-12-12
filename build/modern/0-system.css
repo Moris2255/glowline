@@ -1,0 +1,31 @@
+/* Größen-System "Modern" – NUR diese Werte benutzen (Test-Gruppe `modern` prüft das):
+   Schrift  --s-1 11 · --s-2 13 · --s-3 15 · --s-4 20 · --s-5 28   (Inter 400/500/600)
+   Höhen    --h-s 28 · --h-m 36 · --h-l 44
+   Ecken    --r-s 8 · --r-m 12 · --r-l 16 · --r-pille 999
+   Abstände --a-1 4 · --a-2 8 · --a-3 12 · --a-4 16 · --a-5 24 · --a-6 32
+   Icons    16 in Knöpfen · 20 in der Navigation */
+@font-face { font-family: 'Inter'; font-style: normal; font-display: swap; font-weight: 100 900; src: url('fonts/inter-latin.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: 'Inter'; font-style: normal; font-display: swap; font-weight: 100 900; src: url('fonts/inter-latin-ext.woff2') format('woff2');
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF; }
+
+html.modern {
+  --s-1: 11px; --s-2: 13px; --s-3: 15px; --s-4: 20px; --s-5: 28px;
+  --h-s: 28px; --h-m: 36px; --h-l: 44px;
+  --r-s: 8px; --r-m: 12px; --r-l: 16px; --r-pille: 999px;
+  --a-1: 4px; --a-2: 8px; --a-3: 12px; --a-4: 16px; --a-5: 24px; --a-6: 32px;
+  /* Flächen: Seite → Karte → Element → Rand */
+  --bg: #0e0e0e; --bg2: #171717; --bg3: #212121; --f-4: #2a2a2a; --linie: #262626;
+  --text: #ebe8e3; --weiss: #f5f3f0; --leise: #8f8b86; --sehrleise: #5e5b57; --akzent: #ebe8e3; --creme: #ebe8e3; --auf-creme: #0e0e0e;
+  --sans: 'Inter', 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
+  /* Knopf-System (bedien-block) auf Modern-Maße */
+  --k-hoehe: var(--h-m); --k-rund: var(--r-pille); --k-abstand: var(--a-2); --k-rand-hover: #333; --k-rand-an: #4a4a4a;
+  /* Stufenregler: halbe Knopfbreite (app.js setzt Punkte und Beschriftung damit) */
+  --kh: 14px;
+}
+html.modern body { font-family: var(--sans); font-size: var(--s-2); font-feature-settings: 'cv11', 'ss03'; -webkit-font-smoothing: antialiased; letter-spacing: -.003em; }
+html.modern :is(button, input, select, textarea) { font-family: inherit; }
+html.modern :is(b, strong) { font-weight: 600; }
+/* Browser-Vorgaben ins Raster (Knöpfe ohne eigene Regel, <small>) */
+:where(html.modern) button { padding: 0; }
+:where(html.modern) small { font-size: var(--s-1); }

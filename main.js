@@ -1986,6 +1986,8 @@ async function testLauf(ordner) {
   if (process.env.GLOWLINE_TEST_NUR === 'studio') {
     // GLOWLINE_TEST_STUDIO=bild,upscale,video,stimme: welche Auftraege wirklich laufen sollen
     const was = String(process.env.GLOWLINE_TEST_STUDIO || '').split(',').filter(Boolean);
+    // GLOWLINE_TEST_DESIGN=classic: alle Gruppen im alten Design pruefen (Standard: Modern)
+    if (process.env.GLOWLINE_TEST_DESIGN) await js(`cfg.design = ${JSON.stringify(process.env.GLOWLINE_TEST_DESIGN)}; designAnwenden(cfg.design); 1`).catch(() => {});
     // GLOWLINE_TEST_GROESSE=1280x720: kleineres Fenster (z. B. Laptop) pruefen
     if (process.env.GLOWLINE_TEST_GROESSE) { const [b, h] = process.env.GLOWLINE_TEST_GROESSE.split('x').map(Number); win.setContentSize(b, h); await warte(800); }
     const warteAuftrag = async (max) => {
@@ -3405,8 +3407,8 @@ async function testLauf(ordner) {
       if (process.env.GLOWLINE_TEST_WELLE) { await js(`$('#kp-ultra').classList.remove('an'); 1`); await warte(500); for (let i = 0; i < 10; i++) { await js(`$('#kp-ultra').classList.remove('an'); ultraPixel(${[0.03, 0.07, 0.12, 0.18, 0.26, 0.35, 0.45, 0.56, 0.7, 0.85][i]}); 1`); await warte(60); await bild('c2-welle' + i); } await js(`$('#kp-ultra .kp-pixel').replaceChildren(); $('#kp-ultra').classList.add('an'); 1`); }
       await warte(1100);
       const u = JSON.parse(await js(`JSON.stringify({ an: $('#kp-ultra').classList.contains('an'), amb: $('#kp-eff-regler').classList.contains('amb'), effW: $('#kp-w-eff').textContent,
-        farbe: getComputedStyle($('#kp-ultra')).backgroundColor, spur: getComputedStyle($('#kp-eff')).backgroundImage.includes('245, 184, 61'), rand: $('#kontext-pop').classList.contains('ultra'), mini: !!$('#kp-mini .blitz') })`));
-      const ultraOk = pixel > 200 && !await js(`!!document.querySelector('#kp-ultra .kp-pixel canvas')`) && cfg.ultracode === true && u.an && u.amb && u.effW === 'Ultra' && u.farbe === 'rgb(245, 184, 61)' && u.spur && u.rand && u.mini;
+        farbe: getComputedStyle($('#kp-ultra')).backgroundColor, modern: document.documentElement.classList.contains('modern'), spur: getComputedStyle($('#kp-eff')).backgroundImage.includes(document.documentElement.classList.contains('modern') ? '255, 255, 255' : '245, 184, 61'), rand: $('#kontext-pop').classList.contains('ultra'), mini: !!$('#kp-mini .blitz') })`));
+      const ultraOk = pixel > 200 && !await js(`!!document.querySelector('#kp-ultra .kp-pixel canvas')`) && cfg.ultracode === true && u.an && u.amb && u.effW === 'Ultra' && u.farbe === (u.modern ? 'rgb(235, 232, 227)' : 'rgb(245, 184, 61)') && u.spur && u.rand && u.mini;
       await bild('c2-ultra');
       // Startoptionen fuer Claude Code (Fenster 256k, Ausgabe 32k -> wirksam 236k; 80 % von 256k = 204,8k -> 86,8 % von 236k)
       const ccEnv = cfg.claude.env;
@@ -3497,7 +3499,7 @@ async function testLauf(ordner) {
     if (was.includes('kpmitte')) {
       // Kontext-Regler: jede Zahl steht genau unter dem Punkt (Punkt 16 px breit, laeuft von 8 px bis Breite - 8 px)
       await js(`zeigeTerminal(); kontextRegler(); 1`); await warte(500);
-      const m = JSON.parse(await js(`JSON.stringify((() => { const r = $('#kp-regler').getBoundingClientRect(); return [...document.querySelectorAll('#kp-stufen span')].map((s, i, a) => { const b = s.getBoundingClientRect(); return Math.round((b.left + b.width / 2 - (r.left + 8 + (r.width - 16) * i / (a.length - 1))) * 10) / 10; }); })())`));
+      const m = JSON.parse(await js(`JSON.stringify((() => { const r = $('#kp-regler').getBoundingClientRect(), kh = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--kh')) || 9; return [...document.querySelectorAll('#kp-stufen span')].map((s, i, a) => { const b = s.getBoundingClientRect(); return Math.round((b.left + b.width / 2 - (r.left + kh + (r.width - 2 * kh) * i / (a.length - 1))) * 10) / 10; }); })())`));
       const name = await js(`$('#f-kontext label').textContent`);
       await bild('kp-mitte');
       await js(`schliesseMenues(); 1`);
@@ -3674,10 +3676,66 @@ async function testLauf(ordner) {
       require('fs').writeFileSync(require('path').join(process.env.GLOWLINE_TEST, 'knopfcheck.json'), JSON.stringify(alle, null, 1));
       // erlaubt anders: Umschalter-Innenknoepfe, Karten, Listenzeilen, Ampel, schmale Titelleiste, Text-Links, Pfeile in Chips, Textfelder
       const ERLAUBT = /in (#studio-tabs|\.anzahl-knoepfe|\.chat-modi|\.kette-modi|\.s-formate|#p-tabs|\.bib-tabs|\.sa-wahlen|#ampel|#titel|\.ae-punkt|\.s-galerie|\.apps-raster|\.cli-karte|#ziele)$|^button\.(k-link|kette-mehr)|^textarea/;
+      const MODERN = await js(`document.documentElement.classList.contains('modern')`); // Modern: Pillen 36, Classic: 30 / 8 rund
       const falsch = new Map();
-      for (const s of alle) for (const e of s.raus) if (!(e.h === 30 && e.rund === '8px') && !ERLAUBT.test(e.n)) falsch.set(e.n + ' h' + e.h + ' r' + e.rund, s.wo);
+      for (const s of alle) for (const e of s.raus) if (!(MODERN ? e.h === 36 && (e.rund === '999px' || (e.tag === 'INPUT' && e.rund === '12px')) : e.h === 30 && e.rund === '8px') && !ERLAUBT.test(e.n)) falsch.set(e.n + ' h' + e.h + ' r' + e.rund, s.wo);
       console.log('KNOPFCHECK', falsch.size ? 'FEHLT' : 'ok', alle.reduce((n, s) => n + s.raus.length, 0) + ' Elemente auf ' + alle.length + ' Seiten', JSON.stringify([...falsch]));
 
+    }
+    if (was.includes('modern')) {
+      // Design "Modern": Screenshots aller Bereiche + jede sichtbare Größe gegen das Größen-System messen
+      // (Schrift 11/13/15/20/28, Ecken 0/8/12/16/Pille/Kreis, Abstände 0/2/4/8/12/16/24/32)
+      await js(`(() => { cfg.design = 'modern'; designAnwenden('modern'); })()`);
+      const pruefe = (wo) => js(`(() => {
+        const SCHRIFT = [11, 13, 15, 20, 28], ECKE = [0, 8, 12, 16], AB = [0, 2, 4, 8, 12, 16, 24, 32];
+        const raus = [];
+        const sichtbar = (e) => { const r = e.getBoundingClientRect(); if (r.width < 2 || r.height < 2) return false; let x = e; while (x) { const st = getComputedStyle(x); if (st.display === 'none' || st.visibility === 'hidden' || +st.opacity === 0) return false; x = x.parentElement; } return true; };
+        const name = (e) => e.tagName.toLowerCase() + (e.id ? '#' + e.id : '') + (e.className && typeof e.className === 'string' && e.className.trim() ? '.' + e.className.trim().split(/\\s+/).slice(0, 2).join('.') : '');
+        const pfad = (e) => { const t = []; let x = e; for (let k = 0; x && k < 3; k++, x = x.parentElement) t.unshift(name(x)); return t.join(' > '); };
+        for (const e of document.querySelectorAll('body *')) {
+          if (e.closest('.xterm, svg, canvas, webview, .term, #ampel, .ae-punkt, .modern-frei') || /^(SCRIPT|STYLE|BR|OPTION)$/.test(e.tagName) || !sichtbar(e)) continue;
+          const st = getComputedStyle(e), f = [];
+          const hatText = [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim());
+          const fs = parseFloat(st.fontSize);
+          if (hatText && !SCHRIFT.includes(fs)) f.push('schrift ' + fs);
+          const r = e.getBoundingClientRect();
+          const halb = Math.min(r.width, r.height) / 2;
+          for (const k of ['borderTopLeftRadius', 'borderBottomRightRadius']) {
+            const v = st[k]; if (v.includes('%')) continue; const z = parseFloat(v);
+            if (!ECKE.includes(z) && z < 900 && Math.abs(z - halb) > 1) f.push('ecke ' + v);
+          }
+          for (const k of ['paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft', 'rowGap', 'columnGap']) {
+            const z = parseFloat(st[k]); if (Number.isFinite(z) && !AB.includes(z)) f.push(k + ' ' + z);
+          }
+          if (f.length) raus.push(pfad(e) + ': ' + [...new Set(f)].join(', '));
+        }
+        return JSON.stringify({ wo: ${JSON.stringify(wo)}, raus: [...new Set(raus)] });
+      })()`);
+      const ergebnis = [];
+      const seite = async (wo, vorher) => { if (vorher) await js(vorher).catch((e) => console.log('MODERN js', wo, e.message)); await warte(700); await bild('m-' + wo); ergebnis.push(JSON.parse(await pruefe(wo))); };
+      await js(`zeigeTerminal()`);
+      await seite('leiste');
+      await seite('kontext', `$('#f-kontext').click()`);
+      await js(`document.body.click(); $('#kontext-pop').classList.add('versteckt')`).catch(() => {});
+      await seite('tools', `$('#tool-chip').click()`); await js(`$('#tools').classList.add('versteckt'); $('#tool-chip').classList.remove('offen')`).catch(() => {});
+      await seite('modelle', `$('#modell-chip').click()`); await js(`$('#modelle').classList.add('versteckt'); $('#modell-chip').classList.remove('offen')`).catch(() => {});
+      await seite('verlauf', `verlaufZeigen(true)`); await js(`verlaufZeigen(false)`).catch(() => {});
+      for (const t of ['allgemein', 'agenten', 'clis', 'apps', 'system', 'meine', 'laden', 'downloads', 'cowork', 'konten', 'stats'])
+        await seite('s-' + t, ['allgemein', 'agenten', 'clis', 'apps', 'system'].includes(t) ? `oeffneEinstellungen('${t}')` : `oeffneBib('${t}')`);
+      await js(`schliesseBib()`);
+      await seite('chat', `zeigeWorkspace('chat')`);
+      await seite('studio', `zeigeStudio(Object.keys(BEREICHE)[0])`);
+      await js(`zeigeTerminal()`);
+      await seite('agents', `(async () => { await neuerAgent({ tool: 'shell', name: 'Zweiter' }); await neuerAgent({ tool: 'shell', name: 'Dritter' }); })()`);
+      await warte(1500); await bild('m-agents2');
+      await seite('einrichtung', `zeigeEinrichtung()`); await js(`$('#einrichtung').classList.add('versteckt')`).catch(() => {});
+      await seite('link', `zeigeLink()`); await js(`$('#link').classList.add('versteckt')`).catch(() => {});
+      await seite('update', `updatePopup({ version: '9.9.9', notizen: '### Test\\n- eins' }, true)`); await js(`updatePopupZu()`).catch(() => {});
+      await js(`cfg.design = 'classic'; designAnwenden('classic')`); await warte(600); await bild('m-classic-leiste');
+      await js(`$('#f-kontext').click()`); await warte(600); await bild('m-classic-kontext'); await js(`$('#kontext-pop').classList.add('versteckt'); cfg.design = 'modern'; designAnwenden('modern')`);
+      fs.writeFileSync(path.join(process.env.GLOWLINE_TEST, 'modern.json'), JSON.stringify(ergebnis, null, 1));
+      const alleF = ergebnis.reduce((n, s) => n + s.raus.length, 0);
+      console.log('MODERN', alleF ? 'FEHLT' : 'ok', alleF + ' Abweichungen auf ' + ergebnis.length + ' Seiten', ergebnis.map((s) => s.wo + ':' + s.raus.length).join(' '));
     }
     if (was.includes('artexmessen')) {
       // ARTEX-Profile auf den Mess-Proxy umbiegen und beim Beenden zurueck – mit einer WEGWERF-Datenbank

@@ -624,11 +624,11 @@ const effWert = (tool) => { const w = (cfg.effort || {})[tool]; return EFF_STUFE
 function stufenZeichne(regler, stufenBox, namen, i, klick) {
   const box = regler.parentElement, n = namen.length;
   if (box.querySelectorAll('i').length !== n) box.replaceChildren(regler, ...namen.map(() => document.createElement('i')));
-  [...box.querySelectorAll('i')].forEach((d, j) => { d.style.left = `calc(9px + (100% - 18px) * ${j / (n - 1)})`; d.className = j < i ? 'an' : j === i ? 'hier' : ''; });
+  [...box.querySelectorAll('i')].forEach((d, j) => { d.style.left = `calc(var(--kh) + (100% - 2 * var(--kh)) * ${j / (n - 1)})`; d.className = j < i ? 'an' : j === i ? 'hier' : ''; });
   if (+regler.value !== i) regler.value = String(i);
   stufenBox.replaceChildren(...namen.map((t, j) => {
     const s = elem('span', j === i ? 'an' : null, t);
-    s.style.left = `calc(9px + (100% - 18px) * ${j / (n - 1)})`;
+    s.style.left = `calc(var(--kh) + (100% - 2 * var(--kh)) * ${j / (n - 1)})`;
     s.addEventListener('click', () => klick(j));
     return s;
   }));
@@ -928,6 +928,9 @@ function zeichneEinstellungen() {
 
   if (teil === 'system') {
     gruppe('Display');
+    zeile('Design', 'Modern: rounder, calmer, one set of sizes for everything · Classic: the original Glowline look',
+      auswahl('design', [['modern', 'Modern'], ['classic', 'Classic']], cfg.design === 'classic' ? 'classic' : 'modern', (n) => 'Design: ' + n,
+        (v) => { designAnwenden(v); zeichneEinstellungen(); })).classList.add('einst-design');
     zeile('Brightness', 'Makes the whole Glowline window brighter or darker – only Glowline, your screen stays as it is', helligkeitRegler()).classList.add('einst-helligkeit');
 
     gruppe('Version & updates');
@@ -2020,6 +2023,14 @@ function durchsichtAnwenden(wert = durchsichtWert()) {
 }
 // Einstellung "Brightness" (Settings → System, 60–140 %): Filter auf dem Wurzel-Element (nur dort aendert ein Filter
 // nichts an fest positionierten Menues). 100 % = gar kein Filter.
+// Design: Modern (Standard) oder Classic – Klasse am <html>, renderer/modern.css (aus build/modern-block.js)
+function designAnwenden(v = cfg.design) {
+  const modern = v !== 'classic';
+  document.documentElement.classList.toggle('modern', modern);
+  try { localStorage.setItem('gl-design', modern ? 'modern' : 'classic'); } catch {}
+  window.bedienAuffrischen && window.bedienAuffrischen();
+  requestAnimationFrame(() => dispatchEvent(new Event('resize'))); // Leiste und Terminals neu einpassen
+}
 const helligkeitWert = () => Math.max(60, Math.min(140, Math.round(+cfg.helligkeit || 100)));
 function helligkeitAnwenden(wert = helligkeitWert()) {
   document.documentElement.style.filter = wert === 100 ? '' : `brightness(${wert / 100})`;
@@ -2998,6 +3009,7 @@ window.api.onStatus((s) => {
   ampelSeite(cfg.ampelSeite);
   durchsichtAnwenden();
   helligkeitAnwenden();
+  designAnwenden();
   verlaufZeigen(!TESTMODUS && vlCfg().offen);
   ordneMenue();
   // Umstellung von altem "gespart"-Betrag auf Token-Zaehler: der bisherige Betrag bleibt erhalten

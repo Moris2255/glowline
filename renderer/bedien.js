@@ -41,6 +41,7 @@
     if (r._wert === w) return;
     r._wert = w;
     r.style.setProperty('--wert', w + '%');
+    r.style.setProperty('--wf', String(w / 100)); // Modern: Füllung endet genau in der Knopfmitte
   };
   const regler = () => { for (const r of document.querySelectorAll('input[type=range]')) fuelle(r); };
   document.addEventListener('input', (e) => { if (e.target && e.target.type === 'range') fuelle(e.target); }, true);
