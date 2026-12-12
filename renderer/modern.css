@@ -821,6 +821,11 @@ html.modern .sa-mini .s { background: #8a8a8e; }
 html.modern .sa-mini :is(.f1, .f2) { border-color: #0e0e0e; }
 html.modern .sa-mini .p { border-radius: 999px; }
 
+/* Modell-Menue: ueberall derselbe Rand von 12 px (links, rechts, oben, unten) */
+html.modern #m-seite { padding: var(--a-3) var(--a-3) var(--a-1); }
+html.modern #modelle .m-zeile { margin: 0 var(--a-1); padding: var(--a-1) var(--a-2); border-radius: var(--r-m); }
+html.modern #m-alle { margin: var(--a-2) var(--a-3) var(--a-3); }
+
 /* ---------- Icons Settings ---------- */
 html.modern .bib-tabs button[data-tab="allgemein"] { --ico: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 7h10M18 7h2M14 5v4M4 17h2M10 17h10M6 15v4'/%3E%3C/svg%3E"); }
 html.modern .bib-tabs button[data-tab="agenten"] { --ico: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7 9h10a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-6a2 2 0 0 1 2-2zM12 5v4M9.5 14h.01M14.5 14h.01'/%3E%3C/svg%3E"); }

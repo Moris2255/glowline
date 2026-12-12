@@ -38,3 +38,8 @@ html.modern .sa-mini .m { background: #2a2a2c; }
 html.modern .sa-mini .s { background: #8a8a8e; }
 html.modern .sa-mini :is(.f1, .f2) { border-color: #0e0e0e; }
 html.modern .sa-mini .p { border-radius: 999px; }
+
+/* Modell-Menue: ueberall derselbe Rand von 12 px (links, rechts, oben, unten) */
+html.modern #m-seite { padding: var(--a-3) var(--a-3) var(--a-1); }
+html.modern #modelle .m-zeile { margin: 0 var(--a-1); padding: var(--a-1) var(--a-2); border-radius: var(--r-m); }
+html.modern #m-alle { margin: var(--a-2) var(--a-3) var(--a-3); }

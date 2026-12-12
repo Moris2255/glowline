@@ -675,7 +675,8 @@ function menueUeber(menue, chip) {
   if (!r.width || r.top <= 0) { menue.style.left = ''; menue.style.right = ''; menue.style.bottom = ''; return; }
   const b = menue.offsetWidth;
   menue.style.right = 'auto';
-  menue.style.left = Math.round(Math.max(12, Math.min(r.left + r.width / 2 - b / 2, window.innerWidth - b - 12))) + 'px';
+  const rand = 16; // wie der Innenrand der Leiste: Menue schliesst buendig mit dem aeussersten Knopf ab
+  menue.style.left = Math.round(Math.max(rand, Math.min(r.left + r.width / 2 - b / 2, window.innerWidth - b - rand))) + 'px';
   menue.style.bottom = Math.round(window.innerHeight - r.top + 8) + 'px';
   menue.style.transformOrigin = 'bottom center';
 }
