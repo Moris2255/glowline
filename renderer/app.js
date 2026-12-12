@@ -558,12 +558,17 @@ async function standardModell() {
   return m ? m.id : null;
 }
 
+// Kurze Meldung: unten rechts ueber der Leiste (buendig mit ihrem Rand), gleitet rein und blendet aus –
+// nicht mehr mitten ueber dem Terminal. Liegt ein Update-/Sprach-Fenster dort, sitzt sie darueber.
 function hinweis(text, ms) {
   const h = $('#hinweis');
   h.textContent = text;
   h.classList.remove('versteckt');
+  const pop = [...document.querySelectorAll('#update-pop, #hoeren-pop')].find((p) => !p.classList.contains('versteckt') && p.offsetHeight);
+  h.style.bottom = pop ? Math.round(h.offsetParent ? h.offsetParent.getBoundingClientRect().bottom - pop.getBoundingClientRect().top + 8 : 16) + 'px' : '';
+  requestAnimationFrame(() => h.classList.add('zeigt'));
   clearTimeout(hinweis.t);
-  hinweis.t = setTimeout(() => h.classList.add('versteckt'), ms || 2600);
+  hinweis.t = setTimeout(() => h.classList.remove('zeigt'), ms || 2600);
 }
 
 // ---------------- Tastatur ----------------

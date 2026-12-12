@@ -57,7 +57,7 @@ html.modern .vl-zeile { padding: 4px 8px; border-radius: 8px; }
 html.modern .vl-zeile b { font: 400 13px var(--sans); }
 html.modern .vl-zeile span { gap: 4px; font: 11px var(--sans); }
 html.modern .vl-leer { font-size: 13px; padding: 12px 8px; }
-html.modern #hinweis { padding: 8px 12px; border-radius: 999px; font-size: 13px; }
+html.modern #hinweis { padding: 8px 12px; border-radius: 12px; font-size: 13px; }
 html.modern #leiste { padding: 8px 16px 12px; font-family: var(--sans); }
 html.modern .kopfzeile { gap: 16px; font: 600 13px var(--sans); }
 html.modern #letzte { font-size: 11px; }
@@ -821,6 +821,9 @@ html.modern .sa-mini .p { border-radius: 999px; }
 html.modern #m-seite { padding: var(--a-3) var(--a-3) var(--a-1); }
 html.modern #modelle .m-zeile { margin: 0 var(--a-1); padding: var(--a-1) var(--a-2); border-radius: var(--r-m); }
 html.modern #m-alle { margin: var(--a-2) var(--a-3) var(--a-3); }
+
+/* Kurze Meldungen: Karte unten rechts ueber der Leiste statt Pille mitten im Bild */
+html.modern #hinweis { right: var(--a-4); padding: var(--a-2) var(--a-3); border-radius: var(--r-m); background: #232325; border-color: #ffffff14; font: var(--s-2)/1.45 var(--sans); }
 
 /* ---------- Icons Settings ---------- */
 html.modern .bib-tabs button[data-tab="allgemein"] { --ico: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 7h10M18 7h2M14 5v4M4 17h2M10 17h10M6 15v4'/%3E%3C/svg%3E"); }

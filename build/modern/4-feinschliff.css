@@ -43,3 +43,6 @@ html.modern .sa-mini .p { border-radius: 999px; }
 html.modern #m-seite { padding: var(--a-3) var(--a-3) var(--a-1); }
 html.modern #modelle .m-zeile { margin: 0 var(--a-1); padding: var(--a-1) var(--a-2); border-radius: var(--r-m); }
 html.modern #m-alle { margin: var(--a-2) var(--a-3) var(--a-3); }
+
+/* Kurze Meldungen: Karte unten rechts ueber der Leiste statt Pille mitten im Bild */
+html.modern #hinweis { right: var(--a-4); padding: var(--a-2) var(--a-3); border-radius: var(--r-m); background: #232325; border-color: #ffffff14; font: var(--s-2)/1.45 var(--sans); }

@@ -120,7 +120,9 @@ body.ampel-rechts #verlauf-knopf { order: -1; margin-right: auto; }
 /* Restfläche unter der letzten Zeile: Hintergrund wie das Terminal, kein nativer Scrollbalken (xterm hat einen eigenen) */
 .term .xterm-viewport { background-color: var(--bg) !important; scrollbar-width: none; }
 .term .xterm-viewport::-webkit-scrollbar { display: none; }
-#hinweis { position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%); padding: 7px 14px; border-radius: 999px; background: var(--bg3); color: var(--text); font-size: 12px; border: 1px solid var(--linie); }
+#hinweis { position: absolute; right: 16px; bottom: 12px; z-index: 50; max-width: min(440px, calc(100% - 32px)); padding: 8px 14px; border-radius: 12px; background: var(--bg2); color: var(--text); font-size: 12px; line-height: 1.45; border: 1px solid var(--linie); box-shadow: 0 10px 28px #0007; white-space: normal;
+  opacity: 0; transform: translateY(8px); pointer-events: none; transition: opacity .18s ease, transform .3s var(--k-feder); }
+#hinweis.zeigt { opacity: 1; transform: none; pointer-events: auto; }
 
 /* ---------- Leiste unten ---------- */
 #leiste { flex: none; display: flex; flex-direction: column; padding: 9px 16px 12px; border-top: 1px solid var(--linie); background: var(--bg); font-family: var(--mono); white-space: nowrap; }

@@ -1309,7 +1309,7 @@ function leerlaufTakt() {
     if (!ptys.has(Number(tab.slice(1))) || j - b.seit > 600000) { tabBefehle.delete(tab); continue; }
     if (!tabFrei(tab, j)) continue;
     tabBefehle.delete(tab);
-    fensterJs(`tabBefehl(${JSON.stringify(tab)}, ${JSON.stringify(b.text)}, ${JSON.stringify(b.text.replace(/^\/effort /, 'Effort → ').replace('ultracode on', 'Ultra Code on').replace('ultracode off', 'Ultra Code off'))})`).catch(() => {});
+    fensterJs(`tabBefehl(${JSON.stringify(tab)}, ${JSON.stringify(b.text)}, ${JSON.stringify(/^\/effort\b/.test(b.text) ? '' : b.text)})`).catch(() => {});
   }
   if ([false, 'aus'].includes(cfg.leerlaufCompact)) return;
   for (const [tab, k] of tabKontext) {
@@ -3740,6 +3740,9 @@ async function testLauf(ordner) {
       await js(`$('#f-kontext').click()`); await warte(600); await bild('m-classic-kontext'); await js(`$('#kontext-pop').classList.add('versteckt'); cfg.design = 'modern'; designAnwenden('modern')`);
       const lage = JSON.parse(await js(`(async () => { const o = []; for (const [k, m] of [['#tool-chip', '#tools'], ['#modell-chip', '#modelle']]) { schliesseMenues(); $(k).click(); await new Promise((f) => setTimeout(f, 400)); const c = $(k).getBoundingClientRect(), b = $(m).getBoundingClientRect(); o.push({ k, mitte: Math.round((b.left + b.width / 2) - (c.left + c.width / 2)), rand: b.left >= 15 && b.right <= innerWidth - 15, buendig: Math.round(innerWidth - b.right - (innerWidth - $('#einst-chip').getBoundingClientRect().right)), l: Math.round(b.left), r: Math.round(b.right), w: innerWidth, ueber: Math.round(c.top - b.bottom) }); } schliesseMenues(); return JSON.stringify(o); })()`));
       console.log('MENUE UEBER KNOPF', lage.every((l) => l.rand && l.ueber >= 4 && l.ueber <= 12 && (Math.abs(l.mitte) <= 2 || l.k === '#modell-chip')) ? 'ok' : 'FEHLT', JSON.stringify(lage));
+      await js(`zeigeTerminal(); hinweis('Could not start the LM Studio server – open LM Studio → Developer → Start Server', 8000); 1`); await warte(600); await bild('m-hinweis');
+      const hw = JSON.parse(await js(`JSON.stringify((() => { const h = $('#hinweis').getBoundingClientRect(), l = $('#leiste').getBoundingClientRect(); return { rechts: Math.round(innerWidth - h.right), ueber: Math.round(l.top - h.bottom), sicht: getComputedStyle($('#hinweis')).opacity }; })())`));
+      console.log('HINWEIS PLATZ', hw.rechts === 16 && hw.ueber >= 8 && hw.ueber <= 16 && hw.sicht === '1' ? 'ok' : 'FEHLT', JSON.stringify(hw));
       fs.writeFileSync(path.join(process.env.GLOWLINE_TEST, 'modern.json'), JSON.stringify(ergebnis, null, 1));
       const alleF = ergebnis.reduce((n, s) => n + s.raus.length, 0);
       console.log('MODERN', alleF ? 'FEHLT' : 'ok', alleF + ' Abweichungen auf ' + ergebnis.length + ' Seiten', ergebnis.map((s) => s.wo + ':' + s.raus.length).join(' '));
