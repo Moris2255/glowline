@@ -3702,7 +3702,7 @@ async function testLauf(ordner) {
           const halb = Math.min(r.width, r.height) / 2;
           for (const k of ['borderTopLeftRadius', 'borderBottomRightRadius']) {
             const v = st[k]; if (v.includes('%')) continue; const z = parseFloat(v);
-            if (!ECKE.includes(z) && z < 900 && Math.abs(z - halb) > 1) f.push('ecke ' + v);
+            if (!ECKE.includes(z) && z < 900 && Math.abs(z - halb) > 1 && !(e.type === 'checkbox' && z === 4)) f.push('ecke ' + v); // Haekchen: 4 (8 waere ein Kreis)
           }
           for (const k of ['paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft', 'rowGap', 'columnGap']) {
             const z = parseFloat(st[k]); if (Number.isFinite(z) && !AB.includes(z)) f.push(k + ' ' + z);
@@ -3726,6 +3726,11 @@ async function testLauf(ordner) {
       await seite('chat', `zeigeWorkspace('chat')`);
       await seite('studio', `zeigeStudio(Object.keys(BEREICHE)[0])`);
       await js(`zeigeTerminal()`);
+      for (const b of ['video', 'upscale', 'stimme', 'film']) await seite('studio-' + b, `zeigeStudio('${b}')`);
+      await seite('cowork', `zeigeWorkspace('auto')`);
+      await js(`zeigeTerminal()`);
+      await seite('agentmenue', `oeffneAgentMenue()`); await js(`schliesseMenues(); 1`);
+      await seite('hoeren', `hoerenPopAuf()`); await js(`hoerenPopZu(); 1`).catch(() => {});
       await seite('agents', `(async () => { await neuerAgent({ tool: 'shell', name: 'Zweiter' }); await neuerAgent({ tool: 'shell', name: 'Dritter' }); })()`);
       await warte(1500); await bild('m-agents2');
       await seite('einrichtung', `zeigeEinrichtung()`); await js(`$('#einrichtung').classList.add('versteckt')`).catch(() => {});

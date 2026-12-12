@@ -143,7 +143,7 @@ ${M(is(L.ZEILEN))} { border-radius: var(--r-m); border-color: transparent; }
 ${M(is(L.ZEILEN))}:hover { background: var(--bg3); border-color: transparent; }
 ${M(is(L.ZEILEN))}.an { background: var(--bg3); border-color: transparent; }
 /* 8 Häkchen: rundes Kästchen 16, creme wenn an */
-html.modern input[type=checkbox]:not(.schalter > input) { border-radius: var(--r-s); border-color: #4a4a4a; }
+html.modern input[type=checkbox]:not(.schalter > input) { border-radius: 4px; /* Ausnahme: 8 waere bei 16 px ein Kreis */  border-color: #4a4a4a; }
 html.modern input[type=checkbox]:not(.schalter > input):checked { background-color: var(--creme); border-color: var(--creme); }
 /* 7 Schalter: creme wenn an */
 html.modern .schalter span { background: var(--f-4); border-color: transparent; }

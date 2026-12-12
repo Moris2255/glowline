@@ -617,7 +617,7 @@ html.modern :is([id="tools"] > button, .am-modell, .vl-zeile, [id="chat-befehle"
 html.modern :is([id="tools"] > button, .am-modell, .vl-zeile, [id="chat-befehle"] button, .p-modell, .link-pc, .bib-tabs button, .cli-kopf):hover { background: var(--bg3); border-color: transparent; }
 html.modern :is([id="tools"] > button, .am-modell, .vl-zeile, [id="chat-befehle"] button, .p-modell, .link-pc, .bib-tabs button, .cli-kopf).an { background: var(--bg3); border-color: transparent; }
 /* 8 Häkchen: rundes Kästchen 16, creme wenn an */
-html.modern input[type=checkbox]:not(.schalter > input) { border-radius: var(--r-s); border-color: #4a4a4a; }
+html.modern input[type=checkbox]:not(.schalter > input) { border-radius: 4px; /* Ausnahme: 8 waere bei 16 px ein Kreis */  border-color: #4a4a4a; }
 html.modern input[type=checkbox]:not(.schalter > input):checked { background-color: var(--creme); border-color: var(--creme); }
 /* 7 Schalter: creme wenn an */
 html.modern .schalter span { background: var(--f-4); border-color: transparent; }
